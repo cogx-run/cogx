@@ -10,11 +10,8 @@ fn clone_theme_skips_occupied_invalid_directory() -> anyhow::Result<()> {
     let state = create_state(root.join("logs"))?;
     let workspace_dir = root.join("ws");
     fs::create_dir_all(&workspace_dir)?;
-    let workspace = state.register_workspace(
-        workspace_dir.to_string_lossy().as_ref(),
-        Some("demo"),
-        false,
-    )?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("demo"))?;
     // 在全局主题根放一个可克隆主题；全局根由 settings.json 所在目录推导。
     let global_theme = root.join("logs").join("themes").join("official.demo");
     fs::create_dir_all(&global_theme)?;

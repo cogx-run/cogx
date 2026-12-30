@@ -5,9 +5,11 @@
 mod appearance;
 mod builder;
 mod context;
+mod detail;
 mod dialog;
 mod dock;
 mod fault;
+mod file_preview;
 mod geometry;
 mod host;
 mod port;

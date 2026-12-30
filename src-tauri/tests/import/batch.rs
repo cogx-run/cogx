@@ -12,7 +12,7 @@ use serde_json::json;
 #[tokio::test]
 async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
     let env = TempEnv::create("import-batch-mixed")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -122,7 +122,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
 #[tokio::test]
 async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
     let env = TempEnv::create("import-push")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

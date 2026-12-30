@@ -8,8 +8,6 @@ import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card } from "@src/components/ui/card";
-import { Checkbox } from "@src/components/ui/checkbox";
-import { Label } from "@src/components/ui/label";
 
 defineProps<{
   workspace: WorkspaceView;
@@ -25,7 +23,6 @@ const emit = defineEmits<{
   move: [];
   relocate: [];
   unregister: [];
-  "toggle-startup": [enabled: boolean];
   "sort-up": [];
   "sort-down": [];
   "sort-top": [];
@@ -162,20 +159,6 @@ const { t } = useI18n();
       >
         {{ t("globalWorkspaces.unregisterAction") }}
       </Button>
-      <div class="cogx-workspace-list-item__startup ml-auto flex items-center gap-1.5">
-        <Checkbox
-          :id="`cogx-startup-${workspace.workspace_id}`"
-          :model-value="workspace.open_on_startup"
-          :disabled="workspace.missing"
-          @update:model-value="emit('toggle-startup', $event === true)"
-        />
-        <Label
-          :for="`cogx-startup-${workspace.workspace_id}`"
-          class="cursor-pointer text-xs font-normal text-muted-foreground"
-        >
-          {{ t("globalWorkspaces.startupLabel") }}
-        </Label>
-      </div>
     </div>
   </Card>
 </template>

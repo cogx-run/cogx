@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@src/components/ui/select";
-import { Switch } from "@src/components/ui/switch";
+import { Checkbox } from "@src/components/ui/checkbox";
 
 const props = defineProps<{
   schedule: ThemeScheduleConfig;
@@ -80,7 +80,12 @@ watch(() => props.schedule, copyFromProps, { immediate: true, deep: true });
         <span class="cogx-theme-schedule-editor__enable-label text-xs text-muted-foreground">{{
           t("appearance.scheduleEnable")
         }}</span>
-        <Switch v-model="enabled" :disabled="busy" />
+        <Checkbox
+          id="cogx-theme-schedule-enabled"
+          :model-value="enabled"
+          :disabled="busy"
+          @update:model-value="enabled = $event === true"
+        />
       </div>
     </div>
     <Item

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// CogX 工坊 → AI助手：介绍外置 AI 助手用法，复制合并提示词，并只读预览内置 Markdown 文档。
+// 全局管理 → AI助手：介绍外置 AI 助手用法，复制合并提示词，并只读预览内置 Markdown 文档。
 
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -79,6 +79,26 @@ onMounted(() => {
     :title="t('aiHelper.title')"
     :description="t('aiHelper.desc')"
   >
+    <SectionCard
+      block="cogx-page-ai-helper__usage-card"
+      :title="t('aiHelper.usageTitle')"
+      :description="t('aiHelper.usageDesc')"
+    >
+      <ol class="cogx-page-ai-helper__steps flex flex-col gap-2 text-sm text-foreground">
+        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepCopy") }}</li>
+        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepPaste") }}</li>
+        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepAsk") }}</li>
+      </ol>
+      <div class="cogx-page-ai-helper__copy-row flex flex-wrap items-center gap-2">
+        <Button bem="cogx-page-ai-helper__copy-button" :loading="copying" @click="copyPrompt">
+          {{ t("aiHelper.copyAction") }}
+        </Button>
+        <span class="cogx-page-ai-helper__copy-hint text-xs text-muted-foreground">
+          {{ t("aiHelper.copyHint") }}
+        </span>
+      </div>
+    </SectionCard>
+
     <SectionCard block="cogx-page-ai-helper__intro-card">
       <p class="cogx-page-ai-helper__lead text-sm text-foreground">
         {{ t("aiHelper.lead") }}
@@ -99,26 +119,6 @@ onMounted(() => {
           <li class="cogx-page-ai-helper__capability">{{ t("aiHelper.capabilityConcept") }}</li>
           <li class="cogx-page-ai-helper__capability">{{ t("aiHelper.capabilityFuture") }}</li>
         </ul>
-      </div>
-    </SectionCard>
-
-    <SectionCard
-      block="cogx-page-ai-helper__usage-card"
-      :title="t('aiHelper.usageTitle')"
-      :description="t('aiHelper.usageDesc')"
-    >
-      <ol class="cogx-page-ai-helper__steps flex flex-col gap-2 text-sm text-foreground">
-        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepCopy") }}</li>
-        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepPaste") }}</li>
-        <li class="cogx-page-ai-helper__step">{{ t("aiHelper.stepAsk") }}</li>
-      </ol>
-      <div class="cogx-page-ai-helper__copy-row flex flex-wrap items-center gap-2">
-        <Button bem="cogx-page-ai-helper__copy-button" :loading="copying" @click="copyPrompt">
-          {{ t("aiHelper.copyAction") }}
-        </Button>
-        <span class="cogx-page-ai-helper__copy-hint text-xs text-muted-foreground">
-          {{ t("aiHelper.copyHint") }}
-        </span>
       </div>
     </SectionCard>
 

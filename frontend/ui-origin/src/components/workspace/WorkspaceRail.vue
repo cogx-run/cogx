@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -22,19 +23,23 @@ const props = defineProps<{
   activePresetId: string | null;
   dockDetached: boolean;
   ready?: boolean;
+  openersFor?: (path: string) => LauncherView[];
 }>();
 
 const emit = defineEmits<{
   "select-plugin": [plugin: PluginViewModel];
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
-  "open-settings": [plugin: PluginViewModel];
+  "open-plugin-detail": [plugin: PluginViewModel];
   "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
   "stop-plugin": [plugin: PluginViewModel];
-  "open-preset-settings": [preset: PresetView];
+  "open-preset-detail": [preset: PresetView];
   "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
   "stop-preset": [preset: PresetView];
   "open-file": [path: string, name: string];
+  "open-with": [path: string, launcherId: string];
+  "open-system": [path: string];
+  "open-window": [path: string];
 }>();
 
 const { t } = useI18n();
@@ -156,13 +161,13 @@ onBeforeUnmount(() => {
           @select-plugin="(plugin: PluginViewModel) => emit('select-plugin', plugin)"
           @select-preset="(preset: PresetView) => emit('select-preset', preset)"
           @reorder="(items: DockItem[]) => emit('reorder', items)"
-          @open-settings="(plugin: PluginViewModel) => emit('open-settings', plugin)"
+          @open-plugin-detail="(plugin: PluginViewModel) => emit('open-plugin-detail', plugin)"
           @run-plugin-mode="
             (plugin: PluginViewModel, mode: 'dock' | 'solo' | 'wallpaper') =>
               emit('run-plugin-mode', plugin, mode)
           "
           @stop-plugin="(plugin: PluginViewModel) => emit('stop-plugin', plugin)"
-          @open-preset-settings="(preset: PresetView) => emit('open-preset-settings', preset)"
+          @open-preset-detail="(preset: PresetView) => emit('open-preset-detail', preset)"
           @run-preset-mode="
             (preset: PresetView, mode: 'dock' | 'solo' | 'wallpaper') =>
               emit('run-preset-mode', preset, mode)
@@ -203,7 +208,11 @@ onBeforeUnmount(() => {
           ref="explorerRef"
           :client="props.client"
           :workspace-id="props.workspaceId"
+          :openers-for="props.openersFor"
           @open-file="(path: string, name: string) => emit('open-file', path, name)"
+          @open-with="(path: string, launcherId: string) => emit('open-with', path, launcherId)"
+          @open-system="(path: string) => emit('open-system', path)"
+          @open-window="(path: string) => emit('open-window', path)"
         />
       </div>
     </div>

@@ -44,7 +44,7 @@ use cogx_core::runtime::timer::TimerService;
 pub struct ServerConfig {
     /// 宿主页静态资源根目录。
     pub host_root: PathBuf,
-    /// CogX 基础样式 `system/cogx-base.css` 的路径（随包资源根目录下）。
+    /// CogX 基础样式 `themes/cogx-base.css` 的路径（随包资源根目录下）。
     pub base_style_path: PathBuf,
     /// 随客户端打包的只读内置插件源码根目录（`assets/plugins`）。
     pub built_in_root: PathBuf,
@@ -62,6 +62,8 @@ pub struct ServerConfig {
     pub cache_root: PathBuf,
     /// 全局设置文件路径（`~/.cogx_global/settings.json`）。
     pub settings_path: PathBuf,
+    /// 全局启动器配置路径（`~/.cogx_global/launchers.json`）。
+    pub launchers_path: PathBuf,
     /// 启动初始化 settings.json 时为空语言占位的默认语言（系统 locale）。
     pub default_language: cogx_core::contract::UiLanguage,
     /// 全局挂载源登记目录（`~/.cogx_global/sources`）。
@@ -151,6 +153,12 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
     let settings_warning = settings.load_warning().map(|value| value.to_string());
     let mount_sources = Arc::new(MountSourceRegistry::load(config.sources_root.clone()));
     let mount_warning = mount_sources.load_warning().map(|value| value.to_string());
+    let launcher_service = Arc::new(crate::launcher::LauncherService::load(
+        config.launchers_path.clone(),
+    ));
+    let launcher_warning = launcher_service
+        .load_warning()
+        .map(|value| value.to_string());
     let window_port = Arc::new(crate::window::TauriWindowPort::new(
         config.app_handle.clone(),
         config.window_requests,
@@ -211,6 +219,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
         control_theme_context,
+        launchers: launcher_service,
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
@@ -220,6 +229,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         ("workspace.registry", registry_warning),
         ("settings", settings_warning),
         ("source.mount", mount_warning),
+        ("launcher.store", launcher_warning),
     ] {
         if let Some(warning) = warning {
             state.logger().log_system(
@@ -232,33 +242,125 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
             );
         }
     }
-    // 启动偏好：恢复上次工作区 / 打开控制中心 + 可选批量拉起；单个工作区失败只记日志。
+    // 启动偏好：执行启用的随 CogX 启动条目；任一条目失败或没有条目时回退控制中心。
     let startup_plan = state.core.call(|core| core.startup_plan()).await?;
-    let show_control_window = startup_plan.show_control_window;
-    let mut opened_any = false;
-    for workspace_id in startup_plan.workspace_ids {
-        let id = workspace_id.clone();
-        match state
-            .core
-            .call(move |core| core.open_workspace(&workspace_id))
-            .await?
-        {
-            Ok(_) => opened_any = true,
-            Err(error) => {
-                let message = error.to_string();
-                state.logger().log_system(
-                    "error",
-                    Some(&id),
-                    None,
-                    "workspace.open",
-                    "INTERNAL",
-                    Some(message.as_str()),
-                );
+    let has_startup_entries = !startup_plan.entries.is_empty();
+    let mut startup_failed = false;
+    for entry in startup_plan.entries {
+        let workspace_id = entry.workspace_id.clone();
+        let result: anyhow::Result<()> = match entry.target {
+            None => {
+                let id = workspace_id.clone();
+                match state
+                    .core
+                    .call(move |core| core.open_workspace(&workspace_id))
+                    .await?
+                {
+                    Ok(_) => Ok(()),
+                    Err(error) => {
+                        state.logger().log_system(
+                            "error",
+                            Some(&id),
+                            None,
+                            "workspace.open",
+                            "INTERNAL",
+                            Some(error.to_string().as_str()),
+                        );
+                        Err(error)
+                    }
+                }
             }
+            Some(target) => match target.kind {
+                cogx_core::contract::StartupTargetKind::Plugin => {
+                    let plugin_id = match cogx_core::contract::PluginId::parse(&target.target_id) {
+                        Ok(id) => id,
+                        Err(error) => {
+                            startup_failed = true;
+                            state.logger().log_system(
+                                "error",
+                                Some(&workspace_id),
+                                None,
+                                "plugin.startup",
+                                "INVALID_ARGUMENT",
+                                Some(error.to_string().as_str()),
+                            );
+                            continue;
+                        }
+                    };
+                    let id = plugin_id.clone();
+                    let target_workspace = workspace_id.clone();
+                    let outcome = state
+                        .core
+                        .call(move |core| {
+                            core.open_plugin_internal(
+                                &target_workspace,
+                                &plugin_id,
+                                cogx_core::runtime::workspace::WakeOptions {
+                                    focus_when_running: false,
+                                    notify_failure: false,
+                                    ..Default::default()
+                                },
+                            )
+                        })
+                        .await?;
+                    match outcome {
+                        Ok(_) => Ok(()),
+                        Err(error) => {
+                            state.logger().log_system(
+                                "error",
+                                Some(&workspace_id),
+                                Some(&id),
+                                "plugin.startup",
+                                "INTERNAL",
+                                Some(error.to_string().as_str()),
+                            );
+                            Err(error)
+                        }
+                    }
+                }
+                cogx_core::contract::StartupTargetKind::Preset => {
+                    let preset_id = match cogx_core::contract::PresetId::parse(&target.target_id) {
+                        Ok(id) => id,
+                        Err(error) => {
+                            startup_failed = true;
+                            state.logger().log_system(
+                                "error",
+                                Some(&workspace_id),
+                                None,
+                                "preset.startup",
+                                "INVALID_ARGUMENT",
+                                Some(error.to_string().as_str()),
+                            );
+                            continue;
+                        }
+                    };
+                    let target_workspace = workspace_id.clone();
+                    let outcome = state
+                        .core
+                        .call(move |core| core.open_preset(&target_workspace, &preset_id))
+                        .await?;
+                    match outcome {
+                        Ok(_) => Ok(()),
+                        Err(error) => {
+                            state.logger().log_system(
+                                "error",
+                                Some(&workspace_id),
+                                None,
+                                "preset.startup",
+                                "INTERNAL",
+                                Some(error.to_string().as_str()),
+                            );
+                            Err(error)
+                        }
+                    }
+                }
+            },
+        };
+        if result.is_err() {
+            startup_failed = true;
         }
     }
-    // 恢复模式下一个工作区都没打开成功时退回控制中心，避免只剩托盘图标。
-    let show_control = show_control_window || !opened_any;
+    let show_control = startup_plan.open_control_center || startup_failed || !has_startup_entries;
     state
         .core
         .call(move |core| core.set_startup_show_control(show_control))
@@ -342,7 +444,7 @@ mod tests {
         let root = create_temp_root("server-missing-inject")?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            base_style_path: root.join("system").join("cogx-base.css"),
+            base_style_path: root.join("themes").join("cogx-base.css"),
             built_in_root: root.join("assets").join("plugins"),
             inject_script_path: root.join("missing.js"),
             ipc_inject_script_path: root.join("missing-ipc.js"),
@@ -351,6 +453,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            launchers_path: root.join("launchers.json"),
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             docs_root: root.join("assets").join("doc"),
@@ -378,9 +481,9 @@ mod tests {
         fs::write(&inject_path, "console.info('inject');")?;
         let ipc_inject_path = root.join("inject-ipc.js");
         fs::write(&ipc_inject_path, "console.info('ipc');")?;
-        fs::create_dir_all(root.join("system"))?;
+        fs::create_dir_all(root.join("themes"))?;
         fs::write(
-            root.join("system").join("cogx-base.css"),
+            root.join("themes").join("cogx-base.css"),
             ":root{--background:#ffffff}",
         )?;
         let workspace = root.join("workspace");
@@ -393,12 +496,23 @@ mod tests {
             name: "bad".to_string(),
             path: workspace.to_string_lossy().to_string(),
             last_opened_at: None,
-            open_on_startup: true,
         }];
         write_atomic(&registry_path, &serde_json::to_vec_pretty(&records)?)?;
+        // 通过启动偏好条目显式打开损坏工作区，验证启动失败只记日志且服务继续运行。
+        fs::write(
+            root.join("settings.json"),
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "startup": {
+                    "open_control_center": false,
+                    "entries": [
+                        { "enabled": true, "workspace_id": "w-00", "target": null }
+                    ]
+                }
+            }))?,
+        )?;
         let config = ServerConfig {
             host_root: root.join("host"),
-            base_style_path: root.join("system").join("cogx-base.css"),
+            base_style_path: root.join("themes").join("cogx-base.css"),
             built_in_root: root.join("assets").join("plugins"),
             inject_script_path: inject_path,
             ipc_inject_script_path: ipc_inject_path,
@@ -407,6 +521,7 @@ mod tests {
             import_cache_root: root.join("cache").join("import"),
             cache_root: root.join("cache"),
             settings_path: root.join("settings.json"),
+            launchers_path: root.join("launchers.json"),
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: root.join("sources"),
             docs_root: root.join("assets").join("doc"),

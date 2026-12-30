@@ -1,15 +1,11 @@
 <script setup lang="ts">
-// 工作区 → 插件管理：卡片图标/占用/权限标签、原地展开配置表单与授权、说明书单屏、
-// 添加到工作区/启停/打开/克隆/删除/查看源码/默认形态与自动重载。
+// 工作区 → 插件管理：分类/搜索/分页列表与快捷操作，完整设置与说明书在独立详情窗口。
 
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
-import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
-import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { EnabledFilter, PluginViewModel } from "@src/ui/plugin-model";
-import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -17,7 +13,6 @@ import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
-import { Checkbox } from "@src/components/ui/checkbox";
 import { Spinner } from "@src/components/ui/spinner";
 import {
   Dialog,
@@ -27,12 +22,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@src/components/ui/dialog";
+import { Checkbox } from "@src/components/ui/checkbox";
 import { Label } from "@src/components/ui/label";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import PluginCard from "@src/control/components/PluginCard.vue";
-import PluginConfigForm from "@src/control/components/PluginConfigForm.vue";
-import PluginReadmeView from "@src/control/components/PluginReadmeView.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
 import { loadPluginModelsBundle, loadPluginUsageMap, mergePluginUsage } from "@src/ui/plugin-model";
 
@@ -49,34 +43,19 @@ const category = ref<PluginCategory>("private");
 const categoryCounts = ref<PluginCategoryCounts>({ private: 0, added: 0, not_added: 0 });
 const loading = ref(false);
 const loadingMore = ref(false);
-const savingConfig = ref(false);
-// 当前页插件模型与分页信息（筛选、排序、搜索与分页均由 Rust 端完成）。
 const plugins = ref<PluginViewModel[]>([]);
 const sources = ref<string[]>([]);
 const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
-// 插件占用统计独立于列表加载，避免每次分类切换都全盘扫描磁盘与启动日志。
 const usageByPlugin = ref<Map<string, PluginUsageView>>(new Map());
 let usageWorkspaceId: string | null = null;
 let usageToken = 0;
 let refreshToken = 0;
-// 当前正在执行的插件动作，用于对应按钮显示 loading 并防止重复发送。
 const pendingAction = ref<{ pluginId: string; action: string } | null>(null);
-// 克隆弹窗内的“连同数据一起克隆”选项，默认不勾选。
 const cloneWithData = ref(false);
-// 被 settings/open 定位高亮的插件卡片。
-const highlightPluginId = ref<string | null>(null);
-// 原地展开的插件卡片；同一时间只展开一张。
-const expandedPluginId = ref<string | null>(null);
-// 每个插件的配置生效值与 schema。
-const pluginConfigs = ref<{ [key: string]: PluginConfig }>({});
-const pluginSchemas = ref<{ [key: string]: JsonValue }>({});
-// 说明书单屏视图当前展示的插件。
-const readmePlugin = ref<PluginViewModel | null>(null);
 const pendingDelete = ref<PluginViewModel | null>(null);
 const pendingClone = ref<PluginViewModel | null>(null);
-const configPlugin = ref<PluginViewModel | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasActiveFilter = computed(
@@ -223,7 +202,6 @@ watch([sourceFilter, enabledFilter, category], () => {
 });
 
 watch(selectedWorkspaceId, () => {
-  expandedPluginId.value = null;
   usageByPlugin.value = new Map();
   usageWorkspaceId = null;
   void refresh(true, true);
@@ -277,54 +255,18 @@ function setEnabled(plugin: PluginViewModel, enabled: boolean): void {
   );
 }
 
-function setAutoReload(plugin: PluginViewModel, enabled: boolean): void {
+// 打开独立插件详情窗口：标题由前端传入插件名，后端拼上工作区名。
+function openDetail(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
-  void runPluginAction(plugin, "auto-reload", () =>
-    api.plugin.update({
+  void runPluginAction(plugin, "detail", () =>
+    api.detail.open({
       workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      auto_reload: enabled,
-    }),
-  );
-}
-
-function setNavbar(plugin: PluginViewModel, navbar: boolean): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  void runPluginAction(plugin, "navbar", () =>
-    api.plugin.update({ workspace_id: workspaceId, plugin_id: plugin.plugin_id, navbar }),
-  );
-}
-
-function runInWallpaper(plugin: PluginViewModel): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  void runPluginAction(plugin, "run-wallpaper", () =>
-    api.plugin.run({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      mode: "wallpaper",
-    }),
-  );
-}
-
-function setDefaultMode(plugin: PluginViewModel, next: string): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  void runPluginAction(plugin, "default-mode", () =>
-    api.plugin.update({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      default_mode: next as PluginMode,
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+      title: plugin.title,
     }),
   );
 }
@@ -353,18 +295,6 @@ function confirmClone(): void {
   );
 }
 
-// 打开插件设置项弹窗并加载配置。
-async function openConfig(plugin: PluginViewModel): Promise<void> {
-  configPlugin.value = plugin;
-  if (plugin.configurable) {
-    await loadConfig(plugin);
-  }
-}
-
-function closeConfig(): void {
-  configPlugin.value = null;
-}
-
 // 重启运行中的插件实例。
 function restart(plugin: PluginViewModel): void {
   const workspaceId = selectedWorkspaceId.value;
@@ -389,16 +319,6 @@ function confirmDeletePlugin(): void {
   }
   void runPluginAction(plugin, "delete", () =>
     api.plugin.delete({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
-  );
-}
-
-function openSourceDir(plugin: PluginViewModel): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  void runPluginAction(plugin, "source-dir", () =>
-    api.plugin.open_source_dir({ workspace_id: workspaceId, plugin_id: plugin.plugin_id }),
   );
 }
 
@@ -437,83 +357,6 @@ function close(plugin: PluginViewModel): void {
   );
 }
 
-// 展开卡片时读取插件配置与 schema 快照。
-async function loadConfig(plugin: PluginViewModel): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null || !plugin.configurable) {
-    return;
-  }
-  try {
-    const result = await api.plugin.config.get({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-    });
-    pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: result.config };
-    pluginSchemas.value = {
-      ...pluginSchemas.value,
-      [plugin.plugin_id]: (plugin.meta?.config ?? {}) as JsonValue,
-    };
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
-
-async function saveConfigValue(
-  plugin: PluginViewModel,
-  key: string,
-  value: JsonValue,
-): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null || savingConfig.value) {
-    return;
-  }
-  savingConfig.value = true;
-  const current = pluginConfigs.value[plugin.plugin_id] ?? {};
-  const next: PluginConfig = { ...current, [key]: value };
-  try {
-    notice.value = null;
-    const result = await api.plugin.config.save({
-      workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      config: next,
-    });
-    pluginConfigs.value = { ...pluginConfigs.value, [plugin.plugin_id]: result.config };
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    savingConfig.value = false;
-  }
-}
-
-// 配置表单保存事件：更新插件配置并给出保存提示。
-function onSaveConfig(plugin: PluginViewModel, payload: { key: string; value: JsonValue }): void {
-  void saveConfigValue(plugin, payload.key, payload.value);
-}
-
-// 插件设置项弹窗内保存：把表单字段写回当前弹窗插件。
-function onSaveConfigFromModal(key: string, value: JsonValue): void {
-  const plugin = configPlugin.value;
-  if (plugin === null) {
-    return;
-  }
-  onSaveConfig(plugin, { key, value });
-}
-
-function toggleExpand(plugin: PluginViewModel): void {
-  if (expandedPluginId.value === plugin.plugin_id) {
-    expandedPluginId.value = null;
-    return;
-  }
-  expandedPluginId.value = plugin.plugin_id;
-  if (plugin.configurable) {
-    void loadConfig(plugin);
-  }
-}
-
-function openReadme(plugin: PluginViewModel): void {
-  readmePlugin.value = plugin;
-}
-
 function pluginById(pluginId: string): PluginViewModel | null {
   for (const plugin of plugins.value) {
     if (plugin.plugin_id === pluginId) {
@@ -523,48 +366,31 @@ function pluginById(pluginId: string): PluginViewModel | null {
   return null;
 }
 
-// 滚动到指定插件卡片；若定位面板是配置或授权，再滚动到卡片内对应区块。
-async function scrollToPlugin(pluginId: string, panel: string): Promise<void> {
-  await nextTick();
-  const node = document.querySelector(`[data-plugin-id="${CSS.escape(pluginId)}"]`);
-  if (!(node instanceof HTMLElement)) {
-    return;
-  }
-  node.scrollIntoView({ behavior: "smooth", block: "center" });
-  let selector = "";
-  if (panel === "permissions") {
-    selector = '[data-plugin-section="permissions"]';
-  } else if (panel === "config") {
-    selector = '[data-plugin-section="config"]';
-  }
-  if (selector.length === 0) {
-    return;
-  }
-  const section = node.querySelector(selector);
-  if (section instanceof HTMLElement) {
-    section.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-}
-
-// 鼠标移入被定位的插件卡片后收起高亮圈。
-function dismissHighlight(): void {
-  highlightPluginId.value = null;
-}
-
+// 收到 settings-open 定位插件时直接打开独立详情窗口。
 watch(
   settingsFocus,
   (focus) => {
-    if (focus === null || focus.workspace_id !== selectedWorkspaceId.value) {
+    if (focus === null || focus.plugin_id.length === 0) {
       return;
     }
-    highlightPluginId.value = focus.plugin_id;
-    expandedPluginId.value = focus.plugin_id;
+    if (focus.workspace_id !== selectedWorkspaceId.value) {
+      return;
+    }
     void refresh(true).then(async () => {
       const plugin = pluginById(focus.plugin_id);
+      const params: { workspace_id: string; kind: string; target_id: string; title?: string } = {
+        workspace_id: focus.workspace_id,
+        kind: "plugin",
+        target_id: focus.plugin_id,
+      };
       if (plugin !== null) {
-        await loadConfig(plugin);
+        params.title = plugin.title;
       }
-      await scrollToPlugin(focus.plugin_id, focus.panel);
+      try {
+        await api.detail.open(params);
+      } catch (error) {
+        notice.value = errorMessage(error);
+      }
     });
   },
   { immediate: true },
@@ -657,31 +483,21 @@ watch(
         v-for="plugin in plugins"
         :key="plugin.plugin_id"
         :plugin="plugin"
-        :expanded="expandedPluginId === plugin.plugin_id"
-        :highlighted="highlightPluginId === plugin.plugin_id"
         :workspace-id="selectedWorkspaceId ?? ''"
-        :busy="busy || savingConfig"
+        :busy="busy"
         :pending-action="
           pendingAction !== null && pendingAction.pluginId === plugin.plugin_id
             ? pendingAction.action
             : ''
         "
-        @toggle="toggleExpand(plugin)"
         @toggle-added="setAdded(plugin)"
         @set-enabled="setEnabled(plugin, $event)"
         @open="open(plugin)"
         @close="close(plugin)"
         @restart="restart(plugin)"
-        @readme="openReadme(plugin)"
-        @open-config="openConfig(plugin)"
-        @auto-reload="setAutoReload(plugin, $event)"
-        @navbar="setNavbar(plugin, $event)"
-        @default-mode="setDefaultMode(plugin, $event)"
-        @run-wallpaper="runInWallpaper(plugin)"
         @ask-clone="askClone(plugin)"
-        @source-dir="openSourceDir(plugin)"
         @delete="askDeletePlugin(plugin)"
-        @dismiss-highlight="dismissHighlight"
+        @detail="openDetail(plugin)"
       />
     </div>
     <div v-if="hasMore" class="cogx-page-workspace-plugins__pagination flex justify-center">
@@ -694,14 +510,6 @@ watch(
         {{ t("workspacePlugins.loadMore") }}
       </Button>
     </div>
-    <PluginReadmeView
-      v-if="readmePlugin !== null && selectedWorkspaceId !== null"
-      :key="readmePlugin.plugin_id"
-      :workspace-id="selectedWorkspaceId"
-      :plugin-id="readmePlugin.plugin_id"
-      :title="readmePlugin.title"
-      @close="readmePlugin = null"
-    />
     <ConfirmDialog
       :open="pendingDelete !== null"
       :title="t('workspacePlugins.delete')"
@@ -772,47 +580,6 @@ watch(
             @click="confirmClone"
           >
             {{ t("workspacePlugins.clone") }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <!-- 插件设置项弹窗：嵌在控制中心内的遮罩小窗，展示 meta.config 配置表单。 -->
-    <Dialog
-      :open="configPlugin !== null"
-      @update:open="
-        (open: boolean) => {
-          if (!open) {
-            closeConfig();
-          }
-        }
-      "
-    >
-      <DialogContent class="max-h-[80vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {{
-              configPlugin !== null
-                ? t("workspacePlugins.configModalTitle", { title: configPlugin.title })
-                : ""
-            }}
-          </DialogTitle>
-          <DialogDescription>{{ t("workspacePlugins.configModalDesc") }}</DialogDescription>
-        </DialogHeader>
-        <PluginConfigForm
-          v-if="configPlugin !== null"
-          :config="pluginConfigs[configPlugin.plugin_id]"
-          :schema="(configPlugin.meta?.config ?? {}) as JsonValue"
-          :configurable="configPlugin.configurable"
-          :busy="savingConfig"
-          @save="onSaveConfigFromModal"
-        />
-        <DialogFooter>
-          <Button
-            variant="outline"
-            bem="cogx-page-workspace-plugins__config-close-button"
-            @click="closeConfig"
-          >
-            {{ t("common.close") }}
           </Button>
         </DialogFooter>
       </DialogContent>

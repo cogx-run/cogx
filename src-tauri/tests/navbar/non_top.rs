@@ -16,7 +16,7 @@ use std::time::Duration;
 #[tokio::test]
 async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     let env = TempEnv::create("navbar-non-top")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("nav", NAV_HTML)?;
     write_navbar_package(&env)?;
     let server = env.start().await?;

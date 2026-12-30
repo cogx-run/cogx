@@ -50,6 +50,7 @@ pub(crate) fn build_host_window(
     .background_color(chrome.background)
     .browser_accelerator_keys(false)
     .zoom_hotkeys_enabled(false)
+    .skip_taskbar(false)
     .disable_drag_drop_handler();
     if chrome.transparent {
         builder = builder.no_redirection_bitmap(true);

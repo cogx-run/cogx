@@ -3,6 +3,8 @@
 import type { AutostartResult } from "@cogx/shared/types/AutostartResult";
 import type { BackupCleanupParams } from "@cogx/shared/types/BackupCleanupParams";
 import type { BackupCleanupResult } from "@cogx/shared/types/BackupCleanupResult";
+import type { BackupDeleteParams } from "@cogx/shared/types/BackupDeleteParams";
+import type { BackupDeleteResult } from "@cogx/shared/types/BackupDeleteResult";
 import type { BackupListParams } from "@cogx/shared/types/BackupListParams";
 import type { BackupListResult } from "@cogx/shared/types/BackupListResult";
 import type { BackupRestoreParams } from "@cogx/shared/types/BackupRestoreParams";
@@ -18,6 +20,7 @@ import type { DataReportParams } from "@cogx/shared/types/DataReportParams";
 import type { DataReportResult } from "@cogx/shared/types/DataReportResult";
 import type { DataResidualsParams } from "@cogx/shared/types/DataResidualsParams";
 import type { DataResidualsResult } from "@cogx/shared/types/DataResidualsResult";
+import type { DetailOpenParams } from "@cogx/shared/types/DetailOpenParams";
 import type { DialogNativeAlertParams } from "@cogx/shared/types/DialogNativeAlertParams";
 import type { DialogPickDirectoryParams } from "@cogx/shared/types/DialogPickDirectoryParams";
 import type { DialogPickDirectoryResult } from "@cogx/shared/types/DialogPickDirectoryResult";
@@ -35,6 +38,12 @@ import type { ImportFromPathsParams } from "@cogx/shared/types/ImportFromPathsPa
 import type { ImportFromPathsResult } from "@cogx/shared/types/ImportFromPathsResult";
 import type { ImportPrepareParams } from "@cogx/shared/types/ImportPrepareParams";
 import type { ImportPrepareResult } from "@cogx/shared/types/ImportPrepareResult";
+import type { LauncherAddParams } from "@cogx/shared/types/LauncherAddParams";
+import type { LauncherIdParams } from "@cogx/shared/types/LauncherIdParams";
+import type { LauncherListResult } from "@cogx/shared/types/LauncherListResult";
+import type { LauncherOpenParams } from "@cogx/shared/types/LauncherOpenParams";
+import type { LauncherResult } from "@cogx/shared/types/LauncherResult";
+import type { LauncherUpdateParams } from "@cogx/shared/types/LauncherUpdateParams";
 import type { LogCleanupParams } from "@cogx/shared/types/LogCleanupParams";
 import type { LogCleanupResult } from "@cogx/shared/types/LogCleanupResult";
 import type { LogExportParams } from "@cogx/shared/types/LogExportParams";
@@ -84,6 +93,7 @@ import type { SourceListParams } from "@cogx/shared/types/SourceListParams";
 import type { SourceRegisterParams } from "@cogx/shared/types/SourceRegisterParams";
 import type { SourceRenameParams } from "@cogx/shared/types/SourceRenameParams";
 import type { SystemAutostartSetParams } from "@cogx/shared/types/SystemAutostartSetParams";
+import type { SystemProxyResult } from "@cogx/shared/types/SystemProxyResult";
 import type { ThemeCloneParams } from "@cogx/shared/types/ThemeCloneParams";
 import type { ThemeContextUpdateParams } from "@cogx/shared/types/ThemeContextUpdateParams";
 import type { ThemeDeleteParams } from "@cogx/shared/types/ThemeDeleteParams";
@@ -120,6 +130,7 @@ import type { WorkspaceCreateParams } from "@cogx/shared/types/WorkspaceCreatePa
 import type { WorkspaceFileListParams } from "@cogx/shared/types/WorkspaceFileListParams";
 import type { WorkspaceFileListResult } from "@cogx/shared/types/WorkspaceFileListResult";
 import type { WorkspaceFileOpenParams } from "@cogx/shared/types/WorkspaceFileOpenParams";
+import type { WorkspaceFileOpenWithParams } from "@cogx/shared/types/WorkspaceFileOpenWithParams";
 import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
 import type { WorkspaceFileReadParams } from "@cogx/shared/types/WorkspaceFileReadParams";
 import type { WorkspaceFileSearchParams } from "@cogx/shared/types/WorkspaceFileSearchParams";
@@ -166,6 +177,8 @@ export interface HostMethodMap {
     WorkspaceFileSearchResult
   >;
   "workspace.files.open": HostMethodContract<WorkspaceFileOpenParams, WorkspaceTabsResult>;
+  "workspace.files.open_with": HostMethodContract<WorkspaceFileOpenWithParams, OkResult>;
+  "workspace.files.open_window": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
   "workspace.tabs.list": HostMethodContract<WorkspaceIdParams, WorkspaceTabsResult>;
   "workspace.tabs.activate": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
   "workspace.tabs.close": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
@@ -201,6 +214,7 @@ export interface HostMethodMap {
 
   "backup.list": HostMethodContract<BackupListParams, BackupListResult>;
   "backup.restore": HostMethodContract<BackupRestoreParams, BackupRestoreResult>;
+  "backup.delete": HostMethodContract<BackupDeleteParams, BackupDeleteResult>;
   "backup.cleanup": HostMethodContract<BackupCleanupParams, BackupCleanupResult>;
 
   "preset.list": HostMethodContract<PresetListParams, PresetListResult>;
@@ -245,6 +259,16 @@ export interface HostMethodMap {
 
   "system.autostart.get": HostMethodContract<void, AutostartResult>;
   "system.autostart.set": HostMethodContract<SystemAutostartSetParams, AutostartResult>;
+  "system.system_proxy.get": HostMethodContract<void, SystemProxyResult>;
+
+  "detail.open": HostMethodContract<DetailOpenParams, OkResult>;
+
+  "launcher.list": HostMethodContract<void, LauncherListResult>;
+  "launcher.scan": HostMethodContract<void, LauncherListResult>;
+  "launcher.add": HostMethodContract<LauncherAddParams, LauncherResult>;
+  "launcher.update": HostMethodContract<LauncherUpdateParams, LauncherResult>;
+  "launcher.delete": HostMethodContract<LauncherIdParams, RemovedResult>;
+  "launcher.open": HostMethodContract<LauncherOpenParams, OkResult>;
 
   "source.list": HostMethodContract<SourceListParams, MountSourceListResult>;
   "source.register": HostMethodContract<SourceRegisterParams, MountSourceResult>;

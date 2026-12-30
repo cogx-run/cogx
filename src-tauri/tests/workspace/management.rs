@@ -9,7 +9,7 @@ use serde_json::json;
 #[tokio::test]
 async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
     let env = TempEnv::create("permission-invalid")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -65,7 +65,7 @@ async fn permission_api_rejects_invalid_parameters() -> anyhow::Result<()> {
 async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
     let env = TempEnv::create("host-audit")?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

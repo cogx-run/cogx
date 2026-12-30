@@ -14,7 +14,7 @@ use std::fs;
 #[tokio::test]
 async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     let env = TempEnv::create("import-theme")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -158,7 +158,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
 #[tokio::test]
 async fn import_suffixes_occupied_invalid_directories() -> anyhow::Result<()> {
     let env = TempEnv::create("import-theme-occupied")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

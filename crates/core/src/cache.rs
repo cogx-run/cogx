@@ -34,6 +34,18 @@ pub fn cache_report(
     page: u64,
     page_size: u64,
 ) -> anyhow::Result<CacheListView> {
+    cache_report_filtered(cache_root, import_root, page, page_size, None, None)
+}
+
+/// 带状态与关键字筛选的缓存会话列表；筛选后再分页，占用统计仍按全量会话计算。
+pub fn cache_report_filtered(
+    cache_root: &Path,
+    import_root: &Path,
+    page: u64,
+    page_size: u64,
+    status: Option<&str>,
+    search: Option<&str>,
+) -> anyhow::Result<CacheListView> {
     let mut sessions = list_import_sessions(import_root)?;
     sessions.sort_by(|left, right| {
         right
@@ -45,6 +57,32 @@ pub fn cache_report(
     for session in &sessions {
         total_bytes = total_bytes.saturating_add(session.dir_bytes);
     }
+    let status_filter = status
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && *value != "all");
+    let search_filter = search.map(str::trim).filter(|value| !value.is_empty());
+    sessions.retain(|session| {
+        if let Some(expected) = status_filter
+            && session.status != expected
+        {
+            return false;
+        }
+        if let Some(keyword) = search_filter {
+            let lowered = keyword.to_lowercase();
+            let haystack = format!(
+                "{} {} {} {}",
+                session.source_name,
+                session.staging_id,
+                session.kind,
+                session.error.as_deref().unwrap_or("")
+            )
+            .to_lowercase();
+            if !haystack.contains(&lowered) {
+                return false;
+            }
+        }
+        true
+    });
     let total = sessions.len() as u64;
     let page_size = page_size.clamp(1, 200);
     let page = page.max(1);

@@ -51,6 +51,8 @@ pub struct SoloWindowRuntime {
     pub always_on_top: bool,
     /// 当前是否鼠标穿透。
     pub click_through: bool,
+    /// 当前是否在系统任务栏显示。
+    pub show_in_taskbar: bool,
     /// 当前窗口是否可见。
     pub visible: bool,
     /// 实例启动代际：窗口销毁清理时只终止同代际实例。

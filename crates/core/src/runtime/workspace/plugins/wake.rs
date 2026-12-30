@@ -131,6 +131,17 @@ impl CoreRuntime {
         } else {
             self.ensure_workspace_runtime_loaded(workspace_id)?
         };
+        // 启动主窗或恢复标签/随工作区启动时可能重入同一插件：注册实例前再查一次令牌表，重复启动直接合并。
+        let reentrant = {
+            let tokens = lock_recover(&self.tokens);
+            tokens.find_by_domain(&domain).map(|(_, item)| item)
+        };
+        if let Some(entry) = reentrant {
+            if options.focus_when_running {
+                self.focus_running_plugin(workspace_id, plugin_id, &runtime, &scanned, &entry);
+            }
+            return self.build_plugin_view_for(&runtime, workspace_id, plugin_id);
+        }
         runtime.storage.initialize_usage(plugin_id)?;
         // 启动前从磁盘重新读取授权与配额，写入内存令牌项。
         let auth = runtime.permissions.read_record(plugin_id);

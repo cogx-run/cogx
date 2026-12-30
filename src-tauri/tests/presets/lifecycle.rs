@@ -15,7 +15,7 @@ use serde_json::json;
 #[tokio::test]
 async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     let env = TempEnv::create("presets-flow")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("alpha", ALPHA_HTML)?;
     env.write_plugin_source("beta", BETA_HTML)?;
     env.write_plugin_source("site", WEBLET_HTML)?;

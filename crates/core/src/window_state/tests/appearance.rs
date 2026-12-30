@@ -39,6 +39,7 @@ fn applies_partial_appearance_patch() -> anyhow::Result<()> {
         click_through: None,
         titlebar: Some(false),
         transparent: Some(true),
+        show_in_taskbar: Some(true),
     };
     state.apply_appearance(&patch)?;
     assert!(state.always_on_top);
@@ -71,6 +72,7 @@ fn saves_and_loads_new_state_fields() -> anyhow::Result<()> {
         click_through: false,
         titlebar: false,
         transparent: true,
+        show_in_taskbar: true,
     };
     save_solo_state(&root, &plugin_id, &state)?;
     let loaded =

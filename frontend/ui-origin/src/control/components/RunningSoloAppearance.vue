@@ -20,6 +20,7 @@ const emit = defineEmits<{
   (event: "click-through", checked: boolean): void;
   (event: "titlebar", checked: boolean): void;
   (event: "transparent", checked: boolean): void;
+  (event: "show-in-taskbar", checked: boolean): void;
   (event: "devtools", checked: boolean): void;
 }>();
 </script>
@@ -82,6 +83,19 @@ const emit = defineEmits<{
             class="cursor-pointer text-sm font-normal text-muted-foreground"
           >
             {{ t("workspaceRunning.transparent") }}
+          </Label>
+        </div>
+        <div class="cogx-running-solo-appearance__option flex items-center gap-2">
+          <Checkbox
+            :id="`${idPrefix}-taskbar`"
+            :model-value="soloWindow.show_in_taskbar"
+            @update:model-value="emit('show-in-taskbar', $event === true)"
+          />
+          <Label
+            :for="`${idPrefix}-taskbar`"
+            class="cursor-pointer text-sm font-normal text-muted-foreground"
+          >
+            {{ t("workspaceRunning.showInTaskbar") }}
           </Label>
         </div>
         <div class="cogx-running-solo-appearance__option flex items-center gap-2">

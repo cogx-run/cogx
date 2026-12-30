@@ -34,6 +34,7 @@ pub(super) fn window_state(
         click_through: entry.click_through,
         titlebar: entry.titlebar,
         transparent: entry.transparent,
+        show_in_taskbar: entry.show_in_taskbar,
     })
 }
 
@@ -150,6 +151,9 @@ pub(crate) fn apply_solo_appearance(
     }
     if let Err(error) = window.set_ignore_cursor_events(click_through) {
         log_apply_failure(app, runtime, "click_through", &error);
+    }
+    if let Err(error) = window.set_skip_taskbar(!state.show_in_taskbar) {
+        log_apply_failure(app, runtime, "show_in_taskbar", &error);
     }
     // Weblet 强制保留系统标题栏且不透明，其余 Solo 窗口按保存的外观切换。
     let (titlebar, transparent) = if runtime.is_weblet {

@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use cogx_core::contract::BackupCleanupParams;
+use cogx_core::contract::BackupDeleteParams;
+use cogx_core::contract::BackupDeleteResult;
 use cogx_core::contract::BackupKind;
 use cogx_core::contract::BackupListParams;
 use cogx_core::contract::BackupListResult;
@@ -95,6 +97,26 @@ pub(super) async fn handle_backup_restore(
         })
         .await??;
     result_value(BackupRestoreResult { restored: true })
+}
+
+/// 删除单份源码备份快照。
+pub(super) async fn handle_backup_delete(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: BackupDeleteParams = parse_params(params, "backup.delete")?;
+    state
+        .core
+        .call(move |core| {
+            core.delete_backup(
+                parsed.kind,
+                parsed.workspace_id.as_ref(),
+                &parsed.target_id,
+                &parsed.name,
+            )
+        })
+        .await??;
+    result_value(BackupDeleteResult { deleted: true })
 }
 
 /// 清理过期备份：按保留条数或天数删除。

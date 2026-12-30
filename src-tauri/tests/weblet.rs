@@ -20,7 +20,7 @@ const WEBLET_PLUGIN_HTML: &str = r#"<!DOCTYPE html><html><head><title>Site</titl
 #[tokio::test]
 async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()> {
     let env = TempEnv::create("weblet")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let plugin_dir = env.add_plugin("site", WEBLET_PLUGIN_HTML)?;
     std::fs::create_dir_all(plugin_dir.join("assets"))?;
     std::fs::write(plugin_dir.join("assets").join("data.txt"), b"hello")?;

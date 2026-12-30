@@ -4,16 +4,41 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhCaretRight, PhFile, PhFolder } from "@phosphor-icons/vue";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { Spinner } from "@src/components/ui/spinner";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@src/components/ui/context-menu";
+import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
 import type { ExplorerRow } from "@src/components/workspace/explorer-rows";
 
-const props = defineProps<{ client: HostClient; workspaceId: string }>();
-const emit = defineEmits<{ "open-file": [path: string, name: string] }>();
+const props = defineProps<{
+  client: HostClient;
+  workspaceId: string;
+  openersFor?: (path: string) => LauncherView[];
+}>();
+const emit = defineEmits<{
+  "open-file": [path: string, name: string];
+  "open-with": [path: string, launcherId: string];
+  "open-system": [path: string];
+  "open-window": [path: string];
+}>();
 const { t } = useI18n();
+
+// 取指定文件的已配置打开方式启动器。
+function openersForRow(row: ExplorerRow): LauncherView[] {
+  if (props.openersFor === undefined) {
+    return [];
+  }
+  return props.openersFor(row.entry.path);
+}
 
 const entriesByDir = ref<{ [path: string]: WorkspaceFileEntry[] }>({});
 const expanded = ref<{ [path: string]: boolean }>({});
@@ -219,33 +244,49 @@ defineExpose({ refresh, rootLoading });
       {{ t("workspaceExplorer.empty") }}
     </p>
     <div class="cogx-workspace-explorer__tree flex flex-col py-1">
-      <button
-        v-for="row in visibleRows"
-        :key="row.entry.path"
-        type="button"
-        class="cogx-workspace-explorer__row cogx-tree-row cogx-hover cogx-hover--subtle text-left text-sidebar-foreground"
-        :style="{ paddingLeft: `${row.depth * 14 + 8}px` }"
-        :title="row.entry.name"
-        @click="onRowClick(row)"
-      >
-        <PhCaretRight
-          v-if="row.entry.is_directory"
-          class="cogx-workspace-explorer__row-caret cogx-tree-row__caret"
-          :class="{ 'cogx-tree-row__caret--expanded': row.expanded }"
+      <ContextMenu v-for="row in visibleRows" :key="row.entry.path">
+        <ContextMenuTrigger as-child>
+          <button
+            type="button"
+            class="cogx-workspace-explorer__row cogx-tree-row cogx-hover cogx-hover--subtle text-left text-sidebar-foreground"
+            :style="{ paddingLeft: `${row.depth * 14 + 8}px` }"
+            :title="row.entry.name"
+            @click="onRowClick(row)"
+          >
+            <PhCaretRight
+              v-if="row.entry.is_directory"
+              class="cogx-workspace-explorer__row-caret cogx-tree-row__caret"
+              :class="{ 'cogx-tree-row__caret--expanded': row.expanded }"
+            />
+            <span v-else class="cogx-workspace-explorer__row-spacer cogx-tree-row__spacer"></span>
+            <component
+              :is="row.entry.is_directory ? PhFolder : PhFile"
+              class="cogx-workspace-explorer__row-icon cogx-tree-row__icon"
+            />
+            <span class="cogx-workspace-explorer__row-name cogx-tree-row__name">{{
+              row.entry.name
+            }}</span>
+            <Spinner
+              v-if="row.loading"
+              class="cogx-workspace-explorer__row-spinner cogx-tree-row__spinner"
+            />
+          </button>
+        </ContextMenuTrigger>
+        <FileContextMenu
+          v-if="!row.entry.is_directory"
+          :openers="openersForRow(row)"
+          show-preview
+          @open-preview="emit('open-file', row.entry.path, row.entry.name)"
+          @open-with="(launcherId: string) => emit('open-with', row.entry.path, launcherId)"
+          @open-system="emit('open-system', row.entry.path)"
+          @open-window="emit('open-window', row.entry.path)"
         />
-        <span v-else class="cogx-workspace-explorer__row-spacer cogx-tree-row__spacer"></span>
-        <component
-          :is="row.entry.is_directory ? PhFolder : PhFile"
-          class="cogx-workspace-explorer__row-icon cogx-tree-row__icon"
-        />
-        <span class="cogx-workspace-explorer__row-name cogx-tree-row__name">{{
-          row.entry.name
-        }}</span>
-        <Spinner
-          v-if="row.loading"
-          class="cogx-workspace-explorer__row-spinner cogx-tree-row__spinner"
-        />
-      </button>
+        <ContextMenuContent v-else bem="cogx-workspace-explorer__dir-menu">
+          <ContextMenuItem @select="emit('open-system', row.entry.path)">
+            {{ t("fileMenu.openSystem") }}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
     </div>
     <p
       v-if="hasTruncated"

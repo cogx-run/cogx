@@ -20,7 +20,7 @@ const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(scriptDirectory, "..");
 const repoRoot = resolve(packageRoot, "..", "..");
 const themesRoot = join(repoRoot, "assets", "themes");
-const baseStylePath = join(repoRoot, "assets", "system", "cogx-base.css");
+const baseStylePath = join(themesRoot, "cogx-base.css");
 const checkOnly = process.argv.includes("--check");
 
 // 解析 sRGB 十六进制颜色为 0–255 三元组。
@@ -200,7 +200,7 @@ function main() {
   removeStaleThemes(expectedDirectories);
   const mode = checkOnly ? "校验通过" : "生成完成";
   console.info(
-    `[origin-themes] ${mode}：${entries.length} 套主题 → assets/themes/，基础样式 → assets/system/cogx-base.css`,
+    `[origin-themes] ${mode}：${entries.length} 套主题 → assets/themes/，基础样式 → assets/themes/cogx-base.css`,
   );
 }
 

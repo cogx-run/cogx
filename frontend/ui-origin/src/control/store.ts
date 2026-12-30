@@ -214,7 +214,7 @@ export function createControlStore(client: HostClient): ControlStore {
       return "workspaces";
     }
     if (domain.value === "workshop") {
-      return "mount";
+      return "home";
     }
     if (selectedWorkspaceId.value === null) {
       return null;

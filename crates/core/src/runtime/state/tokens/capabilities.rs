@@ -207,7 +207,11 @@ impl CoreRuntime {
             }
             let is_workspace_window = matches!(
                 entry.window_kind(),
-                WindowKind::Workspace | WindowKind::Dock | WindowKind::Presets
+                WindowKind::Workspace
+                    | WindowKind::Dock
+                    | WindowKind::Presets
+                    | WindowKind::FilePreview
+                    | WindowKind::Detail
             );
             if is_workspace_window && entry.workspace_id() == Some(workspace_id) {
                 return true;

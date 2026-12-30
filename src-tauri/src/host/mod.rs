@@ -16,9 +16,11 @@ use crate::state::ServerState;
 mod backup;
 mod cache;
 mod data;
+mod detail;
 mod dialog;
 mod dock;
 mod helper;
+mod launcher;
 mod logs;
 mod params;
 mod permission;
@@ -104,6 +106,12 @@ host_methods! {
     "workspace.files.read" => workspace_files::handle_workspace_files_read(state, params),
     "workspace.files.search" => workspace_files::handle_workspace_files_search(state, params),
     "workspace.files.open" => workspace_files::handle_workspace_files_open(state, params),
+    "workspace.files.open_with" => {
+        workspace_files::handle_workspace_files_open_with(state, params)
+    },
+    "workspace.files.open_window" => {
+        workspace_files::handle_workspace_files_open_window(state, params)
+    },
     "workspace.tabs.list" => workspace_files::handle_workspace_tabs_list(state, params),
     "workspace.tabs.activate" => workspace_files::handle_workspace_tabs_activate(state, params),
     "workspace.tabs.close" => workspace_files::handle_workspace_tabs_close(state, params),
@@ -117,6 +125,14 @@ host_methods! {
     "data.clear_site_data" => data::handle_data_clear_site_data(state, params),
     "system.autostart.get" => system::handle_system_autostart_get(state),
     "system.autostart.set" => system::handle_system_autostart_set(state, params),
+    "system.system_proxy.get" => system::handle_system_proxy_get(state),
+    "detail.open" => detail::handle_detail_open(state, params),
+    "launcher.list" => launcher::handle_launcher_list(state),
+    "launcher.scan" => launcher::handle_launcher_scan(state),
+    "launcher.add" => launcher::handle_launcher_add(state, params),
+    "launcher.update" => launcher::handle_launcher_update(state, params),
+    "launcher.delete" => launcher::handle_launcher_delete(state, params),
+    "launcher.open" => launcher::handle_launcher_open(state, params),
     "log.list" => logs::handle_log_list(state, params),
     "log.filters" => logs::handle_log_filters(state),
     "log.export" => logs::handle_log_export(state, params),
@@ -183,6 +199,7 @@ host_methods! {
     "import.clipboard" => plugin::import::handle_import_clipboard(state),
     "backup.list" => backup::handle_backup_list(state, params),
     "backup.restore" => backup::handle_backup_restore(state, params),
+    "backup.delete" => backup::handle_backup_delete(state, params),
     "backup.cleanup" => backup::handle_backup_cleanup(state, params),
     "preset.list" => preset::handle_preset_list(state, params),
     "preset.detail" => preset::handle_preset_detail(state, params),

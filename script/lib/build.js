@@ -49,7 +49,7 @@ export function generateTypes() {
   }
 }
 
-// 内置主题与基础样式：调用 origin-themes 生成器，输出 assets/themes/ 与 assets/system/cogx-base.css。
+// 内置主题与基础样式：调用 origin-themes 生成器，输出 assets/themes/ 与 assets/themes/cogx-base.css。
 export function buildThemes() {
   run(BUN, [themesBuildScript]);
 }
@@ -141,7 +141,7 @@ export function buildUiOrigin() {
 const steps = [
   { label: "i18n 共享字典（输出 assets/i18n）", action: buildI18n },
   { label: "契约类型 typegen（输出 frontend/shared/types）", action: generateTypes },
-  { label: "内置主题与基础样式（输出 assets/themes 与 assets/system）", action: buildThemes },
+  { label: "内置主题与基础样式（输出 assets/themes）", action: buildThemes },
   {
     label: "plugin-api 注入脚本与类型声明（输出 assets/plugin-api 与 cogx.d.ts）",
     action: buildPluginApi,

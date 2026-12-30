@@ -4,8 +4,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhCheck, PhDotsThree, PhX } from "@phosphor-icons/vue";
-import { OVERFLOW_TAB_WIDTH, computeTabsLayout } from "@src/components/shell/tab-layout";
+import { computeTabsLayout } from "@src/components/shell/tab-layout";
 import type { ShellTab } from "@src/components/shell/types";
+import { ContextMenu, ContextMenuTrigger } from "@src/components/ui/context-menu";
 
 const props = defineProps<{
   tabs: ShellTab[];
@@ -161,53 +162,56 @@ onBeforeUnmount(() => {
 <template>
   <div ref="root" class="cogx-shell-tabs" data-cogx-tabs>
     <div class="cogx-shell-tabs__row" data-cogx-tabs-row role="tablist">
-      <div
-        v-for="tab in layout.visibleTabs"
-        :key="tab.id"
-        role="tab"
-        tabindex="0"
-        data-no-drag="true"
-        data-cogx-tab
-        :data-cogx-active="tab.id === activeId ? 'true' : null"
-        :data-tab-id="tab.id"
-        class="cogx-shell-tab cogx-hover cogx-hover--subtle"
-        :class="{
-          'cogx-shell-tab--active': tab.id === activeId,
-          'cogx-shell-tab--no-close': tab.closable === false,
-          'cogx-shell-tab--drag-over': dragOverId === tab.id && draggingId !== tab.id,
-        }"
-        :draggable="props.reorderable === true"
-        :style="{ width: `${layout.tabWidth}px` }"
-        :aria-selected="tab.id === activeId"
-        :aria-label="tab.title"
-        :title="tab.title"
-        @dragstart="onDragStart(tab.id, $event)"
-        @dragover="onDragOver(tab.id, $event)"
-        @drop="onDrop(tab.id, $event)"
-        @dragend="onDragEnd"
-        @click="emit('select', tab.id)"
-        @keydown.enter.prevent="emit('select', tab.id)"
-        @keydown.space.prevent="emit('select', tab.id)"
-        @keydown.left.prevent="selectByOffset(tab.id, -1)"
-        @keydown.right.prevent="selectByOffset(tab.id, 1)"
-      >
-        <component
-          :is="tab.icon"
-          v-if="tab.icon !== undefined"
-          class="size-3.5 shrink-0"
-          aria-hidden="true"
-        />
-        <span class="cogx-shell-tab__title">{{ tab.title }}</span>
-        <button
-          v-if="tab.closable !== false"
-          type="button"
-          class="cogx-shell-tab__close cogx-hover cogx-hover--subtle"
-          :aria-label="t('shell.closeTab')"
-          @click.stop="emit('close', tab.id)"
-        >
-          <PhX class="size-3" aria-hidden="true" />
-        </button>
-      </div>
+      <ContextMenu v-for="tab in layout.visibleTabs" :key="tab.id">
+        <ContextMenuTrigger as-child>
+          <div
+            role="tab"
+            tabindex="0"
+            data-no-drag="true"
+            data-cogx-tab
+            :data-cogx-active="tab.id === activeId ? 'true' : null"
+            :data-tab-id="tab.id"
+            class="cogx-shell-tab cogx-hover cogx-hover--subtle"
+            :class="{
+              'cogx-shell-tab--active': tab.id === activeId,
+              'cogx-shell-tab--no-close': tab.closable === false,
+              'cogx-shell-tab--drag-over': dragOverId === tab.id && draggingId !== tab.id,
+            }"
+            :draggable="props.reorderable === true"
+            :style="{ width: `${layout.tabWidth}px` }"
+            :aria-selected="tab.id === activeId"
+            :aria-label="tab.title"
+            :title="tab.title"
+            @dragstart="onDragStart(tab.id, $event)"
+            @dragover="onDragOver(tab.id, $event)"
+            @drop="onDrop(tab.id, $event)"
+            @dragend="onDragEnd"
+            @click="emit('select', tab.id)"
+            @keydown.enter.prevent="emit('select', tab.id)"
+            @keydown.space.prevent="emit('select', tab.id)"
+            @keydown.left.prevent="selectByOffset(tab.id, -1)"
+            @keydown.right.prevent="selectByOffset(tab.id, 1)"
+          >
+            <component
+              :is="tab.icon"
+              v-if="tab.icon !== undefined"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span class="cogx-shell-tab__title">{{ tab.title }}</span>
+            <button
+              v-if="tab.closable !== false"
+              type="button"
+              class="cogx-shell-tab__close cogx-hover cogx-hover--subtle"
+              :aria-label="t('shell.closeTab')"
+              @click.stop="emit('close', tab.id)"
+            >
+              <PhX class="size-3" aria-hidden="true" />
+            </button>
+          </div>
+        </ContextMenuTrigger>
+        <slot v-if="$slots['tab-menu'] !== undefined" name="tab-menu" :tab="tab" />
+      </ContextMenu>
       <div
         v-if="layout.overflow"
         class="cogx-tab-overflow"
@@ -219,7 +223,6 @@ onBeforeUnmount(() => {
           data-no-drag="true"
           class="cogx-shell-tab cogx-shell-tab--overflow cogx-hover cogx-hover--subtle"
           :class="{ 'cogx-shell-tab--active': overflowOpen }"
-          :style="{ width: `${OVERFLOW_TAB_WIDTH}px` }"
           :aria-label="t('shell.allTabs')"
           :aria-expanded="overflowOpen"
           :title="t('shell.allTabs')"

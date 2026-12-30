@@ -34,6 +34,8 @@ pub struct SoloWindowState {
     pub titlebar: bool,
     /// Webview 背景是否透明。
     pub transparent: bool,
+    /// 是否在系统任务栏显示窗口；默认隐藏，Solo/Weblet 可按需开启。
+    pub show_in_taskbar: bool,
 }
 
 /// 首次打开尚无保存状态时的窗口默认值。
@@ -48,6 +50,7 @@ impl Default for SoloWindowState {
             click_through: false,
             titlebar: true,
             transparent: false,
+            show_in_taskbar: false,
         }
     }
 }

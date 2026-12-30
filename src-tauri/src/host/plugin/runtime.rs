@@ -128,6 +128,7 @@ pub(crate) async fn handle_plugin_window_update(
         click_through: parsed.click_through,
         titlebar: parsed.titlebar,
         transparent: parsed.transparent,
+        show_in_taskbar: parsed.show_in_taskbar,
     };
     let (state_value, instance) = state
         .core

@@ -64,13 +64,19 @@ export function makeWorkspace(id: string): WorkspaceView {
     name: id,
     path: `/tmp/${id}`,
     last_opened_at: null,
-    open_on_startup: false,
     open: false,
     missing: false,
     preferences: {
       clear_auth_on_update: true,
       open_with: ["explorer"],
-      keep_tabs_on_close: false,
+      keep_tabs_on_close: true,
+      auto_start: [],
+      file_open: {
+        rules: [
+          { extension: ".html", preview: true, launchers: [] },
+          { extension: ".htm", preview: true, launchers: [] },
+        ],
+      },
       theme: "",
       theme_schedule: { enabled: false, rules: [] },
     },

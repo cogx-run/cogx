@@ -19,8 +19,6 @@ pub struct WorkspaceView {
     pub path: String,
     /// 最近一次打开时间（Unix 毫秒）。
     pub last_opened_at: Option<i64>,
-    /// 是否随 CogX 启动自动打开。
-    pub open_on_startup: bool,
     /// 当前是否已在内存中打开。
     pub open: bool,
     /// 磁盘路径当前是否不可用（失效提醒）。
@@ -50,7 +48,6 @@ impl WorkspaceView {
             name: record.name.clone(),
             path: record.path.clone(),
             last_opened_at: record.last_opened_at,
-            open_on_startup: record.open_on_startup,
             open,
             missing,
             preferences: preferences.clone(),
@@ -170,12 +167,13 @@ mod tests {
             name: "demo".to_string(),
             path: "/tmp/demo".to_string(),
             last_opened_at: Some(123),
-            open_on_startup: true,
         };
         let preferences = WorkspacePreferences {
             clear_auth_on_update: false,
             open_with: vec!["explorer".to_string(), "cursor".to_string()],
             keep_tabs_on_close: true,
+            auto_start: Vec::new(),
+            file_open: crate::contract::FileOpenPreferences::default(),
             theme: "local.dark".to_string(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         };
@@ -184,7 +182,6 @@ mod tests {
         assert_eq!(view.name, "demo");
         assert_eq!(view.path, "/tmp/demo");
         assert_eq!(view.last_opened_at, Some(123));
-        assert!(view.open_on_startup);
         assert!(view.open);
         assert!(!view.missing);
         assert_eq!(view.preferences, preferences);

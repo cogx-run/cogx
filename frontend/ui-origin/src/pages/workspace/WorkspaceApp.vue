@@ -24,8 +24,6 @@ import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
-  openPluginSettings,
-  openPresetSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
   openWorkspaceSettings,
@@ -34,13 +32,17 @@ import {
   runWorkspacePresetMode,
 } from "@src/pages/workspace/workspace-actions";
 import { createWorkspaceTabs } from "@src/pages/workspace/workspace-tabs";
+import { useWorkspaceFileOpen } from "@src/ui/use-workspace-file-open";
 import DockBar from "@src/components/DockBar.vue";
+import DockContextMenu from "@src/components/DockContextMenu.vue";
+import DockPresetContextMenu from "@src/components/DockPresetContextMenu.vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import SidebarSection from "@src/components/shell/SidebarSection.vue";
 import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
 import { Alert, AlertDescription } from "@src/components/ui/alert";
+import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 import WorkspaceRail from "@src/components/workspace/WorkspaceRail.vue";
 import WorkspaceSearchDialog from "@src/components/workspace/WorkspaceSearchDialog.vue";
@@ -56,6 +58,7 @@ const store = createWorkspaceStore(props.client, props.workspaceId);
 const { plugins, presets, dock: dockConfig, notice, ready } = store;
 const tabsController = createWorkspaceTabs(props.client, props.workspaceId);
 const { tabs, activeTabId } = tabsController;
+const fileOpen = useWorkspaceFileOpen(props.client, props.workspaceId);
 const sidebar = useSidebarPreference(props.client, "workspace", (message: string) => {
   notice.value = message;
 });
@@ -63,6 +66,7 @@ const sidebarCollapsed = sidebar.collapsed;
 const sidebarWidth = sidebar.width;
 const opening = ref(false);
 const searchOpen = ref(false);
+const workspaceName = ref(props.workspaceId);
 const dockCollapsed = ref(false);
 const filesCollapsed = ref(false);
 const explorerRef = ref<{ refresh: () => Promise<void>; rootLoading: boolean } | null>(null);
@@ -243,14 +247,66 @@ function openFile(path: string): void {
   void tabsController.openFile(path).catch(reportError);
 }
 
+// 取指定标签页对应的文件相对路径；非文件标签返回 null。
+function fileTabPath(tabId: string): string | null {
+  const tab = tabs.value.find((item) => item.tab_id === tabId);
+  if (tab === undefined || tab.kind !== "file" || tab.path === null) {
+    return null;
+  }
+  return tab.path;
+}
+
+// 取指定标签页对应的插件模型；非插件标签返回 null。
+function pluginTab(tabId: string): PluginViewModel | null {
+  const tab = tabs.value.find((item) => item.tab_id === tabId);
+  if (tab === undefined || tab.kind !== "plugin" || tab.plugin_id === null) {
+    return null;
+  }
+  return pluginById(tab.plugin_id);
+}
+
+// 取指定标签页对应的分屏预设；非预设标签返回 null。
+function presetTab(tabId: string): PresetView | null {
+  const tab = tabs.value.find((item) => item.tab_id === tabId);
+  if (tab === undefined || tab.kind !== "preset" || tab.preset_id === null) {
+    return null;
+  }
+  return presetById(tab.preset_id);
+}
+
+// 用指定启动器打开文件。
+function openFileWith(path: string, launcherId: string): void {
+  notice.value = null;
+  void fileOpen.openWith(path, launcherId).catch(reportError);
+}
+
+// 用系统默认程序打开文件。
+function openFileWithSystem(path: string): void {
+  notice.value = null;
+  void fileOpen.openWithSystem(path).catch(reportError);
+}
+
+// 在独立预览窗口打开文件。
+function openFileInWindow(path: string): void {
+  notice.value = null;
+  void fileOpen.openWindow(path).catch(reportError);
+}
+
 function chooseDockPlugin(plugin: PluginViewModel, closeOverlay: () => void): void {
   closeOverlay();
   void selectPlugin(plugin);
 }
 
-// Dock 右键菜单：打开控制中心该工作区插件管理页并高亮插件。
-function handleOpenPluginSettings(plugin: PluginViewModel): void {
-  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(reportError);
+// 插件坞右键菜单：打开独立插件详情窗口。
+function handleOpenPluginDetail(plugin: PluginViewModel): void {
+  void props.client.api.detail
+    .open({
+      workspace_id: props.workspaceId,
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+      title: plugin.title,
+    })
+    .catch(reportError);
 }
 
 // 插件坞右键菜单：以指定模式运行插件；wallpaper 走全局槽位轮转。
@@ -284,9 +340,16 @@ function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   });
 }
 
-// 分屏预设右键菜单：打开控制中心该工作区分屏预设页并定位预设。
-function handleOpenPresetSettings(preset: PresetView): void {
-  void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(reportError);
+// 分屏预设右键菜单：打开独立分屏预设详情窗口。
+function handleOpenPresetDetail(preset: PresetView): void {
+  void props.client.api.detail
+    .open({
+      workspace_id: props.workspaceId,
+      kind: "preset",
+      target_id: preset.preset_id,
+      title: preset.name,
+    })
+    .catch(reportError);
 }
 
 // 分屏预设右键菜单：以指定模式运行分屏预设。
@@ -412,6 +475,15 @@ props.client.onPush("preset-focus", (data) => {
 onMounted(() => {
   void sidebar.load();
   void tabsController.load().catch(reportError);
+  void fileOpen.load().catch(reportError);
+  void props.client.api.workspace
+    .detail({ workspace_id: props.workspaceId })
+    .then((result) => {
+      workspaceName.value = result.workspace.name;
+    })
+    .catch(() => {
+      // 读取工作区名称失败时保留短 ID 作为标题。
+    });
 });
 
 onBeforeUnmount(() => {
@@ -425,7 +497,7 @@ onBeforeUnmount(() => {
     data-cogx-workspace-window
     :client="client"
     :collapsed="sidebarCollapsed"
-    :title="t('workspacePage.windowTitle')"
+    :title="workspaceName"
     :sidebar-width="sidebarWidth"
     @update:collapsed="handleSidebarCollapsed"
     @update:sidebar-width="sidebar.setWidth"
@@ -439,7 +511,31 @@ onBeforeUnmount(() => {
         @select="activateTab"
         @close="closeTab"
         @reorder="handleTabReorder"
-      />
+      >
+        <template #tab-menu="{ tab }">
+          <FileContextMenu
+            v-if="fileTabPath(tab.id) !== null"
+            :openers="fileOpen.openersFor(fileTabPath(tab.id) ?? '')"
+            @open-with="(launcherId: string) => openFileWith(fileTabPath(tab.id) ?? '', launcherId)"
+            @open-system="openFileWithSystem(fileTabPath(tab.id) ?? '')"
+            @open-window="openFileInWindow(fileTabPath(tab.id) ?? '')"
+          />
+          <DockContextMenu
+            v-else-if="pluginTab(tab.id) !== null"
+            :plugin="pluginTab(tab.id) as PluginViewModel"
+            @detail="handleOpenPluginDetail(pluginTab(tab.id) as PluginViewModel)"
+            @run-mode="(mode) => handleRunPluginMode(pluginTab(tab.id) as PluginViewModel, mode)"
+            @stop-plugin="handleStopPlugin(pluginTab(tab.id) as PluginViewModel)"
+          />
+          <DockPresetContextMenu
+            v-else-if="presetTab(tab.id) !== null"
+            :preset="presetTab(tab.id) as PresetView"
+            @detail="handleOpenPresetDetail(presetTab(tab.id) as PresetView)"
+            @run-mode="(mode) => handleRunPresetMode(presetTab(tab.id) as PresetView, mode)"
+            @stop-preset="handleStopPreset(presetTab(tab.id) as PresetView)"
+          />
+        </template>
+      </ShellTabs>
     </template>
     <template #sidebar="{ rail, closeOverlay }">
       <div
@@ -457,16 +553,20 @@ onBeforeUnmount(() => {
           :active-preset-id="activePresetId"
           :dock-detached="dockConfig.detached"
           :ready="ready"
+          :openers-for="fileOpen.openersFor"
           @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @reorder="saveDockItems"
-          @open-settings="handleOpenPluginSettings"
+          @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"
           @stop-plugin="handleStopPlugin"
-          @open-preset-settings="handleOpenPresetSettings"
+          @open-preset-detail="handleOpenPresetDetail"
           @run-preset-mode="handleRunPresetMode"
           @stop-preset="handleStopPreset"
           @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+          @open-with="openFileWith"
+          @open-system="openFileWithSystem"
+          @open-window="openFileInWindow"
         />
         <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
         <div
@@ -502,10 +602,10 @@ onBeforeUnmount(() => {
               @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
               @reorder="saveDockItems"
-              @open-settings="handleOpenPluginSettings"
+              @open-plugin-detail="handleOpenPluginDetail"
               @run-plugin-mode="handleRunPluginMode"
               @stop-plugin="handleStopPlugin"
-              @open-preset-settings="handleOpenPresetSettings"
+              @open-preset-detail="handleOpenPresetDetail"
               @run-preset-mode="handleRunPresetMode"
               @stop-preset="handleStopPreset"
             />
@@ -535,7 +635,11 @@ onBeforeUnmount(() => {
               ref="explorerRef"
               :client="client"
               :workspace-id="workspaceId"
+              :openers-for="fileOpen.openersFor"
               @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
+              @open-with="openFileWith"
+              @open-system="openFileWithSystem"
+              @open-window="openFileInWindow"
             />
           </SidebarSection>
         </div>

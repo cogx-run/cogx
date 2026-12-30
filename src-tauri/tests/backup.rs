@@ -37,7 +37,7 @@ fn find_plugin(plugins: &[Value], plugin_id: &str) -> Option<Value> {
 #[tokio::test]
 async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
     let env = TempEnv::create("backup")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let plugin_dir = env.add_plugin("demo", DEMO_HTML_V1)?;
     // 关闭启动时自动打开已登记插件，避免打开工作区时拉起实例导致无法删除。
     let server = env.start().await?;
@@ -237,7 +237,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
 #[tokio::test]
 async fn theme_backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
     let env = TempEnv::create("theme-backup")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start().await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

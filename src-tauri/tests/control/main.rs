@@ -13,6 +13,8 @@ use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 mod data;
+mod detail;
+mod launcher;
 mod logs;
 mod notify;
 mod startup;

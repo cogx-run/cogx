@@ -14,23 +14,20 @@ use serde_json::json;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::workspace::WorkspaceRuntime;
 
-// 校验并规范化“打开工作区”的程序标识列表：只接受已知标识、去重且至少保留一项。
+// 规范化“打开工作区”的启动器标识列表：去空白、去重且至少保留一项。
 fn normalize_open_with(values: &[String]) -> anyhow::Result<Vec<String>> {
-    const ALLOWED: [&str; 5] = ["explorer", "vscode", "cursor", "obsidian", "terminal"];
     let mut result: Vec<String> = Vec::new();
     for raw in values {
-        let value = raw.trim().to_lowercase();
-        if !ALLOWED.contains(&value.as_str()) {
-            return Err(
-                CogxError::invalid_argument(format!("unsupported open_with app: {raw}")).into(),
-            );
+        let value = raw.trim();
+        if value.is_empty() {
+            continue;
         }
-        if !result.contains(&value) {
-            result.push(value);
+        if !result.iter().any(|item| item == value) {
+            result.push(value.to_string());
         }
     }
     if result.is_empty() {
-        return Err(CogxError::invalid_argument("open_with requires at least one app").into());
+        return Err(CogxError::invalid_argument("open_with requires at least one launcher").into());
     }
     Ok(result)
 }
@@ -57,10 +54,11 @@ impl CoreRuntime {
         params: &WorkspaceUpdateParams,
     ) -> anyhow::Result<WorkspaceView> {
         if params.name.is_none()
-            && params.open_on_startup.is_none()
             && params.clear_auth_on_update.is_none()
             && params.open_with.is_none()
             && params.keep_tabs_on_close.is_none()
+            && params.auto_start.is_none()
+            && params.file_open.is_none()
         {
             return Err(CogxError::invalid_argument(
                 "workspace.update requires at least one field to update",
@@ -71,19 +69,19 @@ impl CoreRuntime {
         if let Some(name) = params.name.as_deref() {
             current = Some(self.rename_workspace(&params.workspace_id, name)?);
         }
-        if let Some(open_on_startup) = params.open_on_startup {
-            current =
-                Some(self.set_workspace_open_on_startup(&params.workspace_id, open_on_startup)?);
-        }
         if params.clear_auth_on_update.is_some()
             || params.open_with.is_some()
             || params.keep_tabs_on_close.is_some()
+            || params.auto_start.is_some()
+            || params.file_open.is_some()
         {
             current = Some(self.update_workspace_preferences(
                 &params.workspace_id,
                 params.clear_auth_on_update,
                 params.open_with.as_deref(),
                 params.keep_tabs_on_close,
+                params.auto_start.as_deref(),
+                params.file_open.as_ref(),
             )?);
         }
         match current {
@@ -92,13 +90,15 @@ impl CoreRuntime {
         }
     }
 
-    /// 更新工作区偏好（清空授权开关、打开方式、保留标签）并写回 `workspace.json`。
+    /// 更新工作区偏好（清空授权开关、打开方式、保留标签、随工作区主窗启动目标与文件打开规则）并写回 `workspace.json`。
     pub fn update_workspace_preferences(
         &self,
         workspace_id: &WorkspaceId,
         clear_auth_on_update: Option<bool>,
         open_with: Option<&[String]>,
         keep_tabs_on_close: Option<bool>,
+        auto_start: Option<&[crate::contract::StartupTarget]>,
+        file_open: Option<&crate::contract::FileOpenPreferences>,
     ) -> anyhow::Result<WorkspaceView> {
         let record = {
             let registry = self.workspace.registry();
@@ -115,6 +115,12 @@ impl CoreRuntime {
         if let Some(value) = keep_tabs_on_close {
             meta.preferences.keep_tabs_on_close = value;
         }
+        if let Some(values) = auto_start {
+            meta.preferences.auto_start = values.to_vec();
+        }
+        if let Some(values) = file_open {
+            meta.preferences.file_open = crate::file_open::normalize_file_open_preferences(values);
+        }
         crate::write_workspace_meta(&root, &meta)?;
         let mut details: Vec<String> = Vec::new();
         if let Some(value) = clear_auth_on_update {
@@ -128,6 +134,15 @@ impl CoreRuntime {
         }
         if let Some(value) = keep_tabs_on_close {
             details.push(format!("keep_tabs_on_close={value}"));
+        }
+        if auto_start.is_some() {
+            details.push(format!("auto_start={}", meta.preferences.auto_start.len()));
+        }
+        if file_open.is_some() {
+            details.push(format!(
+                "file_open={}",
+                meta.preferences.file_open.rules.len()
+            ));
         }
         let detail = details.join(" ");
         let message = if detail.is_empty() {
@@ -368,10 +383,9 @@ impl CoreRuntime {
         &self,
         directory: &str,
         name: Option<&str>,
-        open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceView> {
         let mut registry = self.workspace.registry();
-        let record = registry.register(std::path::Path::new(directory), name, open_on_startup)?;
+        let record = registry.register(std::path::Path::new(directory), name)?;
         drop(registry);
         self.logger.log_system(
             "info",

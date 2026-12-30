@@ -45,7 +45,7 @@ async fn slots(
 #[tokio::test]
 async fn wallpaper_rotation_replace_and_last_wins() -> anyhow::Result<()> {
     let env = TempEnv::create("wallpaper-rotate")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     env.add_plugin("beta", common::PLUGIN_INDEX)?;
     env.add_plugin("gamma", common::PLUGIN_INDEX)?;
@@ -259,7 +259,7 @@ async fn wallpaper_rotation_replace_and_last_wins() -> anyhow::Result<()> {
 #[tokio::test]
 async fn wallpaper_restore_and_cleanup_on_plugin_changes() -> anyhow::Result<()> {
     let env = TempEnv::create("wallpaper-restore")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let workspace_id = WorkspaceId::parse("w-00")?;
@@ -346,7 +346,7 @@ async fn wallpaper_restore_and_cleanup_on_plugin_changes() -> anyhow::Result<()>
 #[tokio::test]
 async fn stale_launch_cleanup_does_not_terminate_new_instance() -> anyhow::Result<()> {
     let env = TempEnv::create("wallpaper-launch")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     let (server, _windows) = env.start_with_windows(5).await?;
     let workspace_id = WorkspaceId::parse("w-00")?;
@@ -432,7 +432,7 @@ async fn stale_launch_cleanup_does_not_terminate_new_instance() -> anyhow::Resul
 #[tokio::test]
 async fn wallpaper_host_list_without_windows_and_plugin_cleanup() -> anyhow::Result<()> {
     let env = TempEnv::create("wallpaper-host")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     let server = env.start().await?;
     let port = server.port;

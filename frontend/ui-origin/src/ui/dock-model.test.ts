@@ -77,7 +77,7 @@ describe("dock-model", () => {
     expect(all.map((entry) => entry.key)).toEqual(["plugin:local.a", "plugin:local.b"]);
   });
 
-  // 覆盖：卡片状态标签覆盖运行中、启动中、未运行、模式、Weblet、预设与自动重载。
+  // 覆盖：卡片仅显示运行中标签，形态固定显示当前/默认模式，预设与 Weblet 标签保留。
   test("dockEntryTags summarizes plugin and preset state", () => {
     const running = makePlugin("local.run", {
       running: true,
@@ -85,27 +85,26 @@ describe("dock-model", () => {
       running_mode: "dock",
       running_preset_id: "p-00",
       is_weblet: true,
-      auto_reload: true,
+      default_mode: "solo",
     });
     const loading = makePlugin("local.loading", {
       running: true,
       state: "loading",
       running_mode: "solo",
     });
-    const idle = makePlugin("local.idle");
+    const idle = makePlugin("local.idle", { default_mode: "solo" });
     const entries = buildDockEntries([running, loading, idle], [], []);
     expect(dockEntryTags(entries[0]!, "办公")).toEqual([
       { kind: "running" },
       { kind: "mode", mode: "dock" },
       { kind: "preset", presetName: "办公" },
       { kind: "weblet" },
-      { kind: "auto_reload" },
     ]);
     expect(dockEntryTags(entries[1]!)).toEqual([
-      { kind: "starting" },
+      { kind: "running" },
       { kind: "mode", mode: "solo" },
     ]);
-    expect(dockEntryTags(entries[2]!)).toEqual([{ kind: "idle" }]);
+    expect(dockEntryTags(entries[2]!)).toEqual([{ kind: "mode", mode: "solo" }]);
     const presetEntries = buildDockEntries(
       [],
       [makePreset("p-00", { running: true, mode: "solo" })],

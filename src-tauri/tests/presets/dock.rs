@@ -11,7 +11,7 @@ use serde_json::json;
 #[tokio::test]
 async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     let env = TempEnv::create("dock-config")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start().await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -133,7 +133,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
 #[tokio::test]
 async fn dock_attach_closes_dock_window_and_opens_workspace() -> anyhow::Result<()> {
     let env = TempEnv::create("dock-attach-order")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

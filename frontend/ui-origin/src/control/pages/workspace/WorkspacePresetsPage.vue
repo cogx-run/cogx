@@ -3,15 +3,14 @@
 
 import { nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PresetInput } from "@cogx/shared/types/PresetInput";
 import type { PresetView } from "@cogx/shared/types/PresetView";
+import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { Button } from "@src/components/ui/button";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
-import PresetForm from "@src/control/pages/workspace/PresetForm.vue";
 import PresetListItem from "@src/control/pages/workspace/PresetListItem.vue";
 
 const { t } = useI18n();
@@ -20,9 +19,6 @@ const { api } = store.client;
 const { selectedWorkspaceId, selectedWorkspace, plugins, presets, settingsFocus } = store;
 
 const loading = ref(false);
-const savingPreset = ref(false);
-const formOpen = ref(false);
-const editingPreset = ref<PresetView | null>(null);
 const pendingDelete = ref<PresetView | null>(null);
 const highlightedPresetId = ref<string | null>(null);
 
@@ -37,35 +33,25 @@ async function refresh(): Promise<void> {
 
 const { notice, run } = usePageNotice();
 
+// 在独立详情窗口新建或编辑分屏预设：新建时目标为空。
+function openPresetDetail(presetId: string, title: string): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void api.detail
+    .open({ workspace_id: workspaceId, kind: "preset", target_id: presetId, title })
+    .catch((error: unknown) => {
+      notice.value = errorMessage(error);
+    });
+}
+
 function openCreate(): void {
-  editingPreset.value = null;
-  formOpen.value = true;
+  openPresetDetail("", t("presetDetail.newTitle"));
 }
 
 function openEdit(preset: PresetView): void {
-  editingPreset.value = preset;
-  formOpen.value = true;
-}
-
-function cancelForm(): void {
-  formOpen.value = false;
-}
-
-// 保存表单：成功后关闭表单并刷新列表。
-async function savePreset(input: PresetInput): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null || savingPreset.value) {
-    return;
-  }
-  savingPreset.value = true;
-  try {
-    await run(async () => {
-      await api.preset.save({ workspace_id: workspaceId, preset: input });
-      formOpen.value = false;
-    });
-  } finally {
-    savingPreset.value = false;
-  }
+  openPresetDetail(preset.preset_id, preset.name);
 }
 
 function askDelete(preset: PresetView): void {
@@ -145,15 +131,6 @@ watch(
         {{ t("workspacePresets.newPreset") }}
       </Button>
     </template>
-    <PresetForm
-      v-if="formOpen"
-      :key="editingPreset?.preset_id ?? 'new'"
-      :preset="editingPreset"
-      :plugins="plugins"
-      :busy="savingPreset"
-      @save="savePreset"
-      @cancel="cancelForm"
-    />
     <EmptyState v-if="!loading && presets.length === 0" :title="t('workspacePresets.empty')" />
     <div
       v-else-if="presets.length > 0"

@@ -144,6 +144,7 @@ pub(super) fn ensure_solo_window(
             .zoom_hotkeys_enabled(false)
             .disable_drag_drop_handler()
             .always_on_top(state.always_on_top)
+            .skip_taskbar(!state.show_in_taskbar)
             .on_page_load(move |_window, payload| {
                 super::handle_page_load_event(
                     &watchdog_app,
@@ -187,6 +188,7 @@ pub(super) fn ensure_solo_window(
         devtools_open: false,
         always_on_top: state.always_on_top,
         click_through,
+        show_in_taskbar: state.show_in_taskbar,
         visible: true,
         launch_id: request.launch_id,
     };

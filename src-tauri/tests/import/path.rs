@@ -9,7 +9,7 @@ use std::fs;
 #[tokio::test]
 async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     let env = TempEnv::create("import-path")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let source = env.root.join("local-demo");
     fs::create_dir_all(source.join("assets"))?;
     fs::write(source.join("index.html"), "<html>local demo</html>")?;

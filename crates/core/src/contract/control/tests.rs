@@ -1,23 +1,24 @@
 use super::GlobalSettings;
 use super::RunningPluginView;
-use super::StartupMode;
+use super::StartupPreferences;
+use super::StartupTargetKind;
 use super::UiLanguage;
 use crate::contract::identifiers::PluginId;
 use crate::contract::identifiers::PluginMode;
 use crate::contract::instance::InstanceState;
 use crate::contract::state::SoloWindowState;
 
-// 覆盖：默认设置恢复上次工作区，JSON 往返一致。
+// 覆盖：默认启动偏好打开控制中心且无启动条目，JSON 往返一致。
 #[test]
 fn global_settings_defaults_and_round_trips() -> anyhow::Result<()> {
     let settings = GlobalSettings::default();
-    assert_eq!(settings.startup_mode, StartupMode::RestoreLastWorkspace);
+    assert_eq!(settings.startup, StartupPreferences::default());
 
     let value = serde_json::to_value(&settings)?;
     assert_eq!(
         value,
         serde_json::json!({
-            "startup_mode": "restore_last_workspace",
+            "startup": { "open_control_center": true, "entries": [] },
             "language": null,
             "exit_mode": "keep_in_tray",
             "network_proxy": null,
@@ -51,13 +52,19 @@ fn exit_mode_serializes_snake_case() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：空对象落默认值，启动模式使用 snake_case 文本。
+// 覆盖：空对象落默认值，启动目标类型使用 snake_case 文本。
 #[test]
-fn global_settings_parse_defaults_and_mode_names() -> anyhow::Result<()> {
+fn global_settings_parse_defaults_and_startup_target_kinds() -> anyhow::Result<()> {
     let parsed: GlobalSettings = serde_json::from_str("{}")?;
     assert_eq!(parsed, GlobalSettings::default());
-    let mode = serde_json::to_string(&StartupMode::OpenControlCenter)?;
-    assert_eq!(mode, "\"open_control_center\"");
+    assert_eq!(
+        serde_json::to_string(&StartupTargetKind::Plugin)?,
+        "\"plugin\""
+    );
+    assert_eq!(
+        serde_json::to_string(&StartupTargetKind::Preset)?,
+        "\"preset\""
+    );
     Ok(())
 }
 

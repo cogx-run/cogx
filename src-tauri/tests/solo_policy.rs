@@ -17,7 +17,7 @@ use serde_json::json;
 #[tokio::test]
 async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-wake-policy")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("pet", common::SOLO_PLUGIN_HTML)?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
@@ -111,7 +111,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
 #[tokio::test]
 async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-opaque-policy")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("plain", common::OPAQUE_SOLO_PLUGIN_HTML)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;

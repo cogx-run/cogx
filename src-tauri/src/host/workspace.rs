@@ -137,9 +137,7 @@ pub(super) async fn handle_workspace_create(
     let parsed: WorkspaceCreateParams = parse_params(params, "workspace.create")?;
     let workspace = state
         .core
-        .call(move |core| {
-            core.register_workspace(&parsed.path, parsed.name.as_deref(), parsed.open_on_startup)
-        })
+        .call(move |core| core.register_workspace(&parsed.path, parsed.name.as_deref()))
         .await??;
     result_value(WorkspaceResult { workspace })
 }
@@ -265,10 +263,20 @@ pub(super) async fn handle_workspace_open_dir(
     } else {
         meta.preferences.open_with
     };
+    let scan_enabled = state.app_handle.is_some();
+    let service = std::sync::Arc::clone(&state.launchers);
+    let launchers = tokio::task::spawn_blocking(move || service.list(scan_enabled))
+        .await
+        .map_err(|error| CogxError::internal(format!("failed to resolve launchers: {error}")))?;
     let mut failures: Vec<String> = Vec::new();
     for app_id in &apps {
+        let launcher = launchers.iter().find(|item| &item.launcher_id == app_id);
+        let Some(launcher) = launcher else {
+            failures.push(format!("{app_id}: launcher not found"));
+            continue;
+        };
         if let Err(error) =
-            crate::platform::editor::launch_workspace_app(state.app_handle.as_ref(), app_id, path)
+            crate::platform::launcher::launch(launcher, path, state.app_handle.as_ref())
         {
             failures.push(format!("{app_id}: {error}"));
         }

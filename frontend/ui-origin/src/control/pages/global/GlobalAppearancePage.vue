@@ -1,9 +1,8 @@
 <script setup lang="ts">
-// 全局管理 → 主题与界面：切换 UI、给控制中心选择主题、管理全局主题。
+// 全局管理 → 主题与UI：切换 UI、给控制中心选择主题、管理全局主题。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
@@ -17,7 +16,6 @@ import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import ThemeCard from "@src/control/components/ThemeCard.vue";
-import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
 
 const { t } = useI18n();
@@ -31,7 +29,6 @@ const emptySchedule: ThemeScheduleConfig = { enabled: false, rules: [] };
 const schedule = computed<ThemeScheduleConfig>(
   () => settings.value?.theme_schedule ?? emptySchedule,
 );
-const readme = ref<PluginReadme | null>(null);
 const notice = useToastNotice();
 const busy = ref(false);
 const readingId = ref<string | null>(null);
@@ -90,15 +87,26 @@ function isCompatibleThemeId(themeId: string): boolean {
   return theme !== undefined && isCompatible(theme);
 }
 
-async function showReadme(themeId: string): Promise<void> {
+// 在独立说明书窗口打开主题说明书：借用当前选中或第一个工作区承载窗口令牌与主题。
+async function showReadme(themeId: string, title: string): Promise<void> {
   if (readingId.value !== null) {
+    return;
+  }
+  const workspaceId =
+    store.selectedWorkspaceId.value ?? store.workspaces.value[0]?.workspace_id ?? null;
+  if (workspaceId === null) {
+    notice.value = t("detailPage.needWorkspace");
     return;
   }
   readingId.value = themeId;
   notice.value = null;
   try {
-    const detail = await api.theme.detail({ theme_id: themeId });
-    readme.value = detail.readme;
+    await api.detail.open({
+      workspace_id: workspaceId,
+      kind: "theme",
+      target_id: themeId,
+      title,
+    });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -222,7 +230,7 @@ async function confirmDelete(): Promise<void> {
                 variant="outline"
                 size="xs"
                 :loading="readingId === theme.theme_id"
-                @click.stop="showReadme(theme.theme_id)"
+                @click.stop="showReadme(theme.theme_id, theme.title)"
               >
                 {{ t("appearance.readme") }}
               </Button>
@@ -239,9 +247,6 @@ async function confirmDelete(): Promise<void> {
           </ThemeCard>
         </RadioGroup>
       </div>
-    </SectionCard>
-    <SectionCard v-if="readme !== null" block="cogx-page-global-appearance__readme-card">
-      <ThemeReadmePanel :readme="readme" />
     </SectionCard>
     <ConfirmDialog
       :open="pendingDelete !== null"

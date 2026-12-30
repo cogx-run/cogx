@@ -24,7 +24,7 @@ fn read_store_entries(env: &TempEnv) -> anyhow::Result<Vec<serde_json::Value>> {
 #[tokio::test]
 async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<()> {
     let env = TempEnv::create("built-in")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_built_in_plugin("clock", BUILT_IN_HTML)?;
     // 非插件文档目录没有 index.html，应被扫描器忽略
     std::fs::create_dir_all(env.built_in_plugins.join("built-in.docs"))?;

@@ -1,18 +1,23 @@
 <script setup lang="ts">
 // 插件展开区权限与配额摘要：直接展示已授权项与配额用量，修改授权交给独立授权弹窗。
 
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AuthRecord } from "@cogx/shared/types/AuthRecord";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { errorMessage } from "@cogx/ui-api";
-import { useControlStore } from "@src/control/context";
+import type { HostClient } from "@cogx/ui-api";
+import { CONTROL_STORE_KEY } from "@src/control/context";
 import { Button } from "@src/components/ui/button";
 
-const props = defineProps<{ workspaceId: string; plugin: PluginViewModel }>();
+const props = defineProps<{ workspaceId: string; plugin: PluginViewModel; client?: HostClient }>();
 const { t } = useI18n();
-const store = useControlStore();
-const api = store.client.api;
+const injected = inject(CONTROL_STORE_KEY, null);
+const resolvedApi = props.client?.api ?? injected?.client.api;
+if (resolvedApi === undefined) {
+  throw new Error("control store is not provided");
+}
+const api = resolvedApi;
 
 const loaded = ref(false);
 const loading = ref(false);

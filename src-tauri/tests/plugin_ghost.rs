@@ -13,7 +13,7 @@ use std::fs;
 #[tokio::test]
 async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result<()> {
     let env = TempEnv::create("plugin-ghost")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let cogx_dir = env.workspace.join(".cogx");
     fs::create_dir_all(&cogx_dir)?;
     fs::write(

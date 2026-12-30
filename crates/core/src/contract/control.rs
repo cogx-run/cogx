@@ -7,16 +7,59 @@ use super::instance::InstanceState;
 use super::preset::PresetId;
 use super::state::SoloWindowState;
 
-/// 启动时如何选择要打开的窗口。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+/// 随 CogX 启动的目标类型：插件或分屏预设。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
-pub enum StartupMode {
-    /// 默认：恢复退出前最后使用的那个工作区。
-    #[default]
-    RestoreLastWorkspace,
-    /// 启动时只打开控制中心，不展开上次的工作区。
-    OpenControlCenter,
+pub enum StartupTargetKind {
+    /// 启动单个插件。
+    Plugin,
+    /// 启动分屏预设。
+    Preset,
+}
+
+/// 随 CogX 启动的单个目标。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StartupTarget {
+    /// 目标类型。
+    pub kind: StartupTargetKind,
+    /// 插件标识或分屏预设短 ID。
+    pub target_id: String,
+}
+
+/// 随 CogX 启动的一行配置：工作区与可选目标；目标为空表示只启动工作区主窗。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StartupEntry {
+    /// 该行是否启用。
+    #[serde(default)]
+    pub enabled: bool,
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 可选插件或分屏预设目标。
+    #[serde(default)]
+    pub target: Option<StartupTarget>,
+}
+
+/// 启动偏好：是否启动控制中心与随 CogX 启动的条目列表。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct StartupPreferences {
+    /// 启动时是否打开控制中心。
+    pub open_control_center: bool,
+    /// 随 CogX 启动的条目列表。
+    pub entries: Vec<StartupEntry>,
+}
+
+impl Default for StartupPreferences {
+    fn default() -> Self {
+        Self {
+            open_control_center: true,
+            entries: Vec::new(),
+        }
+    }
 }
 
 /// 退出偏好：常驻系统托盘或关掉最后一个主窗后彻底退出。
@@ -58,8 +101,8 @@ impl UiLanguage {
 #[serde(default)]
 #[ts(export)]
 pub struct GlobalSettings {
-    /// 启动模式：恢复上次工作区或直接打开控制中心。
-    pub startup_mode: StartupMode,
+    /// 启动偏好：是否启动控制中心与随 CogX 启动的条目。
+    pub startup: StartupPreferences,
     /// 界面语言；启动初始化时若为空则按系统 locale 写入具体语言代码，写回后始终非空。
     pub language: Option<UiLanguage>,
     /// 退出偏好：常驻托盘或关掉最后一个主窗后彻底退出。
@@ -83,7 +126,7 @@ pub struct GlobalSettings {
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
-            startup_mode: StartupMode::RestoreLastWorkspace,
+            startup: StartupPreferences::default(),
             language: None,
             exit_mode: ExitMode::KeepInTray,
             network_proxy: None,

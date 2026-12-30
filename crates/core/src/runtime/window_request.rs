@@ -74,6 +74,26 @@ pub enum WindowRequest {
         /// 预设短 ID。
         preset_id: PresetId,
     },
+    /// 打开（或聚焦）独立详情窗口：插件详情、分屏预设编辑或说明书。
+    OpenDetail {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 详情类型：plugin / preset / theme / ui。
+        kind: String,
+        /// 目标标识：插件标识、预设短 ID、主题或 UI 标识；新建预设为空。
+        target_id: String,
+        /// 窗口标题（已包含工作区名）。
+        title: String,
+    },
+    /// 在独立预览窗口打开工作区文件。
+    OpenFilePreview {
+        /// 工作区短 ID。
+        workspace_id: WorkspaceId,
+        /// 相对工作区根的文件路径。
+        path: String,
+        /// 窗口标题使用的文件名称。
+        title: String,
+    },
     /// 打开（或聚焦）独立 Dock 窗口。
     OpenDock {
         /// 工作区短 ID。

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // 工作区 → 主题管理：给当前工作区选择主题，克隆全局/内置主题为私有主题，删除私有主题。
 
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
@@ -16,7 +15,6 @@ import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import ThemeCard from "@src/control/components/ThemeCard.vue";
-import ThemeReadmePanel from "@src/control/components/ThemeReadmePanel.vue";
 import ThemeScheduleEditor from "@src/control/components/ThemeScheduleEditor.vue";
 
 const { t } = useI18n();
@@ -31,7 +29,6 @@ const {
 } = store;
 
 const activeUi = computed(() => settings.value?.ui ?? "");
-const readme = ref<PluginReadme | null>(null);
 const notice = useToastNotice();
 const busy = ref(false);
 const readingId = ref<string | null>(null);
@@ -119,7 +116,8 @@ async function confirmDelete(): Promise<void> {
   }
 }
 
-async function showReadme(themeId: string): Promise<void> {
+// 在独立说明书窗口打开主题说明书。
+async function showReadme(themeId: string, title: string): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null || readingId.value !== null) {
     return;
@@ -127,8 +125,12 @@ async function showReadme(themeId: string): Promise<void> {
   readingId.value = themeId;
   notice.value = null;
   try {
-    const detail = await api.theme.detail({ workspace_id: workspaceId, theme_id: themeId });
-    readme.value = detail.readme;
+    await api.detail.open({
+      workspace_id: workspaceId,
+      kind: "theme",
+      target_id: themeId,
+      title,
+    });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -144,10 +146,6 @@ async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
   await api.theme.schedule.save({ workspace_id: workspaceId, schedule: next });
   await store.refreshWorkspaces(workspaceId);
 }
-
-watch(selectedWorkspaceId, () => {
-  readme.value = null;
-});
 </script>
 
 <template>
@@ -199,7 +197,7 @@ watch(selectedWorkspaceId, () => {
               size="xs"
               bem="cogx-page-workspace-theme__readme-button"
               :loading="readingId === theme.theme_id"
-              @click.stop="showReadme(theme.theme_id)"
+              @click.stop="showReadme(theme.theme_id, theme.title)"
             >
               {{ t("appearance.readme") }}
             </Button>
@@ -224,9 +222,6 @@ watch(selectedWorkspaceId, () => {
           </template>
         </ThemeCard>
       </RadioGroup>
-    </SectionCard>
-    <SectionCard v-if="readme !== null" block="cogx-page-workspace-theme__readme-card">
-      <ThemeReadmePanel :readme="readme" />
     </SectionCard>
     <ConfirmDialog
       :open="pendingDelete !== null"

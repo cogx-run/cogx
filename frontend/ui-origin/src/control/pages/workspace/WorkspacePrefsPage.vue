@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// 工作区 → 工作区设置：展示名称/短 ID、启动与关闭主窗、定位主窗、打开方式、保留标签与偏好开关。
+// 工作区 → 工作区设置：展示名称/短 ID、启动与关闭主窗、定位主窗、行为偏好与随主窗启动目标。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
+import type { StartupTarget } from "@cogx/shared/types/StartupTarget";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
+import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -21,17 +24,9 @@ import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import SettingRow from "@src/components/common/SettingRow.vue";
+import WorkspaceAutoStartPicker from "@src/control/pages/workspace/WorkspaceAutoStartPicker.vue";
 
 type WorkspaceUpdatePatch = Omit<WorkspaceUpdateParams, "workspace_id">;
-
-/// “打开工作区”可选程序：值、翻译键与图标字符。
-const OPEN_WITH_OPTIONS: Array<{ value: string; labelKey: string }> = [
-  { value: "explorer", labelKey: "workspacePrefs.openWithExplorer" },
-  { value: "vscode", labelKey: "workspacePrefs.openWithVscode" },
-  { value: "cursor", labelKey: "workspacePrefs.openWithCursor" },
-  { value: "obsidian", labelKey: "workspacePrefs.openWithObsidian" },
-  { value: "terminal", labelKey: "workspacePrefs.openWithTerminal" },
-];
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -39,7 +34,9 @@ const { api } = store.client;
 const { selectedWorkspace, selectedWorkspaceId } = store;
 const notice = useToastNotice();
 const pendingAction = ref<string | null>(null);
+const launchers = ref<LauncherView[]>([]);
 
+const directoryLaunchers = computed(() => launchers.value.filter((item) => item.open_directory));
 const selectedOpenWith = computed<string[]>(
   () => selectedWorkspace.value?.preferences.open_with ?? [],
 );
@@ -48,13 +45,16 @@ const openWithSummary = computed(() => {
   if (values.length === 0) {
     return t("workspacePrefs.openWithNone");
   }
-  return values
-    .map((value) => {
-      const option = OPEN_WITH_OPTIONS.find((item) => item.value === value);
-      return option !== undefined ? t(option.labelKey) : value;
-    })
-    .join(" · ");
+  const names: string[] = [];
+  for (const value of values) {
+    const found = launchers.value.find((item) => item.launcher_id === value);
+    names.push(found !== undefined ? found.name : value);
+  }
+  return names.join(" · ");
 });
+const autoStartTargets = computed<StartupTarget[]>(
+  () => selectedWorkspace.value?.preferences.auto_start ?? [],
+);
 
 // 统一执行偏好操作：同一时间只允许一个请求，避免重复点击产生竞态。
 async function runAction(key: string, operation: () => Promise<void>): Promise<void> {
@@ -97,7 +97,7 @@ function toggleOpen(): void {
   });
 }
 
-// 定位工作区：请求 Rust 打开/聚焦该工作区主窗。
+// 定位工作区：请求 Rust 启动或聚焦该工作区主窗。
 function locateWorkspace(): void {
   const workspace = selectedWorkspace.value;
   if (workspace === null) {
@@ -105,17 +105,6 @@ function locateWorkspace(): void {
   }
   void runAction("locate", async () => {
     await api.workspace.open({ workspace_id: workspace.workspace_id });
-  });
-}
-
-function toggleStartup(next: boolean): void {
-  const workspace = selectedWorkspace.value;
-  if (workspace === null) {
-    return;
-  }
-  void runAction("startup", async () => {
-    await api.workspace.update({ workspace_id: workspace.workspace_id, open_on_startup: next });
-    await store.refreshWorkspaces(workspace.workspace_id);
   });
 }
 
@@ -159,6 +148,26 @@ function setClearAuth(next: boolean): void {
 function setKeepTabs(next: boolean): void {
   updatePreferences({ keep_tabs_on_close: next });
 }
+
+function setAutoStart(next: StartupTarget[]): void {
+  updatePreferences({ auto_start: next });
+}
+
+// 加载启动器列表，供“打开工作区时使用”下拉框展示全部可打开目录的启动器。
+async function loadLaunchers(): Promise<void> {
+  try {
+    const result = await api.launcher.list();
+    launchers.value = result.launchers;
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
+useActivePage({
+  domain: "workspace",
+  menu: "prefs",
+  refresh: loadLaunchers,
+});
 
 // 勾选或取消一种打开方式；至少保留一项，避免“打开工作区”无动作。
 function toggleOpenWith(value: string): void {
@@ -238,20 +247,6 @@ function closeWithPlugins(): void {
           >
             {{ t("workspacePrefs.closeWithPluginsAction") }}
           </Button>
-          <div class="cogx-page-workspace-prefs__keep-tabs-field flex items-center gap-1.5">
-            <Checkbox
-              id="cogx-workspace-keep-tabs"
-              :model-value="selectedWorkspace.preferences.keep_tabs_on_close"
-              :disabled="pendingAction === 'prefs'"
-              @update:model-value="setKeepTabs($event === true)"
-            />
-            <Label
-              for="cogx-workspace-keep-tabs"
-              class="cursor-pointer text-xs font-normal text-muted-foreground"
-            >
-              {{ t("workspacePrefs.keepTabsLabel") }}
-            </Label>
-          </div>
           <Button
             v-if="selectedWorkspace.open"
             variant="outline"
@@ -271,55 +266,80 @@ function closeWithPlugins(): void {
           >
             {{ t("workspacePrefs.openWorkspaceAction") }}
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <Button
-                variant="outline"
-                bem="cogx-page-workspace-prefs__open-with-button"
-                :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
-                :title="t('workspacePrefs.openWithLabel')"
-              >
-                {{ openWithSummary }}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" class="min-w-44">
-              <DropdownMenuItem
-                v-for="option in OPEN_WITH_OPTIONS"
-                :key="option.value"
-                @select.prevent="toggleOpenWith(option.value)"
-              >
-                <span class="w-4 text-center text-xs">
-                  {{ selectedOpenWith.includes(option.value) ? "✓" : "" }}
-                </span>
-                <span>{{ t(option.labelKey) }}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Button variant="outline" bem="cogx-page-workspace-prefs__copy-id-button" @click="copyId">
             {{ t("workspacePrefs.copyId") }}
           </Button>
         </div>
-        <p class="cogx-page-workspace-prefs__keep-tabs-hint text-xs text-muted-foreground">
-          {{ t("workspacePrefs.keepTabsHint") }}
-        </p>
       </SectionCard>
-      <SettingRow :title="t('workspacePrefs.startupLabel')">
-        <Checkbox
-          id="cogx-workspace-startup"
-          :model-value="selectedWorkspace.open_on_startup"
-          @update:model-value="toggleStartup($event === true)"
-        />
-      </SettingRow>
-      <SettingRow
-        :title="t('workspacePrefs.clearAuthLabel')"
-        :description="t('workspacePrefs.clearAuthHint')"
+
+      <SectionCard
+        block="cogx-page-workspace-prefs__behavior-card"
+        :title="t('workspacePrefs.behaviorTitle')"
       >
-        <Checkbox
-          id="cogx-workspace-clear-auth"
-          :model-value="selectedWorkspace.preferences.clear_auth_on_update"
-          @update:model-value="setClearAuth($event === true)"
-        />
-      </SettingRow>
+        <SettingRow
+          :title="t('workspacePrefs.keepTabsLabel')"
+          :description="t('workspacePrefs.keepTabsHint')"
+        >
+          <Checkbox
+            id="cogx-workspace-keep-tabs"
+            :model-value="selectedWorkspace.preferences.keep_tabs_on_close"
+            :disabled="pendingAction === 'prefs'"
+            @update:model-value="setKeepTabs($event === true)"
+          />
+        </SettingRow>
+        <SettingRow
+          :title="t('workspacePrefs.openWithLabel')"
+          :description="t('workspacePrefs.openWithHint')"
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="outline"
+                size="sm"
+                bem="cogx-page-workspace-prefs__open-with-button"
+                class="w-64 justify-between"
+                :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
+              >
+                <span class="truncate">{{ openWithSummary }}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="min-w-44">
+              <DropdownMenuItem
+                v-for="option in directoryLaunchers"
+                :key="option.launcher_id"
+                @select.prevent="toggleOpenWith(option.launcher_id)"
+              >
+                <span class="w-4 text-center text-xs">
+                  {{ selectedOpenWith.includes(option.launcher_id) ? "✓" : "" }}
+                </span>
+                <span class="truncate">{{ option.name }}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SettingRow>
+        <SettingRow
+          :title="t('workspacePrefs.clearAuthLabel')"
+          :description="t('workspacePrefs.clearAuthHint')"
+        >
+          <Checkbox
+            id="cogx-workspace-clear-auth"
+            :model-value="selectedWorkspace.preferences.clear_auth_on_update"
+            :disabled="pendingAction === 'prefs'"
+            @update:model-value="setClearAuth($event === true)"
+          />
+        </SettingRow>
+        <SettingRow
+          :title="t('workspacePrefs.autoStartLabel')"
+          :description="t('workspacePrefs.autoStartHint')"
+        >
+          <WorkspaceAutoStartPicker
+            :workspace-id="selectedWorkspace.workspace_id"
+            :model-value="autoStartTargets"
+            :disabled="pendingAction === 'prefs'"
+            @update:model-value="setAutoStart"
+          />
+        </SettingRow>
+      </SectionCard>
       <p class="cogx-page-workspace-prefs__hint text-xs text-muted-foreground">
         {{ t("workspacePrefs.hint") }}
       </p>

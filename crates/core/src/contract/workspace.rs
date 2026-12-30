@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::control::StartupTarget;
 use super::identifiers::WorkspaceId;
 
 /// 全局工作区登记表里的一行记录。
@@ -18,9 +19,48 @@ pub struct WorkspaceRecord {
     /// 最近一次打开时间（Unix 毫秒）。
     #[serde(default)]
     pub last_opened_at: Option<i64>,
-    /// 启动应用时是否自动打开。
+}
+
+/// 单个文件后缀的打开规则。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FileOpenRule {
+    /// 文件后缀（小写、带点，例如 `.html`）。
+    pub extension: String,
+    /// 是否使用 CogX 内置预览。
     #[serde(default)]
-    pub open_on_startup: bool,
+    pub preview: bool,
+    /// 该后缀使用的打开方式启动器标识列表。
+    #[serde(default)]
+    pub launchers: Vec<String>,
+}
+
+/// 工作区文件打开方式配置。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct FileOpenPreferences {
+    /// 按后缀配置的规则列表；`.html` / `.htm` 固定存在且始终可预览。
+    pub rules: Vec<FileOpenRule>,
+}
+
+impl Default for FileOpenPreferences {
+    fn default() -> Self {
+        Self {
+            rules: vec![
+                FileOpenRule {
+                    extension: ".html".to_string(),
+                    preview: true,
+                    launchers: Vec::new(),
+                },
+                FileOpenRule {
+                    extension: ".htm".to_string(),
+                    preview: true,
+                    launchers: Vec::new(),
+                },
+            ],
+        }
+    }
 }
 
 /// 工作区偏好设置。
@@ -30,10 +70,14 @@ pub struct WorkspaceRecord {
 pub struct WorkspacePreferences {
     /// 应用更新后是否清空工作区内的插件授权记录。
     pub clear_auth_on_update: bool,
-    /// “打开工作区”时同时使用的程序标识：explorer / vscode / cursor / obsidian / terminal。
+    /// “打开工作区”时同时使用的启动器标识列表。
     pub open_with: Vec<String>,
     /// 关闭工作区主窗时保留当前标签栏，下次启动工作区主窗时一并恢复。
     pub keep_tabs_on_close: bool,
+    /// 随工作区主窗启动的插件或分屏预设目标列表。
+    pub auto_start: Vec<StartupTarget>,
+    /// 文件后缀预览与打开方式规则。
+    pub file_open: FileOpenPreferences,
     /// 工作区选用的主题标识；为空表示无主题，使用 UI 默认外观。
     pub theme: String,
     /// 工作区主题时间表，由 Rust 统一调度。
@@ -45,7 +89,9 @@ impl Default for WorkspacePreferences {
         Self {
             clear_auth_on_update: true,
             open_with: vec!["explorer".to_string()],
-            keep_tabs_on_close: false,
+            keep_tabs_on_close: true,
+            auto_start: Vec::new(),
+            file_open: FileOpenPreferences::default(),
             theme: String::new(),
             theme_schedule: crate::contract::ThemeScheduleConfig::default(),
         }
@@ -121,7 +167,9 @@ pub enum WorkspaceFilePreviewKind {
     Text,
     /// 图片 data URL。
     Image,
-    /// 二进制或超出预览上限，只显示占位。
+    /// HTML 文本，由前端沙箱 iframe 渲染并禁用脚本。
+    Html,
+    /// 二进制、超出预览上限或已关闭预览，只显示占位与打开方式。
     Unsupported,
 }
 
@@ -135,6 +183,9 @@ pub struct WorkspaceFilePreviewResult {
     pub content: String,
     /// 文件字节数。
     pub size: u64,
+    /// 该后缀配置的打开方式启动器标识列表。
+    #[serde(default)]
+    pub openers: Vec<String>,
 }
 
 /// 工作区文件搜索命中类型。
@@ -239,7 +290,6 @@ mod tests {
         assert_eq!(record.name, "");
         assert_eq!(record.path, "");
         assert_eq!(record.last_opened_at, None);
-        assert!(!record.open_on_startup);
 
         let value = serde_json::to_value(&record)?;
         assert_eq!(
@@ -248,8 +298,7 @@ mod tests {
                 "workspace_id": "w-00",
                 "name": "",
                 "path": "",
-                "last_opened_at": null,
-                "open_on_startup": false
+                "last_opened_at": null
             })
         );
         Ok(())
@@ -262,14 +311,12 @@ mod tests {
             "workspace_id": "w-0a",
             "name": "我的工作区",
             "path": "/abs/path",
-            "last_opened_at": 1765584000123,
-            "open_on_startup": true
+            "last_opened_at": 1765584000123
         }"#;
         let record: WorkspaceRecord = serde_json::from_str(json)?;
         assert_eq!(record.name, "我的工作区");
         assert_eq!(record.path, "/abs/path");
         assert_eq!(record.last_opened_at, Some(1765584000123));
-        assert!(record.open_on_startup);
         let reparsed: WorkspaceRecord = serde_json::from_str(&serde_json::to_string(&record)?)?;
         assert_eq!(reparsed, record);
         Ok(())
@@ -332,6 +379,8 @@ mod tests {
                 clear_auth_on_update: false,
                 open_with: vec!["explorer".to_string(), "vscode".to_string()],
                 keep_tabs_on_close: true,
+                auto_start: Vec::new(),
+                file_open: crate::contract::FileOpenPreferences::default(),
                 theme: "local.dark".to_string(),
                 theme_schedule: crate::contract::ThemeScheduleConfig {
                     enabled: true,

@@ -28,12 +28,6 @@ function tagLabel(tag: DockEntryTag): string {
   if (tag.kind === "running") {
     return t("dockUi.tagRunning");
   }
-  if (tag.kind === "starting") {
-    return t("dockUi.tagStarting");
-  }
-  if (tag.kind === "idle") {
-    return t("dockUi.tagIdle");
-  }
   if (tag.kind === "mode") {
     if (tag.mode === "wallpaper") {
       return t("dockUi.tagModeWallpaper");
@@ -48,16 +42,13 @@ function tagLabel(tag: DockEntryTag): string {
       ? t("dockUi.tagPreset")
       : t("dockUi.tagInPreset", { name: tag.presetName });
   }
-  return t("dockUi.tagAutoReload");
+  return "";
 }
 
-// 状态标签配色：运行中高亮，其余保持低干扰边框与次要底色。
+// 状态标签配色：运行中高亮，其余保持低干扰边框。
 function tagVariant(tag: DockEntryTag): "default" | "secondary" | "outline" {
   if (tag.kind === "running") {
     return "default";
-  }
-  if (tag.kind === "starting" || tag.kind === "idle") {
-    return "secondary";
   }
   return "outline";
 }

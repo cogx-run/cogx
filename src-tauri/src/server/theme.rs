@@ -135,6 +135,8 @@ fn theme_link_urls(port: u16, page: HostPage, owner: &str, theme: &ScannedTheme)
         HostPage::Workspace => &style.workspace,
         HostPage::Dock => &style.dock,
         HostPage::Presets => &style.presets,
+        HostPage::File => &style.workspace,
+        HostPage::Detail => &style.workspace,
         HostPage::Dialog => &style.dialog,
     };
     theme_links(&base, &[&style.common, extra])

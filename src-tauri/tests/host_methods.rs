@@ -11,7 +11,7 @@ use serde_json::json;
 #[tokio::test]
 async fn every_host_method_is_dispatched() -> anyhow::Result<()> {
     let env = TempEnv::create("host-methods")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let (server, _windows) = env.start_with_windows(5).await?;
     let port = server.port;
     let host = format!("cogx.localhost:{port}");

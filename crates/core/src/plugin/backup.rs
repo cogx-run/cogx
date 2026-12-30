@@ -185,6 +185,36 @@ pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyh
     replace_directory_from(&source, target_dir)
 }
 
+/// 删除单份备份快照：移除目录并重写索引，返回释放字节数。
+pub fn remove_backup(root: &Path, name: &str) -> anyhow::Result<u64> {
+    validate_backup_name(name)?;
+    let target = root.join(name);
+    if !is_real_directory(&target) {
+        return Err(CogxError::not_found(format!("backup not found: {name}")).into());
+    }
+    let (freed_bytes, _) = directory_stats(&target)?;
+    fs::remove_dir_all(&target).map_err(|error| {
+        CogxError::internal(format!("failed to remove backup directory: {error}"))
+    })?;
+    let mut kept: Vec<Value> = Vec::new();
+    for value in read_index_values(root) {
+        let Some(record) = backup_record_from_json(&value) else {
+            continue;
+        };
+        if record.name == name {
+            continue;
+        }
+        kept.push(record_to_json(
+            &record.name,
+            record.timestamp_ms,
+            &record.version,
+            record.size_bytes,
+        ));
+    }
+    write_index_values(root, &kept)?;
+    Ok(freed_bytes)
+}
+
 /// 清理旧备份：可按保留条数或天数删除，返回删除数量与释放字节，并重写索引。
 pub fn cleanup_backups(
     root: &Path,

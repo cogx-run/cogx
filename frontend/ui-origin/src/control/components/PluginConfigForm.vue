@@ -17,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@src/components/ui/select";
-import { Switch } from "@src/components/ui/switch";
 
 interface ConfigField {
   key: string;
@@ -262,8 +261,9 @@ function countHint(field: ConfigField): string {
       >
         <div class="cogx-plugin-config-form__field-header flex flex-wrap items-center gap-2">
           <Label class="text-sm text-foreground">{{ field.title }}</Label>
-          <Switch
+          <Checkbox
             v-if="field.type === 'boolean'"
+            :id="`cogx-config-bool-${field.key}`"
             :model-value="booleanValue(field.key)"
             :disabled="busy"
             @update:model-value="onBooleanChange(field.key, $event === true)"

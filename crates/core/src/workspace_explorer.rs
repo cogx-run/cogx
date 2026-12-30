@@ -126,6 +126,7 @@ pub fn read_workspace_preview(
             kind: WorkspaceFilePreviewKind::Unsupported,
             content: String::new(),
             size,
+            openers: Vec::new(),
         });
     }
     let bytes = fs::read(&resolved).map_err(|error| {
@@ -143,18 +144,28 @@ pub fn read_workspace_preview(
             kind: WorkspaceFilePreviewKind::Image,
             content: format!("data:{mime};base64,{encoded}"),
             size,
+            openers: Vec::new(),
         });
     }
     match String::from_utf8(bytes) {
-        Ok(text) => Ok(WorkspaceFilePreviewResult {
-            kind: WorkspaceFilePreviewKind::Text,
-            content: text,
-            size,
-        }),
+        Ok(text) => {
+            let kind = if is_html_path(&validated) {
+                WorkspaceFilePreviewKind::Html
+            } else {
+                WorkspaceFilePreviewKind::Text
+            };
+            Ok(WorkspaceFilePreviewResult {
+                kind,
+                content: text,
+                size,
+                openers: Vec::new(),
+            })
+        }
         Err(_) => Ok(WorkspaceFilePreviewResult {
             kind: WorkspaceFilePreviewKind::Unsupported,
             content: String::new(),
             size,
+            openers: Vec::new(),
         }),
     }
 }
@@ -323,6 +334,15 @@ fn truncate_snippet(line: &str) -> String {
     snippet
 }
 
+// 按扩展名判断是否为 HTML 文件（.html / .htm）。
+fn is_html_path(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((_, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(extension.to_ascii_lowercase().as_str(), "html" | "htm")
+}
+
 // 按扩展名判断图片类型；非图片返回 None。
 fn image_type_for_path(path: &str) -> Option<(&'static str, &'static str)> {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -359,6 +379,7 @@ mod tests {
         fs::write(root.join("a.txt"), "text")?;
         fs::write(root.join("pixel.png"), [0x89u8, 0x50, 0x4e, 0x47])?;
         fs::write(root.join("blob.bin"), [0xffu8, 0xfe])?;
+        fs::write(root.join("page.html"), "<h1>hi</h1>")?;
 
         let listed = list_workspace_entries(&root, "")?;
         assert!(!listed.truncated);
@@ -379,6 +400,9 @@ mod tests {
         let binary = read_workspace_preview(&root, "blob.bin")?;
         assert_eq!(binary.kind, WorkspaceFilePreviewKind::Unsupported);
         assert!(binary.content.is_empty());
+        let html = read_workspace_preview(&root, "page.html")?;
+        assert_eq!(html.kind, WorkspaceFilePreviewKind::Html);
+        assert_eq!(html.content, "<h1>hi</h1>");
 
         let _ = fs::remove_dir_all(&root);
         Ok(())

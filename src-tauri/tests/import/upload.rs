@@ -14,7 +14,7 @@ use std::fs;
 #[tokio::test]
 async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result<()> {
     let env = TempEnv::create("import-zip")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -192,7 +192,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
 #[tokio::test]
 async fn large_html_upload_streams_without_size_limit() -> anyhow::Result<()> {
     let env = TempEnv::create("import-large")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -227,7 +227,7 @@ async fn large_html_upload_streams_without_size_limit() -> anyhow::Result<()> {
 #[tokio::test]
 async fn upload_routes_reject_plugin_domain_and_unsafe_paths() -> anyhow::Result<()> {
     let env = TempEnv::create("import-boundary")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

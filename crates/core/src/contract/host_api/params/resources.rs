@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use crate::contract::auth::AuthRecord;
 use crate::contract::control::ExitMode;
-use crate::contract::control::StartupMode;
+use crate::contract::control::StartupPreferences;
 use crate::contract::control::UiLanguage;
 use crate::contract::dock::DockConfig;
 use crate::contract::host::BackupKind;
@@ -36,9 +36,9 @@ pub struct PermissionSaveParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct SettingsUpdateParams {
-    /// 启动模式；不传表示不改。
+    /// 启动偏好；不传表示不改。
     #[serde(default)]
-    pub startup_mode: Option<StartupMode>,
+    pub startup: Option<StartupPreferences>,
     /// 退出偏好；不传表示不改。
     #[serde(default)]
     pub exit_mode: Option<ExitMode>,
@@ -128,6 +128,14 @@ pub struct CacheListParams {
     #[serde(default)]
     #[ts(optional)]
     pub page_size: Option<u64>,
+    /// 会话状态筛选；缺省表示全部。
+    #[serde(default)]
+    #[ts(optional)]
+    pub status: Option<String>,
+    /// 关键字搜索：匹配来源名、暂存编号与类型。
+    #[serde(default)]
+    #[ts(optional)]
+    pub search: Option<String>,
 }
 
 /// `trash.list` 请求：工作区、搜索、排序与分页参数。
@@ -157,6 +165,21 @@ pub struct TrashListParams {
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct BackupRestoreParams {
+    /// 备份类别。
+    pub kind: BackupKind,
+    /// 所属工作区短 ID；插件备份必填，主题备份为空表示全局主题。
+    #[serde(default)]
+    pub workspace_id: Option<WorkspaceId>,
+    /// 目标标识：插件标识或主题标识。
+    pub target_id: String,
+    /// 备份目录名。
+    pub name: String,
+}
+
+/// `backup.delete` 请求：删除单份源码备份快照。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct BackupDeleteParams {
     /// 备份类别。
     pub kind: BackupKind,
     /// 所属工作区短 ID；插件备份必填，主题备份为空表示全局主题。

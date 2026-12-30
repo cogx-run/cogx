@@ -117,10 +117,11 @@
     opacity: 0.72;
   }
 
-  .cogx-titlebar__btn.cogx-shell-toggle {
+  .cogx-titlebar__btn.cogx-shell-toggle,
+  html[data-platform="windows"] .cogx-titlebar__btn.cogx-shell-toggle {
     width: 28px;
     height: 28px;
-    border-radius: 6px;
+    border-radius: 0;
   }
 
   .cogx-titlebar__btn.cogx-shell-toggle svg {
@@ -233,14 +234,17 @@
     position: relative;
     display: flex;
     flex: 0 0 auto;
-    align-items: stretch;
+    align-items: center;
     margin-bottom: 3px;
   }
 
   .cogx-tab-overflow > .cogx-shell-tab--overflow {
     justify-content: center;
+    width: 30px;
+    height: 30px;
     margin-bottom: 0;
     padding: 0;
+    border-radius: 0;
   }
 
   .cogx-tab-overflow__menu {

@@ -38,7 +38,6 @@ fn setup_preset_workspace(
         name: "demo".to_string(),
         path: workspace_dir.to_string_lossy().to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let runtime = crate::runtime::workspace::WorkspaceRuntime::load(
         record,
@@ -116,7 +115,6 @@ fn close_preset_revokes_capability_and_terminates_preset_plugins() -> anyhow::Re
         name: "demo".to_string(),
         path: workspace_dir.to_string_lossy().to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let runtime = crate::runtime::workspace::WorkspaceRuntime::load(
         record,

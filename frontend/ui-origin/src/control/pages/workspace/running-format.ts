@@ -77,6 +77,9 @@ export function withWindowPatch(
   if (patch.transparent !== undefined) {
     solo.transparent = patch.transparent;
   }
+  if (patch.show_in_taskbar !== undefined) {
+    solo.show_in_taskbar = patch.show_in_taskbar;
+  }
   return {
     ...plugin,
     solo_window: solo,

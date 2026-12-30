@@ -2,6 +2,7 @@ mod assets;
 pub mod host;
 mod i18n;
 pub mod ipc;
+pub mod launcher;
 pub mod platform;
 pub mod reload;
 pub mod server;
@@ -215,7 +216,7 @@ fn server_config(
 ) -> anyhow::Result<ServerConfig> {
     let assets_root = resolve_assets_root()?;
     let host_root = assets_root.join("ui").join("built-in.origin");
-    let base_style_path = assets_root.join("system").join("cogx-base.css");
+    let base_style_path = assets_root.join("themes").join("cogx-base.css");
     let inject_script_path = assets_root
         .join("plugin-api")
         .join("plugin-api-http.min.js");
@@ -233,6 +234,7 @@ fn server_config(
         import_cache_root: global_root.join("cache").join("import"),
         cache_root: global_root.join("cache"),
         settings_path: global_root.join("settings.json"),
+        launchers_path: global_root.join("launchers.json"),
         default_language,
         sources_root: global_root.join("sources"),
         docs_root: assets_root.join("doc"),

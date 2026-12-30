@@ -42,6 +42,8 @@ pub(crate) enum HostPage {
     Workspace,
     Dock,
     Presets,
+    File,
+    Detail,
     Dialog,
 }
 
@@ -53,6 +55,8 @@ impl HostPage {
             Self::Workspace => "theme-workspace",
             Self::Dock => "theme-dock",
             Self::Presets => "theme-presets",
+            Self::File => "theme-file",
+            Self::Detail => "theme-detail",
             Self::Dialog => "theme-dialog",
         }
     }
@@ -64,6 +68,8 @@ impl HostPage {
             Self::Workspace,
             Self::Dock,
             Self::Presets,
+            Self::File,
+            Self::Detail,
             Self::Dialog,
         ]
         .into_iter()
@@ -78,6 +84,8 @@ pub(crate) fn host_page_of(kind: WindowKind) -> Option<HostPage> {
         WindowKind::Workspace => Some(HostPage::Workspace),
         WindowKind::Dock => Some(HostPage::Dock),
         WindowKind::Presets => Some(HostPage::Presets),
+        WindowKind::FilePreview => Some(HostPage::File),
+        WindowKind::Detail => Some(HostPage::Detail),
         WindowKind::DialogNotify
         | WindowKind::DialogConfirm
         | WindowKind::DialogFault
@@ -257,18 +265,22 @@ fn host_page_allowed(relative: &str) -> bool {
                 | HostPage::Workspace
                 | HostPage::Dock
                 | HostPage::Presets
+                | HostPage::File
+                | HostPage::Detail
                 | HostPage::Dialog
         )
     )
 }
 
-/// 按路径识别 5 个宿主页面入口。
+/// 按路径识别 7 个宿主页面入口。
 pub(crate) fn host_page_from_path(relative: &str) -> Option<HostPage> {
     match relative {
         "index.html" => Some(HostPage::Control),
         "workspace.html" => Some(HostPage::Workspace),
         "dock.html" => Some(HostPage::Dock),
         "presets.html" => Some(HostPage::Presets),
+        "file.html" => Some(HostPage::File),
+        "detail.html" => Some(HostPage::Detail),
         "dialog.html" => Some(HostPage::Dialog),
         _ => None,
     }
@@ -323,6 +335,30 @@ fn resolve_host_page_target(relative: &str, query: Option<&str>) -> Option<HostP
                 preset_id: Some(preset_id),
             })
         }
+        HostPage::File => {
+            let workspace_text = query_param(query, "workspace")?;
+            let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
+            let window_label =
+                query_param(query, "window_label").filter(|value| !value.is_empty())?;
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: Some(workspace_id),
+                preset_id: None,
+            })
+        }
+        HostPage::Detail => {
+            let workspace_text = query_param(query, "workspace")?;
+            let workspace_id = WorkspaceId::parse(&workspace_text).ok()?;
+            let window_label =
+                query_param(query, "window_label").filter(|value| !value.is_empty())?;
+            Some(HostPageTarget {
+                page,
+                window_label,
+                workspace_id: Some(workspace_id),
+                preset_id: None,
+            })
+        }
         HostPage::Dialog => {
             let window_label =
                 query_param(query, "window_label").filter(|value| !value.is_empty())?;
@@ -358,6 +394,16 @@ fn host_window_matches_page(target: &HostPageTarget, identity: &TokenIdentity) -
                     }
                     None => false,
                 }
+        }
+        HostPage::File => {
+            identity.window_kind() == WindowKind::FilePreview
+                && identity.workspace_id() == target.workspace_id.as_ref()
+                && identity.window_label() == Some(target.window_label.as_str())
+        }
+        HostPage::Detail => {
+            identity.window_kind() == WindowKind::Detail
+                && identity.workspace_id() == target.workspace_id.as_ref()
+                && identity.window_label() == Some(target.window_label.as_str())
         }
         HostPage::Dialog => {
             matches!(

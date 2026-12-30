@@ -30,14 +30,35 @@ impl CoreRuntime {
         workspace_explorer::list_workspace_entries(&root, path)
     }
 
-    /// 读取工作区文件只读预览；文本、图片或占位类型由扩展名与内容决定。
+    /// 读取工作区文件只读预览；文本、图片、HTML 或占位类型由扩展名、内容与文件打开规则决定。
     pub fn workspace_file_preview(
         &self,
         workspace_id: &WorkspaceId,
         path: &str,
     ) -> anyhow::Result<WorkspaceFilePreviewResult> {
         let root = self.explorer_root(workspace_id)?;
-        workspace_explorer::read_workspace_preview(&root, path)
+        let meta = crate::read_workspace_meta(&root);
+        let extension = crate::file_open::extension_of_path(path);
+        let rule =
+            crate::file_open::rule_for_extension(&meta.preferences.file_open, extension.as_deref());
+        let openers = match &rule {
+            Some(rule) => rule.launchers.clone(),
+            None => Vec::new(),
+        };
+        let mut preview = workspace_explorer::read_workspace_preview(&root, path)?;
+        preview.openers = openers;
+        let fixed = extension
+            .as_deref()
+            .map(crate::file_open::is_fixed_preview_extension)
+            .unwrap_or(false);
+        if let Some(rule) = rule
+            && !rule.preview
+            && !fixed
+        {
+            preview.kind = crate::contract::WorkspaceFilePreviewKind::Unsupported;
+            preview.content.clear();
+        }
+        Ok(preview)
     }
 
     /// 搜索工作区文件名与文本内容。

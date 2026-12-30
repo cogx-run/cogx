@@ -10,6 +10,7 @@ use crate::contract::identifiers::PluginMode;
 use crate::contract::identifiers::WorkspaceId;
 
 mod dialog;
+mod launcher;
 mod lists;
 mod resources;
 mod theme;
@@ -20,17 +21,18 @@ pub use dialog::{
     DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
     NotifyAckAction,
 };
+pub use launcher::{LauncherAddParams, LauncherIdParams, LauncherOpenParams, LauncherUpdateParams};
 pub use lists::{
     DataResidualsParams, PermissionListParams, PluginInstanceListParams, PluginListParams,
     PresetListParams, SourceListParams, UiListParams, WorkspaceListParams,
 };
 pub use resources::{
-    BackupCleanupParams, BackupListParams, BackupRestoreParams, CacheCleanParams, CacheListParams,
-    DockSaveParams, LogCleanupParams, LogDirTarget, LogExportParams, LogFilter, LogListParams,
-    LogOpenDirParams, PermissionPathParams, PermissionSaveParams, PresetRunParams,
-    PresetSaveParams, PresetSlotParams, PresetTargetParams, SettingsUpdateParams, SourceIdParams,
-    SourceRegisterParams, SourceRenameParams, SystemAutostartSetParams, TrashEntryParams,
-    TrashListParams, TrashSoftDeleteParams,
+    BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
+    CacheCleanParams, CacheListParams, DockSaveParams, LogCleanupParams, LogDirTarget,
+    LogExportParams, LogFilter, LogListParams, LogOpenDirParams, PermissionPathParams,
+    PermissionSaveParams, PresetRunParams, PresetSaveParams, PresetSlotParams, PresetTargetParams,
+    SettingsUpdateParams, SourceIdParams, SourceRegisterParams, SourceRenameParams,
+    SystemAutostartSetParams, TrashEntryParams, TrashListParams, TrashSoftDeleteParams,
 };
 pub use theme::{
     ThemeCloneParams, ThemeContextUpdateParams, ThemeDeleteParams, ThemeDetailParams,
@@ -54,9 +56,6 @@ pub struct WorkspaceCreateParams {
     #[serde(default)]
     #[ts(optional)]
     pub name: Option<String>,
-    /// 是否随 CogX 启动自动打开。
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub open_on_startup: bool,
 }
 
 /// `workspace.check_path` 请求：检查目录是否可用于登记。
@@ -126,6 +125,20 @@ pub struct WorkspaceFileOpenParams {
     pub path: String,
 }
 
+/// `workspace.files.open_with` 请求：用指定启动器或系统默认程序打开工作区文件。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct WorkspaceFileOpenWithParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 相对工作区根的文件路径。
+    pub path: String,
+    /// 启动器标识；不传表示使用系统默认程序打开。
+    #[serde(default)]
+    #[ts(optional)]
+    pub launcher_id: Option<String>,
+}
+
 /// `workspace.tabs.activate` / `workspace.tabs.close` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
@@ -184,9 +197,6 @@ pub struct WorkspaceUpdateParams {
     /// 新的显示名；不传表示不改。
     #[serde(default)]
     pub name: Option<String>,
-    /// 是否随 CogX 启动自动打开；不传表示不改。
-    #[serde(default)]
-    pub open_on_startup: Option<bool>,
     /// 升级或重新导入时是否清空授权；不传表示不改。
     #[serde(default)]
     pub clear_auth_on_update: Option<bool>,
@@ -196,6 +206,12 @@ pub struct WorkspaceUpdateParams {
     /// 关闭工作区主窗时是否保留标签栏；不传表示不改。
     #[serde(default)]
     pub keep_tabs_on_close: Option<bool>,
+    /// 随工作区主窗启动的插件或分屏预设目标列表；不传表示不改。
+    #[serde(default)]
+    pub auto_start: Option<Vec<crate::contract::StartupTarget>>,
+    /// 文件后缀预览与打开方式规则；不传表示不改。
+    #[serde(default)]
+    pub file_open: Option<crate::contract::FileOpenPreferences>,
 }
 
 /// `data.cleanup` 的清理目标。
@@ -327,6 +343,23 @@ pub struct PluginRunParams {
     pub mode: Option<PluginMode>,
 }
 
+/// `detail.open` 请求：打开插件详情、分屏预设编辑或说明书独立窗口。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct DetailOpenParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 详情类型：plugin / preset / theme / ui。
+    pub kind: String,
+    /// 目标标识：插件标识、预设短 ID、主题或 UI 标识；新建预设为空字符串。
+    #[serde(default)]
+    pub target_id: String,
+    /// 目标显示名称；后端与工作区名拼成窗口标题。
+    #[serde(default)]
+    #[ts(optional)]
+    pub title: Option<String>,
+}
+
 /// `window.open_control_settings` 请求：打开控制中心并定位到工作区页面。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
@@ -454,4 +487,7 @@ pub struct PluginWindowUpdateParams {
     /// Webview 背景是否透明。
     #[serde(default)]
     pub transparent: Option<bool>,
+    /// 是否在系统任务栏显示。
+    #[serde(default)]
+    pub show_in_taskbar: Option<bool>,
 }

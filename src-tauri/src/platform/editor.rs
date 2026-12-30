@@ -21,7 +21,15 @@ pub fn launch_workspace_app(
         );
     }
     match app_id {
-        "explorer" => crate::platform::opener::open_directory(app, path),
+        "explorer" => {
+            // 文件路径改为在系统文件管理器中打开其所在目录。
+            if path.is_dir() {
+                crate::platform::opener::open_directory(app, path)
+            } else {
+                let parent = path.parent().unwrap_or(path);
+                crate::platform::opener::open_directory(app, parent)
+            }
+        }
         "vscode" => launch_editor("code", "Visual Studio Code", path),
         "cursor" => launch_editor("cursor", "Cursor", path),
         "obsidian" => open_obsidian(app, path),

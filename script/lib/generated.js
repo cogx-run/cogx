@@ -8,7 +8,6 @@ export const GENERATED_PATHS = [
   "assets/i18n",
   "assets/plugin-api",
   "assets/themes",
-  "assets/system/cogx-base.css",
   "assets/ui",
   "frontend/plugin-api/cogx.d.ts",
   "frontend/shared/types",

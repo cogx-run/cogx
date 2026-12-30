@@ -2,7 +2,6 @@
 
 use super::StartupPlan;
 use crate::CogxError;
-use crate::contract::StartupMode;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceRecord;
 use crate::contract::WorkspaceView;
@@ -236,42 +235,18 @@ impl CoreRuntime {
         !self.has_running_instances(workspace_id) && !self.has_live_workspace_windows(workspace_id)
     }
 
-    /// 按启动偏好计算本次启动要打开的工作区与是否显示控制中心。
-    ///
-    /// 思路：恢复模式先放最后打开的工作区；勾选“随 CogX 启动”的工作区始终按登记顺序一并打开。
+    /// 按启动偏好计算本次启动要执行的条目与是否显示控制中心。
     pub fn startup_plan(&self) -> StartupPlan {
         let settings = self.settings.get();
-        let (last_id, auto_ids) = {
-            let registry = self.workspace.registry();
-            let last_id = registry
-                .last_opened_record()
-                .map(|record| record.workspace_id);
-            let mut auto_ids: Vec<WorkspaceId> = Vec::new();
-            for record in registry.records() {
-                if record.open_on_startup {
-                    auto_ids.push(record.workspace_id.clone());
-                }
-            }
-            (last_id, auto_ids)
-        };
-        let mut workspace_ids: Vec<WorkspaceId> = Vec::new();
-        if settings.startup_mode == StartupMode::RestoreLastWorkspace
-            && let Some(last) = &last_id
-        {
-            workspace_ids.push(last.clone());
-        }
-        for id in auto_ids {
-            if !workspace_ids.contains(&id) {
-                workspace_ids.push(id);
-            }
-        }
-        let show_control_window = match settings.startup_mode {
-            StartupMode::OpenControlCenter => true,
-            StartupMode::RestoreLastWorkspace => last_id.is_none(),
-        };
+        let entries: Vec<_> = settings
+            .startup
+            .entries
+            .into_iter()
+            .filter(|entry| entry.enabled)
+            .collect();
         StartupPlan {
-            workspace_ids,
-            show_control_window,
+            entries,
+            open_control_center: settings.startup.open_control_center,
         }
     }
 }

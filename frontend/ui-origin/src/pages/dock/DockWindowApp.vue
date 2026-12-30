@@ -12,8 +12,6 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
-  openPluginSettings,
-  openPresetSettings,
   openWorkspacePlugin,
   openWorkspacePreset,
   runWorkspacePluginMode,
@@ -107,13 +105,18 @@ async function selectPreset(preset: PresetView): Promise<void> {
   }
 }
 
-// Dock 右键菜单：打开控制中心该工作区插件管理页并高亮插件。
-function handleOpenPluginSettings(plugin: PluginViewModel): void {
-  void openPluginSettings(props.client.api, props.workspaceId, plugin.plugin_id).catch(
-    (error: unknown) => {
+// Dock 右键菜单：打开独立插件详情窗口。
+function handleOpenPluginDetail(plugin: PluginViewModel): void {
+  void props.client.api.detail
+    .open({
+      workspace_id: props.workspaceId,
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+      title: plugin.title,
+    })
+    .catch((error: unknown) => {
       notice.value = errorMessage(error);
-    },
-  );
+    });
 }
 
 // Dock 右键菜单：以指定模式运行插件；wallpaper 走全局槽位轮转。
@@ -153,13 +156,18 @@ async function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
   }
 }
 
-// Dock 右键菜单：打开控制中心该工作区分屏预设页并定位预设。
-function handleOpenPresetSettings(preset: PresetView): void {
-  void openPresetSettings(props.client.api, props.workspaceId, preset.preset_id).catch(
-    (error: unknown) => {
+// Dock 右键菜单：打开独立分屏预设详情窗口。
+function handleOpenPresetDetail(preset: PresetView): void {
+  void props.client.api.detail
+    .open({
+      workspace_id: props.workspaceId,
+      kind: "preset",
+      target_id: preset.preset_id,
+      title: preset.name,
+    })
+    .catch((error: unknown) => {
       notice.value = errorMessage(error);
-    },
-  );
+    });
 }
 
 // Dock 右键菜单：以指定模式运行分屏预设。
@@ -311,10 +319,10 @@ onBeforeUnmount(() => {
           @select-plugin="selectPlugin"
           @select-preset="selectPreset"
           @reorder="saveOrder"
-          @open-settings="handleOpenPluginSettings"
+          @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"
           @stop-plugin="handleStopPlugin"
-          @open-preset-settings="handleOpenPresetSettings"
+          @open-preset-detail="handleOpenPresetDetail"
           @run-preset-mode="handleRunPresetMode"
           @stop-preset="handleStopPreset"
         />

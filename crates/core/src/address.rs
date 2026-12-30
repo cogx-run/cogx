@@ -19,6 +19,8 @@ pub const WEBLET_LABEL_PREFIX: &str = "weblet-";
 pub const WALLPAPER_LABEL_PREFIX: &str = "wallpaper-";
 pub const DOCK_LABEL_PREFIX: &str = "dock-";
 pub const PRESET_LABEL_PREFIX: &str = "preset-";
+pub const FILE_PREVIEW_LABEL_PREFIX: &str = "file-";
+pub const DETAIL_LABEL_PREFIX: &str = "detail-";
 pub const NOTIFY_LABEL_PREFIX: &str = "notify-";
 pub const CONFIRM_LABEL_PREFIX: &str = "confirm-";
 pub const FAULT_LABEL_PREFIX: &str = "fault-";
@@ -42,6 +44,16 @@ pub fn wallpaper_window_label(display_id: &str) -> String {
 /// 判断窗口标签是否为独立 Dock 窗口。
 pub fn is_dock_label(label: &str) -> bool {
     label.starts_with(DOCK_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为独立文件预览窗口。
+pub fn is_file_preview_label(label: &str) -> bool {
+    label.starts_with(FILE_PREVIEW_LABEL_PREFIX)
+}
+
+/// 判断窗口标签是否为独立详情窗口。
+pub fn is_detail_label(label: &str) -> bool {
+    label.starts_with(DETAIL_LABEL_PREFIX)
 }
 
 /// 判断窗口标签是否为通知卡窗。
@@ -92,6 +104,69 @@ pub fn dock_window_label(workspace_id: &WorkspaceId) -> String {
 /// 独立分屏预设窗口标签：`preset-<工作区短ID>-<预设短ID>`。
 pub fn preset_window_label(workspace_id: &WorkspaceId, preset_id: &PresetId) -> String {
     format!("preset-{}-{}", workspace_id.as_str(), preset_id.as_str())
+}
+
+/// 独立文件预览窗口标签：`file-<工作区短ID>-<路径哈希>`，同一文件只保留一个窗口。
+pub fn file_preview_window_label(workspace_id: &WorkspaceId, path: &str) -> String {
+    format!(
+        "{FILE_PREVIEW_LABEL_PREFIX}{}-{}",
+        workspace_id.as_str(),
+        stable_hash_hex(path)
+    )
+}
+
+/// 独立文件预览窗口加载地址：查询串携带工作区、相对路径与窗口标签。
+pub fn file_preview_url(
+    port: u16,
+    workspace_id: &WorkspaceId,
+    path: &str,
+    window_label: &str,
+) -> String {
+    let encoded = percent_encoding::utf8_percent_encode(path, percent_encoding::NON_ALPHANUMERIC);
+    format!(
+        "http://{HOST_DOMAIN}:{port}/file.html?workspace={id}&path={encoded}&window_label={label}",
+        id = workspace_id.as_str(),
+        label = window_label,
+    )
+}
+
+/// 独立详情窗口标签：`detail-<工作区短ID>-<类型>-<目标哈希>`，同一目标只保留一个窗口。
+pub fn detail_window_label(workspace_id: &WorkspaceId, kind: &str, target_id: &str) -> String {
+    format!(
+        "{DETAIL_LABEL_PREFIX}{}-{}-{}",
+        workspace_id.as_str(),
+        kind,
+        stable_hash_hex(&format!("{kind}:{target_id}"))
+    )
+}
+
+/// 独立详情窗口加载地址：查询串携带工作区、类型、目标与窗口标签。
+pub fn detail_window_url(
+    port: u16,
+    workspace_id: &WorkspaceId,
+    kind: &str,
+    target_id: &str,
+    window_label: &str,
+) -> String {
+    let encoded_target =
+        percent_encoding::utf8_percent_encode(target_id, percent_encoding::NON_ALPHANUMERIC);
+    let encoded_kind =
+        percent_encoding::utf8_percent_encode(kind, percent_encoding::NON_ALPHANUMERIC);
+    format!(
+        "http://{HOST_DOMAIN}:{port}/detail.html?workspace={id}&kind={encoded_kind}&target={encoded_target}&window_label={label}",
+        id = workspace_id.as_str(),
+        label = window_label,
+    )
+}
+
+// 稳定 FNV-1a 64 位哈希，输出 16 位十六进制文本作为窗口标签后缀。
+fn stable_hash_hex(text: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
 }
 
 /// 通知卡窗标签：`notify-<通知编号>`。

@@ -33,7 +33,7 @@ impl ThemePreviewCache {
         self.cached(key, fingerprint, || read_theme_preview(directory, meta))
     }
 
-    /// 取默认基调预览；读取 `assets/system/cogx-base.css` 并缓存。
+    /// 取默认基调预览；读取 `assets/themes/cogx-base.css` 并缓存。
     pub fn preview_for_base(&self, base_css: &Path) -> ThemePreviewView {
         let fingerprint = file_fingerprint(base_css);
         let key = base_css.to_path_buf();
@@ -91,7 +91,7 @@ fn read_theme_preview(directory: &Path, meta: &ThemeMeta) -> ThemePreviewView {
     build_preview(&vars)
 }
 
-/// 默认基调预览色阶，与 `assets/system/cogx-base.css` 的亮色默认值保持一致。
+/// 默认基调预览色阶，与 `assets/themes/cogx-base.css` 的亮色默认值保持一致。
 pub fn default_base_preview() -> ThemePreviewView {
     build_preview(&HashMap::new())
 }

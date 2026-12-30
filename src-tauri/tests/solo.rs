@@ -21,7 +21,7 @@ use serde_json::json;
 #[tokio::test]
 async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-window")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("pet", SOLO_PLUGIN_HTML)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;
@@ -150,7 +150,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
 #[tokio::test]
 async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-dock-ignore")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("alpha", common::PLUGIN_INDEX)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;
@@ -215,7 +215,7 @@ async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()
 #[tokio::test]
 async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     let env = TempEnv::create("solo-appearance")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("pet", SOLO_PLUGIN_HTML)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;

@@ -41,10 +41,10 @@ const emit = defineEmits<{
   "select-plugin": [plugin: PluginViewModel];
   "select-preset": [preset: PresetView];
   reorder: [items: DockItem[]];
-  "open-settings": [plugin: PluginViewModel];
+  "open-plugin-detail": [plugin: PluginViewModel];
   "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
   "stop-plugin": [plugin: PluginViewModel];
-  "open-preset-settings": [preset: PresetView];
+  "open-preset-detail": [preset: PresetView];
   "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
   "stop-preset": [preset: PresetView];
 }>();
@@ -155,7 +155,7 @@ onUpdated(() => {
           </ContextMenuTrigger>
           <DockContextMenu
             :plugin="entry.plugin"
-            @open-settings="emit('open-settings', entry.plugin)"
+            @detail="emit('open-plugin-detail', entry.plugin)"
             @run-mode="(mode) => emit('run-plugin-mode', entry.plugin, mode)"
             @stop-plugin="emit('stop-plugin', entry.plugin)"
           />
@@ -174,7 +174,7 @@ onUpdated(() => {
           </ContextMenuTrigger>
           <DockPresetContextMenu
             :preset="entry.preset"
-            @open-settings="emit('open-preset-settings', entry.preset)"
+            @detail="emit('open-preset-detail', entry.preset)"
             @run-mode="(mode) => emit('run-preset-mode', entry.preset, mode)"
             @stop-preset="emit('stop-preset', entry.preset)"
           />

@@ -43,7 +43,7 @@
 
 ## 宿主 UI 权限
 
-宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
+宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗、独立文件预览窗、独立详情窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_METHODS` 里的全部方法，不按窗口类型再做区分。
 
 - 方法名总表 `HOST_METHODS` 是唯一清单；未登记方法返回 `NOT_SUPPORTED`，插件令牌调用宿主方法返回 `PERMISSION_DENIED`。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
@@ -68,14 +68,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`path` 为待检查的目录路径，支持用户手动粘贴。
   - 返回：`{ valid: boolean, reason: string | null }`；`reason` 取 `empty` / `not_found` / `not_directory` / `duplicate` / `dot_directory`。
   - 行为：只校验不落盘；目录必须存在、是真实目录、不在点开头目录内且未被登记。
-- `workspace.create({ path, name?, open_on_startup? })`
-  - 入参：`path` 为已选目录绝对路径；`name` 省略时由 Rust 取目录名；`open_on_startup` 默认 `false`。
+- `workspace.create({ path, name? })`
+  - 入参：`path` 为已选目录绝对路径；`name` 省略时由 Rust 取目录名。
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：校验目录可用性并初始化 `.cogx/`，登记到全局索引；路径不可用等错误返回 `NOT_FOUND` / `INVALID_ARGUMENT`，失败不落盘。
-- `workspace.update({ workspace_id, name?, open_on_startup?, clear_auth_on_update?, open_with?, keep_tabs_on_close? })`
-  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选程序标识列表（`explorer` / `vscode` / `cursor` / `obsidian` / `terminal`，至少一项）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照。
+- `workspace.update({ workspace_id, name?, clear_auth_on_update?, open_with?, keep_tabs_on_close?, auto_start?, file_open? })`
+  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选启动器标识列表（来自 `launcher.list`，至少一项，不再限制固定五种程序）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照，默认 `true`；`auto_start` 为随工作区主窗启动的 `StartupTarget[]`（`kind` 取 `plugin` / `preset`）；`file_open` 为文件打开规则 `FileOpenPreferences`（固定 `.html` / `.htm` 可预览并置顶，其余后缀可配置预览开关与打开方式启动器列表）。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：只更新传入字段，未传字段保持不变；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，否则标签栏为空。返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
+  - 行为：只更新传入字段，未传字段保持不变；`open_with` 去空白去重后落盘，`file_open` 由 Rust 规范化后缀并强制固定 HTML 规则；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，随后执行 `auto_start` 列表（重复启动由调度器按令牌表合并）；返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
 - `workspace.delete({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
@@ -95,7 +95,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.open_dir({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：用工作区设置里的全部“打开工作区”程序（`preferences.open_with`，可同时多个）打开工作区目录；目录不可用返回 `NOT_FOUND`，任一程序缺失或启动失败返回带程序标识的错误。
+  - 行为：用工作区设置里的全部“打开工作区”启动器（`preferences.open_with`，可同时多个，标识来自 `launcher.list`）打开工作区目录；目录不可用返回 `NOT_FOUND`，任一启动器缺失或启动失败返回带标识的错误。
 - `workspace.tabs.reorder({ workspace_id, tab_ids })`
   - 入参：`workspace_id` 与新的标签页标识顺序。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
@@ -110,8 +110,8 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
 - `workspace.files.read({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
-  - 返回：`{ kind: "text" | "image" | "unsupported", content, size }`。
-  - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，二进制或超过 2 MB 的文件返回 `unsupported` 占位；目录、越界路径与不存在返回对应错误。
+  - 返回：`{ kind: "text" | "image" | "html" | "unsupported", content, size, openers }`；`openers` 为该后缀在 `preferences.file_open` 中配置的启动器标识列表。
+  - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，HTML 返回原文由前端沙箱 iframe（`sandbox=""`，禁用脚本）渲染，二进制或超过 2 MB 的文件返回 `unsupported` 占位；规则中关闭预览的非固定后缀也返回 `unsupported` 并携带 `openers`；目录、越界路径与不存在返回对应错误。
 - `workspace.files.search({ workspace_id, query, limit? })`
   - 入参：`workspace_id` 与 `query` 必填；`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200。
   - 返回：`{ hits: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
@@ -120,6 +120,14 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：由 Rust 校验文件存在并解析渲染处理器（当前内置只读预览为 `renderer = "builtin.preview"`、`editable = false`），打开或激活 `file:<path>` 标签页并推送 `workspace-tabs`；目录、越界路径与不存在返回对应错误。未来点击文件可由 Rust 改派给插件处理器，前端只按标签的 `renderer` 渲染。
+- `workspace.files.open_with({ workspace_id, path, launcher_id? })`
+  - 入参：`workspace_id` 与 `path` 必填；`launcher_id` 可选，省略表示用系统默认程序打开。
+  - 返回：`{ ok: true }`。
+  - 行为：校验文件存在后按启动器配置打开（内置 `explorer` 对文件改为打开其所在目录），或调用系统默认程序打开；启动器不存在返回 `NOT_FOUND`。
+- `workspace.files.open_window({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：校验文件存在后向窗口层发送 `OpenFilePreview` 请求，按工作区与相对路径打开单例 `file.html` 独立预览窗口并聚焦已有窗口。
 - `workspace.tabs.list({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`；标签字段含 `tab_id`、`kind`（`file` / `plugin` / `preset`）、`title`、`path`、`plugin_id`、`preset_id`、`renderer`、`editable`。
@@ -205,11 +213,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `plugin.window.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ state: SoloWindowState, instance: RunningPluginView | null }`；`state` 为 Solo 窗口外观与几何状态，`instance` 仅在插件以 Solo/Weblet 运行时返回最新实例快照，未运行或非 Solo 形态为 `null`。
-  - 行为：未保存时按 `meta.solo` 兜底并应用 Weblet 约束：一般 Solo 插件可开启透明背景；Weblet 强制不透明（`transparent` 恒为 `false`）、强制保留系统标题栏（`titlebar` 恒为 `true`）且不支持鼠标穿透（`click_through` 恒为 `false`）。
-- `plugin.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent? })`
-  - 入参：`workspace_id`、`plugin_id` 必填；只更新传入字段，省略或 `null` 表示不修改；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明。
+  - 行为：未保存时按 `meta.solo` 兜底并应用 Weblet 约束：一般 Solo 插件可开启透明背景；Weblet 强制不透明（`transparent` 恒为 `false`）、强制保留系统标题栏（`titlebar` 恒为 `true`）且不支持鼠标穿透（`click_through` 恒为 `false`）；`show_in_taskbar` 默认 `false`，Solo 与 Weblet 均可在任务栏显示开关中按需开启。
+- `plugin.window.update({ workspace_id, plugin_id, always_on_top?, click_through?, titlebar?, transparent?, show_in_taskbar? })`
+  - 入参：`workspace_id`、`plugin_id` 必填；只更新传入字段，省略或 `null` 表示不修改；`titlebar` 控制是否显示系统原生标题栏与边框；`transparent` 控制 Webview 背景是否透明；`show_in_taskbar` 控制是否在系统任务栏显示窗口。
   - 返回：`{ state: SoloWindowState, instance: RunningPluginView | null }`。
-  - 行为：运行与否均可调用，写盘 `.cogx/state/<plugin_id>.json`；运行中的 Solo/Weblet 实例会实时应用并返回最新实例快照，Dock 运行中或未运行时只写盘、`instance` 为 `null`；不广播 `plugins-changed`，调用方用返回值本地更新，避免高频勾选触发全窗口刷新；Weblet 策略约束同 `plugin.window.get`。
+  - 行为：运行与否均可调用，写盘 `.cogx/state/<plugin_id>.json`；运行中的 Solo/Weblet 实例会实时应用并返回最新实例快照（含 `set_skip_taskbar`），Dock 运行中或未运行时只写盘、`instance` 为 `null`；不广播 `plugins-changed`，调用方用返回值本地更新，避免高频勾选触发全窗口刷新；Weblet 策略约束同 `plugin.window.get`。
 - `plugin.window.center({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ instance: RunningPluginView }`。
@@ -414,7 +422,11 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `backup.restore({ kind, workspace_id?, target_id, name })`
   - 入参：插件备份必带 `workspace_id`，主题备份不带 `workspace_id` 表示全局主题；`name` 为备份目录名。
   - 返回：`{ restored: boolean }`。
-  - 行为：回退前先为当前版本创建快照，目标使用中时拒绝回退；完成后刷新相关资源与运行状态。
+  - 行为：按目标执行恢复：插件恢复前先停止该插件当前运行实例（若正在运行），再为当前版本创建快照并覆盖；主题恢复前先把当前主题切回 UI 默认主题（`theme = ""`）并推送主题变更，再恢复目标快照并广播 `theme-changed` 与 `theme-links`；完成后刷新相关资源与运行状态。
+- `backup.delete({ kind, workspace_id?, target_id, name })`
+  - 入参：插件备份必带 `workspace_id`，主题备份可不带 `workspace_id`；`name` 为备份目录名。
+  - 返回：`{ deleted: boolean }`。
+  - 行为：删除单份备份快照目录并重写备份索引，不影响其它快照。
 - `backup.cleanup({ kind, workspace_id?, target_id, keep_count?, older_than_days? })`
   - 入参：`keep_count` 与 `older_than_days` 至少传一个（按条数保留或按天数清理）。
   - 返回：`{ deleted_backups, freed_bytes }`。
@@ -484,10 +496,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 入参：`filter` 为 `LogFilter`，与 `log.list` / `log.export` 完全一致的筛选字段，不分页。
   - 返回：`{ deleted_entries, deleted_files, freed_bytes }`；`deleted_entries` 为逐条清理掉的日志条数，`deleted_files` 为整文件清空删除数。
   - 行为：严格按筛选条件逐条清理全部匹配日志（影响所有分页）：匹配行删除、未匹配行与损坏行原样保留并按原顺序写回，整文件均匹配时删除文件；由日志写线程先刷盘并释放文件句柄再执行清理，避免 Windows 占用与并发写入冲突；日期格式非法或起止倒置返回 `INVALID_ARGUMENT`；空筛选等价于清理全部日志。
-- `cache.list({ page?, page_size? })`
-  - 入参：`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
+- `cache.list({ status?, search?, page?, page_size? })`
+  - 入参：`status` 可选（按会话状态筛选）、`search` 可选（匹配会话编号或来源名称）、`page` 从 1 开始默认 1、`page_size` 默认 30 范围 1–200。
   - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, page, page_size, total, has_more }`。
-  - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 按最近更新时间倒序、会话编号升序排序并分页，同时统计全量占用 `total_bytes`。
+  - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 完成状态/关键字筛选、按最近更新时间倒序、会话编号升序排序并分页，同时统计全量占用 `total_bytes`；页面上保留的“再次导入”复用 `import.prepare` / `import.commit`。
 - `cache.clean({ staging_ids?, clear_all? })`
   - 入参：`staging_ids` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录。
   - 返回：`{ removed_sessions, freed_bytes }`。
@@ -495,15 +507,43 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `settings.get()`
   - 入参：无。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、启动偏好、网络代理、开发者模式与侧栏展开宽度 `control_sidebar_width`、`workspace_sidebar_width`（默认 220 / 240，范围 180–420）；侧栏与分区展开/收起状态只保存在当前窗口，不落盘。
-- `settings.update({ startup_mode?, exit_mode?, network_proxy?, developer_mode?, language?, control_sidebar_width?, workspace_sidebar_width? })`
-  - 入参：全部可选；`network_proxy` 传 `null` 清空代理；`language` 取 `zh-cn` / `en`，不传表示不改；侧栏宽度超出 180–420 时由 Rust 夹取到范围内。
+  - 行为：返回完整全局设置（缺失字段启动时已补齐写回）；含 `language`、`ui`、`theme`、`theme_schedule`、`startup`（`StartupPreferences`：`open_control_center` 与启用的 `entries`，每条含 `workspace_id`、可选 `target` 与 `enabled`）、网络代理、开发者模式与侧栏展开宽度 `control_sidebar_width`、`workspace_sidebar_width`（默认 220 / 240，范围 180–420）；侧栏与分区展开/收起状态只保存在当前窗口，不落盘。
+- `settings.update({ startup?, exit_mode?, network_proxy?, developer_mode?, language?, control_sidebar_width?, workspace_sidebar_width? })`
+  - 入参：全部可选；`startup` 为完整 `StartupPreferences`（`open_control_center` 与条目列表），条目 `target` 可空表示只启动工作区主窗；`network_proxy` 传 `null` 清空代理；`language` 取 `zh-cn` / `en`，不传表示不改；侧栏宽度超出 180–420 时由 Rust 夹取到范围内。
   - 返回：`{ settings: GlobalSettings }`。
-  - 行为：字段缺省保持不变；勾选了“随 CogX 启动”的工作区在每次启动时始终一并启动（已移除批量拉起开关）；写盘成功后写系统日志并返回最新设置；`language` 变化时刷新托盘菜单与窗口标题并向宿主窗口广播 `language-changed`、向运行中插件广播 `instance-change`；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_width`、`workspace_sidebar_width` 用于控制中心与工作区主窗侧栏宽度持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
+  - 行为：字段缺省保持不变；启动时按 `startup.entries` 中启用项依次打开目标：无目标打开工作区主窗，插件目标按默认形态启动（Dock 连带主窗，Solo/壁纸可绕过主窗），预设目标按预设模式启动；任一目标不存在或启动失败、或 `open_control_center` 为真时显示控制中心，全部未启用或为空时也显示控制中心；写盘成功后写系统日志并返回最新设置；`language` 变化时刷新托盘菜单与窗口标题并向宿主窗口广播 `language-changed`、向运行中插件广播 `instance-change`；`developer_mode` 变化时广播 `developer-mode-changed` 并向顶层插件页面推送 `_cogx_developer`；`control_sidebar_width`、`workspace_sidebar_width` 用于控制中心与工作区主窗侧栏宽度持久化，不依赖浏览器本地存储；代理格式非法由 Rust 拒绝。
 - `system.autostart.get()` / `system.autostart.set({ enabled })`
   - 入参：`set` 需要 `enabled` 布尔值。
   - 返回：`{ enabled: boolean }`。
   - 行为：读写操作系统开机自启状态；`set` 立即生效并写系统日志。
+- `system.system_proxy.get()`
+  - 入参：无。
+  - 返回：`{ proxy: string | null }`。
+  - 行为：读取系统手动 HTTP/HTTPS 代理（Windows 注册表 `Internet Settings`、macOS `scutil --proxy`、其它平台环境变量），供全局管理 → 网络代理页填入输入框；CogX 代理设置只作用于 Rust 侧请求，WebView 跟随系统代理。
+- `detail.open({ workspace_id, kind, target_id, title? })`
+  - 入参：`workspace_id` 必填；`kind` 取 `plugin` / `preset` / `theme` / `ui`；`target_id` 为目标标识（新建分屏预设为空字符串）；`title` 为目标显示名称，后端与工作区名拼成窗口标题。
+  - 返回：`{ ok: true }`。
+  - 行为：校验工作区与类型后向窗口层发送 `OpenDetail` 请求，按工作区与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
+- `launcher.list()` / `launcher.scan()`
+  - 入参：无。
+  - 返回：`{ launchers: LauncherView[] }`。
+  - 行为：`list` 合并内置启动器、系统扫描缓存与手动添加项并叠加用户覆盖/隐藏；`scan` 强制重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口）；无窗口层的测试环境只返回内置与手动项。
+- `launcher.add({ path, name? })`
+  - 入参：`path` 为 `.lnk` / `.exe` / `.app` / `.desktop` 或目录；`name` 可选自定义名称。
+  - 返回：`{ launcher: LauncherView }`。
+  - 行为：解析路径得到名称、图标、参数与能力推断；同目标已存在返回 `INVALID_ARGUMENT`；落盘 `~/.cogx_global/launchers.json` 的 `custom`。
+- `launcher.update({ launcher_id, name?, icon?, args?, open_directory?, open_files? })`
+  - 入参：`launcher_id` 必填，其余为可选补丁；`open_files` 为后缀数组（`*` 表示任意文件，空数组表示不能打开文件）。
+  - 返回：`{ launcher: LauncherView }`。
+  - 行为：只更新传入字段并合并进覆盖配置；`args` 支持 `{path}` 占位符；写盘并返回最新视图。
+- `launcher.delete({ launcher_id })`
+  - 入参：`launcher_id` 必填。
+  - 返回：`{ removed: boolean }`。
+  - 行为：手动项从 `custom` 移除，扫描项写入 `hidden` 不再出现；内置项拒绝删除并返回 `INVALID_ARGUMENT`。
+- `launcher.open({ launcher_id, path })`
+  - 入参：`launcher_id` 与 `path` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：按启动器类型打开目录或文件（内置项走系统文件管理器/终端/编辑器；Windows 支持 exe/lnk/UWP；macOS `.app` 走 `open -a`）；目标不存在返回 `NOT_FOUND`。
 - `source.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
   - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。
@@ -624,10 +664,12 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `params.rs`，集合查询在 `params/lists.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/插件坞在 `params/resources.rs`，主题与 UI 在 `params/theme.rs`，壁纸在 `params/wallpaper.rs`，对话框与弹窗回调在 `params/dialog.rs`）；响应契约集中在 `host_api/results.rs`，已有视图与结果类型直接复用。`events.ts` 与 `limits.ts` 由 Rust 常量生成，ui-api 与 plugin-api 直接引用。ui-api 不手写 wire 响应形状，也没有参数转换层：`host-method-map.ts` 汇总全部 wire 方法的入参与返回类型，`routes.ts` 声明命名空间路由树并推导 `HostApi`，`host.ts` 递归装配方法，`client.ts` 提供类型化 `onPush`，`import-upload.ts` 封装导入 HTTP 上传；不再有 `api/*.ts` 包装层与 `host-types.ts`。
 
-- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`SettingsResult`、`AutostartResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult`、`WorkspaceCollectionResult`、`PluginWindowResult`、`PluginInstanceListResult`、`PluginInstanceResult` 等。
+- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`SettingsResult`、`AutostartResult`、`SystemProxyResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult`、`WorkspaceCollectionResult`、`PluginWindowResult`、`PluginInstanceListResult`、`PluginInstanceResult`、`LauncherListResult`、`LauncherResult`、`BackupDeleteResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`LogFilterOptionsResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`WallpaperListResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionEntriesResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
-- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
+- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`、`FileOpenRule`、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
+- 启动与详情：`StartupPreferences`、`StartupEntry`、`StartupTarget`、`StartupTargetKind`、`DetailOpenParams`。
+- 启动器：`LauncherView`、`LauncherSource`、`LauncherKind`、`LauncherAddParams`、`LauncherUpdateParams`、`LauncherIdParams`、`LauncherOpenParams`、`LauncherListResult`、`LauncherResult`。
 - 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginRunParams`、`PluginScopedParams`、`PluginConfigResult`、`PluginConfigSaveParams`、`PluginCloneParams`、`PluginInstanceListParams`、`PluginInstanceListResult`、`PluginInstanceResult`、`PluginWindowResult`、`PluginWindowUpdateParams`、`PluginWindowDevtoolsParams`、`ImportPrepareParams`、`ImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`ImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionSaveParams`、`PermissionPathParams`、`PermissionEntriesResult`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSelectParams`、`ThemeDetailParams`、`ThemeContextUpdateParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSaveParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSelectParams`、`ControlSettingsOpenParams`。
@@ -644,6 +686,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - **文件传输**：宿主域 HTTP 上传端点，承载导入文件的原始字节，TS 客户端封装在 `api.import` 下。
 - **源码导入**：把 zip、文件夹或单个 HTML 读入全局暂存会话，再由 prepare/commit 导入当前工作区的插件与主题；仅支持插件与主题，不支持 UI、CogX 合集与工作区模板。
 - **剪贴板导入**：Rust 读取系统剪贴板返回路径与文本；路径走 `import.from_paths`，文本作为原始 HTML 上传到缓存，由 Rust prepare 解析标题与候选；用户在 UI 敲定标题与目录名后，通过 commit 的 overrides 交给 Rust 完成校验、标题写回与落盘。
-- **工作区窗口**：`workspace.html`、`dock.html`、`presets.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
-- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；控制中心标题栏右侧以标签形态展示全域入口（设置图标 + CogX 设置、镰刀锤子图标 + 插件工坊、各工作区名称），标签宽度在 152px 至 108px 间自适应、放不下时末尾显示溢出图标按钮并 hover 展开全部标签下拉框；工作区主窗标签保留关闭按钮，控制中心标签无关闭按钮；控制中心与工作区主窗最小尺寸为 360×280；Windows 画圆角主题色边框并把窗口按钮靠右对齐，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮且全平台不透明。
+- **工作区窗口**：`workspace.html`、`dock.html`、`presets.html`、`file.html`、`detail.html` 的独立窗口令牌；权限与其它宿主窗口等效，仅按工作区归属过滤广播。
+- **窗口壳与标题栏**：宿主窗口与弹窗页面最外层的自绘容器与标题栏（两栏外壳 `HostShell`/`ShellTabs`、自绘标题栏 `WindowTitleBar`、共用窗口按钮 `WindowControlButtons`）；控制中心标题栏右侧以标签形态展示全域入口（齿轮图标 + 全局管理、镰刀锤子图标 + 插件工坊、带扳手图标的各工作区名称），标签宽度在 152px 至 108px 间自适应、放不下时末尾显示正方形溢出按钮并 hover 展开全部标签下拉框；工作区主窗左上角显示工作区名，标签保留关闭按钮，控制中心标签无关闭按钮；控制中心与工作区主窗最小尺寸为 360×280；Windows 画圆角主题色边框并把窗口按钮靠右对齐，macOS 保留原生红绿灯（Overlay），弹窗只保留关闭按钮且全平台不透明。
+- **详情窗口与文件预览窗口**：`detail.html` 承载插件详情、分屏预设编辑与主题/UI 说明书，`file.html` 承载独立文件只读预览；两者按工作区归属跟随主题、最小宽度 360、始终显示在系统任务栏；同一目标只保留一个窗口，重复打开仅聚焦。
 - **契约类型**：`contract/` 里带 `#[derive(TS)]` 的请求参数与资源结构，以及生成的 `events.ts` / `limits.ts` 常量，由 typegen 生成到 `frontend/shared/types`。

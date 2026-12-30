@@ -18,7 +18,7 @@ use std::fs;
 #[tokio::test]
 async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<()> {
     let env = TempEnv::create("workspace-scope")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("demo", PLUGIN_INDEX)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;
@@ -196,7 +196,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
 #[tokio::test]
 async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Result<()> {
     let env = TempEnv::create("dialog-scope")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let (server, _windows) = env.start_with_windows(5).await?;
     let port = server.port;
     let control_host = format!("cogx.localhost:{port}");

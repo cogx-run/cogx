@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::contract::DEFAULT_UI_ID;
 use crate::contract::ExitMode;
 use crate::contract::GlobalSettings;
-use crate::contract::StartupMode;
+use crate::contract::StartupPreferences;
 use crate::contract::ThemeScheduleConfig;
 use crate::contract::UiLanguage;
 use crate::error::CogxError;
@@ -25,8 +25,8 @@ use crate::lock_recover;
 /// 全局设置更新补丁：未提供的字段保持不变。
 #[derive(Debug, Clone, Default)]
 pub struct SettingsUpdate {
-    /// 启动模式。
-    pub startup_mode: Option<StartupMode>,
+    /// 启动偏好。
+    pub startup: Option<StartupPreferences>,
     /// 退出偏好。
     pub exit_mode: Option<ExitMode>,
     /// 网络代理地址；`Some(None)` 表示清除代理。
@@ -129,8 +129,8 @@ impl GlobalSettingsStore {
     pub fn update(&self, patch: SettingsUpdate) -> anyhow::Result<GlobalSettings> {
         let mut guard = lock_recover(&self.settings);
         let mut next = guard.clone();
-        if let Some(mode) = patch.startup_mode {
-            next.startup_mode = mode;
+        if let Some(startup) = patch.startup {
+            next.startup = startup;
         }
         if let Some(mode) = patch.exit_mode {
             next.exit_mode = mode;

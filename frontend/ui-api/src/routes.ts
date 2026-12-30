@@ -48,6 +48,8 @@ export const routes = {
       read: "workspace.files.read",
       search: "workspace.files.search",
       open: "workspace.files.open",
+      open_with: "workspace.files.open_with",
+      open_window: "workspace.files.open_window",
     },
     tabs: {
       list: "workspace.tabs.list",
@@ -96,6 +98,7 @@ export const routes = {
   backup: {
     list: "backup.list",
     restore: "backup.restore",
+    delete: "backup.delete",
     cleanup: "backup.cleanup",
   },
   preset: {
@@ -151,6 +154,20 @@ export const routes = {
       get: "system.autostart.get",
       set: "system.autostart.set",
     },
+    system_proxy: {
+      get: "system.system_proxy.get",
+    },
+  },
+  detail: {
+    open: "detail.open",
+  },
+  launcher: {
+    list: "launcher.list",
+    scan: "launcher.scan",
+    add: "launcher.add",
+    update: "launcher.update",
+    delete: "launcher.delete",
+    open: "launcher.open",
   },
   source: {
     list: "source.list",

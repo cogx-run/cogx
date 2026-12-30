@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 缓存管理：导入会话状态、二次导入、按会话清理与清空缓存。
+// 全局管理 → 缓存管理：表格展示导入缓存会话，支持状态/关键字筛选、再次导入与删除。
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -14,7 +14,7 @@ import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
-import { Card, CardContent } from "@src/components/ui/card";
+import { Input } from "@src/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -22,34 +22,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@src/components/ui/select";
-import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
+
+const NO_WORKSPACE_VALUE = "__none__";
+const PAGE_SIZE = 30;
+const STATUS_OPTIONS = [
+  "all",
+  "uploading",
+  "uploaded",
+  "extracting",
+  "extracted",
+  "interrupted",
+  "failed",
+  "imported",
+  "import_failed",
+  "corrupted",
+];
 
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
 
-// SelectItem 不接受空字符串 value；没有已打开工作区时用哨兵值占位，实际目标仍为空字符串。
-const NO_WORKSPACE_VALUE = "__none__";
-const PAGE_SIZE = 30;
 const report = ref<CacheListView | null>(null);
 const loading = ref(false);
 const reimportingId = ref<string | null>(null);
-const cleaning = ref(false);
+const deletingId = ref<string | null>(null);
 const notice = useToastNotice();
 const targetWorkspaceId = useDraft("cache.targetWorkspaceId", "");
+const statusFilter = ref("all");
+const searchText = useDraft("cache.searchText", "");
 const page = ref(1);
-const pendingClean = ref<{ kind: "session"; session: ImportSessionView } | { kind: "all" } | null>(
-  null,
-);
+const total = ref(0);
+const hasMore = ref(false);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const openWorkspaces = computed(() => workspaces.value.filter((item) => item.open));
 const totalBytes = computed(() => report.value?.total_bytes ?? 0);
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
-// 把会话状态码映射为当前语言的状态文案。
 function sessionStatusText(status: string): string {
   switch (status) {
     case "uploading":
@@ -84,7 +97,6 @@ function canReimport(session: ImportSessionView): boolean {
   );
 }
 
-// 把一条导入历史里的插件与主题最终名合并成展示列表。
 function historyNames(history: ImportHistoryView): string[] {
   const names: string[] = [];
   for (const plugin of history.plugins) {
@@ -96,25 +108,19 @@ function historyNames(history: ImportHistoryView): string[] {
   return names;
 }
 
-// 加载缓存会话：reset 为 true 时重载第一页，否则追加下一页；排序、分页与总占用统计均在 Rust 端完成。
-async function loadCache(reset = true): Promise<void> {
-  if (loading.value && !reset) {
-    return;
-  }
+async function loadCache(targetPage = 1): Promise<void> {
   loading.value = true;
   try {
-    const targetPage = reset ? 1 : page.value + 1;
-    const loaded = await api.cache.list({ page: targetPage, page_size: PAGE_SIZE });
-    if (reset || report.value === null) {
-      report.value = loaded;
-    } else {
-      report.value = {
-        ...loaded,
-        sessions: [...report.value.sessions, ...loaded.sessions],
-      };
-    }
+    const loaded = await api.cache.list({
+      page: targetPage,
+      page_size: PAGE_SIZE,
+      status: statusFilter.value === "all" ? undefined : statusFilter.value,
+      search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
+    });
+    report.value = loaded;
     page.value = loaded.page;
-    notice.value = null;
+    total.value = loaded.total;
+    hasMore.value = loaded.has_more;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -123,7 +129,7 @@ async function loadCache(reset = true): Promise<void> {
 }
 
 async function refresh(): Promise<void> {
-  await loadCache(true);
+  await loadCache(page.value);
 }
 
 async function reimport(session: ImportSessionView): Promise<void> {
@@ -147,7 +153,7 @@ async function reimport(session: ImportSessionView): Promise<void> {
       return;
     }
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-    await loadCache();
+    await loadCache(page.value);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -155,54 +161,49 @@ async function reimport(session: ImportSessionView): Promise<void> {
   }
 }
 
-function askCleanSession(session: ImportSessionView): void {
-  pendingClean.value = { kind: "session", session };
-}
-
-async function askClearAll(): Promise<void> {
-  if (report.value === null) {
-    await loadCache();
-  }
-  pendingClean.value = { kind: "all" };
-}
-
-const confirmDescription = computed(() => {
-  const pending = pendingClean.value;
-  if (pending === null) {
-    return "";
-  }
-  if (pending.kind === "all") {
-    return t("globalCache.confirmClearAll", { size: formatBytes(totalBytes.value) });
-  }
-  return t("globalCache.confirmCleanSession", {
-    name: pending.session.source_name,
-    size: formatBytes(pending.session.dir_bytes),
-  });
-});
-
-async function confirmClean(): Promise<void> {
-  const pending = pendingClean.value;
-  pendingClean.value = null;
-  if (pending === null || cleaning.value) {
+async function deleteSession(session: ImportSessionView): Promise<void> {
+  if (deletingId.value !== null) {
     return;
   }
-  cleaning.value = true;
+  deletingId.value = session.staging_id;
   try {
-    if (pending.kind === "all") {
-      await api.cache.clean({ clear_all: true });
-    } else {
-      await api.cache.clean({
-        staging_ids: [pending.session.staging_id],
-        clear_all: false,
-      });
-    }
-    await loadCache();
+    await api.cache.clean({ staging_ids: [session.staging_id], clear_all: false });
+    notice.value = t("globalCache.deletedNotice", { name: session.source_name });
+    await loadCache(page.value);
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    cleaning.value = false;
+    deletingId.value = null;
   }
 }
+
+function previousPage(): void {
+  if (page.value <= 1 || loading.value) {
+    return;
+  }
+  void loadCache(page.value - 1);
+}
+
+function nextPage(): void {
+  if (!hasMore.value || loading.value) {
+    return;
+  }
+  void loadCache(page.value + 1);
+}
+
+watch(statusFilter, () => {
+  void loadCache(1);
+});
+
+watch(searchText, () => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+  }
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    void loadCache(1);
+  }, 250);
+});
 
 watch(openWorkspaces, (list) => {
   if (!list.some((item) => item.workspace_id === targetWorkspaceId.value)) {
@@ -223,6 +224,16 @@ useActivePage({ domain: "global", menu: "cache", refresh });
     :title="t('globalCache.title')"
     :description="t('globalCache.desc')"
   >
+    <template #actions>
+      <Button
+        bem="cogx-page-global-cache__refresh-button"
+        variant="outline"
+        :loading="loading"
+        @click="refresh"
+      >
+        {{ t("globalCache.refresh") }}
+      </Button>
+    </template>
     <SectionCard block="cogx-page-global-cache__summary-card">
       <div
         class="cogx-page-global-cache__summary flex flex-wrap items-center justify-between gap-3"
@@ -232,16 +243,11 @@ useActivePage({ domain: "global", menu: "cache", refresh });
             v-if="report !== null"
             class="cogx-page-global-cache__total text-sm font-medium text-foreground"
           >
-            {{
-              t("globalCache.total", {
-                size: formatBytes(totalBytes),
-                sessions: report.total,
-              })
-            }}
+            {{ t("globalCache.total", { size: formatBytes(totalBytes), sessions: report.total }) }}
           </span>
-          <span v-else class="cogx-page-global-cache__unread text-sm text-muted-foreground">{{
-            t("globalCache.unread")
-          }}</span>
+          <span v-else class="cogx-page-global-cache__unread text-sm text-muted-foreground">
+            {{ t("globalCache.unread") }}
+          </span>
           <span
             v-if="report !== null"
             class="cogx-page-global-cache__root cogx-selectable break-all text-xs text-muted-foreground"
@@ -249,7 +255,8 @@ useActivePage({ domain: "global", menu: "cache", refresh });
             {{ report.cache_root }}
           </span>
         </div>
-        <div class="cogx-page-global-cache__toolbar flex flex-wrap items-center gap-2">
+        <div class="cogx-page-global-cache__target flex items-center gap-2">
+          <span class="text-xs text-muted-foreground">{{ t("globalCache.reimportTarget") }}</span>
           <Select
             :model-value="targetWorkspaceId.length > 0 ? targetWorkspaceId : NO_WORKSPACE_VALUE"
             @update:model-value="
@@ -259,7 +266,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               }
             "
           >
-            <SelectTrigger class="w-64">
+            <SelectTrigger size="sm" class="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -275,140 +282,129 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               </SelectItem>
             </SelectContent>
           </Select>
+        </div>
+      </div>
+    </SectionCard>
+    <SectionCard block="cogx-page-global-cache__filter-card">
+      <div class="cogx-page-global-cache__filters flex flex-wrap items-center gap-2">
+        <Select v-model="statusFilter">
+          <SelectTrigger size="sm" class="w-40">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="status in STATUS_OPTIONS" :key="status" :value="status">
+              {{ status === "all" ? t("globalCache.statusAll") : sessionStatusText(status) }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Input
+          v-model="searchText"
+          class="cogx-page-global-cache__search max-w-xs flex-1"
+          :placeholder="t('globalCache.searchPlaceholder')"
+        />
+      </div>
+    </SectionCard>
+    <SectionCard block="cogx-page-global-cache__table-card">
+      <div
+        v-if="!loading && (report === null || report.sessions.length === 0)"
+        class="cogx-page-global-cache__empty"
+      >
+        <EmptyState :title="t('globalCache.empty')" />
+      </div>
+      <div v-else class="cogx-page-global-cache__table-wrap overflow-x-auto">
+        <table class="cogx-page-global-cache__table w-full min-w-[860px] border-collapse text-xs">
+          <thead class="cogx-page-global-cache__table-head">
+            <tr class="border-b border-border text-left text-muted-foreground">
+              <th class="px-2 py-2 font-medium">{{ t("globalCache.colSource") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("globalCache.colType") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("globalCache.colStatus") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("globalCache.colSize") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("globalCache.colUpdated") }}</th>
+              <th class="px-2 py-2 text-right font-medium">{{ t("globalCache.colActions") }}</th>
+            </tr>
+          </thead>
+          <tbody class="cogx-page-global-cache__table-body">
+            <tr
+              v-for="session in report?.sessions ?? []"
+              :key="session.staging_id"
+              class="border-b border-border/50 last:border-b-0"
+            >
+              <td class="px-2 py-2 align-top">
+                <div class="flex flex-col gap-0.5">
+                  <span class="truncate font-medium text-foreground">{{
+                    session.source_name
+                  }}</span>
+                  <span class="text-muted-foreground">{{ session.staging_id }}</span>
+                  <span v-if="session.error" class="text-destructive">{{ session.error }}</span>
+                </div>
+              </td>
+              <td class="px-2 py-2 align-top text-muted-foreground">{{ session.kind }}</td>
+              <td class="px-2 py-2 align-top">
+                <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
+              </td>
+              <td class="px-2 py-2 align-top text-muted-foreground">
+                {{ formatBytes(session.dir_bytes) }}
+              </td>
+              <td class="px-2 py-2 align-top text-muted-foreground">
+                {{ formatTime(session.updated_at) }}
+              </td>
+              <td class="px-2 py-2 align-top">
+                <div class="flex justify-end gap-1.5">
+                  <Button
+                    v-if="canReimport(session)"
+                    variant="outline"
+                    size="sm"
+                    bem="cogx-page-global-cache__reimport-button"
+                    :loading="reimportingId === session.staging_id"
+                    :disabled="deletingId !== null"
+                    @click="reimport(session)"
+                  >
+                    {{ t("globalCache.reimport") }}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    bem="cogx-page-global-cache__delete-button"
+                    :loading="deletingId === session.staging_id"
+                    :disabled="deletingId !== null && deletingId !== session.staging_id"
+                    @click="deleteSession(session)"
+                  >
+                    {{ t("globalCache.delete") }}
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div
+        v-if="total > 0"
+        class="cogx-page-global-cache__pagination mt-3 flex items-center justify-between gap-2"
+      >
+        <span class="cogx-page-global-cache__page-summary text-xs text-muted-foreground">
+          {{ t("globalCache.pageSummary", { page: page, pages: totalPages, total }) }}
+        </span>
+        <div class="flex items-center gap-1.5">
           <Button
-            bem="cogx-page-global-cache__refresh-button"
             variant="outline"
-            :loading="loading"
-            @click="refresh"
+            size="sm"
+            bem="cogx-page-global-cache__prev-button"
+            :disabled="page <= 1 || loading"
+            @click="previousPage"
           >
-            {{ t("globalCache.refresh") }}
+            {{ t("globalCache.prevPage") }}
           </Button>
           <Button
-            bem="cogx-page-global-cache__clear-all-button"
-            variant="destructive"
-            @click="askClearAll"
+            variant="outline"
+            size="sm"
+            bem="cogx-page-global-cache__next-button"
+            :disabled="!hasMore || loading"
+            @click="nextPage"
           >
-            {{ t("globalCache.clearAll") }}
+            {{ t("globalCache.nextPage") }}
           </Button>
         </div>
       </div>
     </SectionCard>
-    <SectionCard block="cogx-page-global-cache__session-card">
-      <div v-if="report !== null && report.total === 0" class="cogx-page-global-cache__empty">
-        <EmptyState :title="t('globalCache.empty')" />
-      </div>
-      <div v-else class="cogx-page-global-cache__session-list flex flex-col gap-2">
-        <Card
-          v-for="session in report?.sessions ?? []"
-          :key="session.staging_id"
-          bem="cogx-page-global-cache__session"
-          class="gap-0 bg-muted/30 py-4"
-        >
-          <CardContent class="flex flex-col gap-2 px-4">
-            <div
-              class="cogx-page-global-cache__session-header flex flex-wrap items-start justify-between gap-2"
-            >
-              <div class="cogx-page-global-cache__session-info flex min-w-0 flex-col gap-0.5">
-                <span
-                  class="cogx-page-global-cache__session-name truncate text-sm font-medium text-foreground"
-                >
-                  {{ session.source_name }}
-                </span>
-                <span class="cogx-page-global-cache__session-meta text-xs text-muted-foreground">
-                  {{ session.kind }} · {{ session.staging_id }} ·
-                  {{ formatBytes(session.dir_bytes) }} ·
-                  {{ t("globalCache.updated", { time: formatTime(session.updated_at) }) }}
-                </span>
-              </div>
-              <Badge variant="secondary">{{ sessionStatusText(session.status) }}</Badge>
-            </div>
-            <p
-              v-if="session.error"
-              class="cogx-page-global-cache__session-error cogx-selectable break-all text-xs text-destructive"
-            >
-              {{ session.error }}
-            </p>
-            <div
-              v-if="session.imports.length > 0"
-              class="cogx-page-global-cache__history flex flex-col gap-0.5 text-xs text-muted-foreground"
-            >
-              <span class="cogx-page-global-cache__history-label">{{
-                t("globalCache.history")
-              }}</span>
-              <span
-                v-for="(history, index) in session.imports"
-                :key="index"
-                class="cogx-page-global-cache__history-item"
-              >
-                {{ history.workspace_id }} · {{ formatTime(history.imported_at) }} ·
-                {{ historyNames(history).join(t("common.listSeparator")) }}
-              </span>
-            </div>
-            <div class="cogx-page-global-cache__session-actions flex flex-wrap items-center gap-2">
-              <Button
-                v-if="canReimport(session)"
-                bem="cogx-page-global-cache__reimport-button"
-                variant="outline"
-                size="sm"
-                :loading="reimportingId === session.staging_id"
-                @click="reimport(session)"
-              >
-                {{
-                  session.status === "imported"
-                    ? t("globalCache.reimport")
-                    : t("globalCache.import")
-                }}
-              </Button>
-              <Button
-                bem="cogx-page-global-cache__clean-session-button"
-                variant="destructive"
-                size="sm"
-                @click="askCleanSession(session)"
-              >
-                {{ t("globalCache.cleanSession") }}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-      <div
-        v-if="report !== null && report.total > 0"
-        class="cogx-page-global-cache__footer flex items-center justify-between gap-2"
-      >
-        <span class="cogx-page-global-cache__shown text-xs text-muted-foreground">
-          {{ t("globalCache.shown", { count: report.sessions.length, total: report.total }) }}
-        </span>
-        <Button
-          v-if="report.has_more"
-          bem="cogx-page-global-cache__load-more-button"
-          variant="outline"
-          size="sm"
-          :loading="loading"
-          @click="loadCache(false)"
-        >
-          {{ t("globalCache.loadMore") }}
-        </Button>
-      </div>
-    </SectionCard>
-    <ConfirmDialog
-      :open="pendingClean !== null"
-      :title="
-        pendingClean?.kind === 'all' ? t('globalCache.clearAll') : t('globalCache.cleanSession')
-      "
-      :description="confirmDescription"
-      :confirm-text="
-        pendingClean?.kind === 'all' ? t('globalCache.clearAll') : t('globalCache.cleanSession')
-      "
-      :cancel-text="t('common.cancel')"
-      destructive
-      @update:open="
-        (open: boolean) => {
-          if (!open) {
-            pendingClean = null;
-          }
-        }
-      "
-      @confirm="confirmClean"
-    />
   </PageShell>
 </template>

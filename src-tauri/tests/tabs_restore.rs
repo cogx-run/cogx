@@ -39,7 +39,7 @@ async fn workspace_tabs(
 #[tokio::test]
 async fn keep_tabs_restores_plugin_tab_and_running_instance() -> anyhow::Result<()> {
     let env = TempEnv::create("tabs-restore")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("alpha", ALPHA_HTML)?;
     let server = env.start().await?;
     let port = server.port;
@@ -160,7 +160,7 @@ async fn keep_tabs_restores_plugin_tab_and_running_instance() -> anyhow::Result<
 #[tokio::test]
 async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Result<()> {
     let env = TempEnv::create("close-with-plugins")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("alpha", ALPHA_HTML)?;
     env.write_plugin_source("beta", ALPHA_HTML)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
@@ -281,7 +281,7 @@ async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Re
 #[tokio::test]
 async fn default_close_keeps_solo_plugin_running() -> anyhow::Result<()> {
     let env = TempEnv::create("close-default")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("beta", ALPHA_HTML)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;

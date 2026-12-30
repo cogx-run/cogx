@@ -118,7 +118,7 @@ mod tests {
                 .join("index.html")
                 .is_file()
         );
-        assert!(target.join("system").join("cogx-base.css").is_file());
+        assert!(target.join("themes").join("cogx-base.css").is_file());
         assert_eq!(
             fs::read_to_string(target.join("assets-digest"))?.trim(),
             DIGEST

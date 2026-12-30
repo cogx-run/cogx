@@ -121,6 +121,50 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
             let label = preset_window_label(&workspace_id, &preset_id);
             close_window_by_label(app, &label);
         }
+        WindowRequest::OpenDetail {
+            workspace_id,
+            kind,
+            target_id,
+            title,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = super::detail::ensure_detail_window(
+                app,
+                port,
+                &workspace_id,
+                &kind,
+                &target_id,
+                &title,
+            ) {
+                log_failure(
+                    app,
+                    "window.open_detail",
+                    format!("failed to open detail window: {error}").as_str(),
+                );
+            }
+            crate::tray::refresh_menu(app);
+        }
+        WindowRequest::OpenFilePreview {
+            workspace_id,
+            path,
+            title,
+        } => {
+            let port = current_port(app);
+            if let Err(error) = super::file_preview::ensure_file_preview_window(
+                app,
+                port,
+                &workspace_id,
+                &path,
+                &title,
+            ) {
+                log_failure(
+                    app,
+                    "window.open_file_preview",
+                    format!("failed to open file preview window: {error}").as_str(),
+                );
+            }
+            crate::tray::refresh_menu(app);
+        }
         WindowRequest::OpenDock { workspace_id } => {
             let port = current_port(app);
             if let Err(error) = ensure_dock_window(app, port, &workspace_id) {

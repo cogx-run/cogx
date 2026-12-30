@@ -27,11 +27,8 @@ fn persists_global_and_workspace_theme_schedule() -> anyhow::Result<()> {
     let state = create_state(root.join("logs"))?;
     let workspace_dir = root.join("ws");
     fs::create_dir_all(&workspace_dir)?;
-    let workspace = state.register_workspace(
-        workspace_dir.to_string_lossy().as_ref(),
-        Some("demo"),
-        false,
-    )?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("demo"))?;
 
     let schedule = ThemeScheduleConfig {
         enabled: true,
@@ -81,11 +78,8 @@ fn applies_matching_schedule_to_control_and_workspace() -> anyhow::Result<()> {
     let state = create_state(root.join("logs"))?;
     let workspace_dir = root.join("ws");
     fs::create_dir_all(&workspace_dir)?;
-    let workspace = state.register_workspace(
-        workspace_dir.to_string_lossy().as_ref(),
-        Some("demo"),
-        false,
-    )?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("demo"))?;
 
     let now_ms = now_unix_ms();
     state.settings().set_theme("local.stale")?;

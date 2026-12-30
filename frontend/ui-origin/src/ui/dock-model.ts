@@ -188,47 +188,41 @@ export function moveDockEntry(entries: DockEntry[], key: string, delta: number):
 
 /// 插件坞卡片状态标签：不含文案，由视图层按当前语言映射。
 export interface DockEntryTag {
-  kind: "running" | "starting" | "idle" | "mode" | "weblet" | "preset" | "auto_reload";
+  kind: "running" | "mode" | "weblet" | "preset";
   mode?: "dock" | "solo" | "wallpaper";
   presetName?: string;
 }
 
-/// 计算卡片状态标签：运行状态、当前形态、Weblet、承载预设与自动重载等一眼可读的信息。
+/// 计算卡片状态标签：运行中仅显示“运行中”，形态固定显示（运行中取当前形态，未运行取默认形态）。
 export function dockEntryTags(entry: DockEntry, presetName?: string | null): DockEntryTag[] {
   if (entry.kind === "plugin") {
     const plugin = entry.plugin;
     const tags: DockEntryTag[] = [];
     if (plugin.running) {
-      tags.push({ kind: plugin.state === "loading" ? "starting" : "running" });
-      if (plugin.running_mode !== null) {
-        tags.push({ kind: "mode", mode: plugin.running_mode });
-      }
-      if (plugin.running_preset_id !== null) {
-        tags.push({
-          kind: "preset",
-          presetName: presetName ?? plugin.running_preset_id,
-        });
-      }
-    } else {
-      tags.push({ kind: "idle" });
+      tags.push({ kind: "running" });
+    }
+    const mode =
+      plugin.running && plugin.running_mode !== null ? plugin.running_mode : plugin.default_mode;
+    tags.push({ kind: "mode", mode });
+    if (plugin.running && plugin.running_preset_id !== null) {
+      tags.push({
+        kind: "preset",
+        presetName: presetName ?? plugin.running_preset_id,
+      });
     }
     if (plugin.is_weblet) {
       tags.push({ kind: "weblet" });
-    }
-    if (plugin.auto_reload) {
-      tags.push({ kind: "auto_reload" });
     }
     return tags;
   }
   const tags: DockEntryTag[] = [{ kind: "preset" }];
   if (entry.preset.running) {
     tags.push({ kind: "running" });
-    tags.push({
-      kind: "mode",
-      mode: entry.preset.running_place === "wallpaper" ? "wallpaper" : entry.preset.mode,
-    });
-  } else {
-    tags.push({ kind: "idle" });
   }
+  const mode =
+    entry.preset.running && entry.preset.running_place === "wallpaper"
+      ? "wallpaper"
+      : entry.preset.mode;
+  tags.push({ kind: "mode", mode });
   return tags;
 }

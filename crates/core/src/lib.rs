@@ -9,6 +9,7 @@ pub mod data;
 pub mod dock;
 pub mod error;
 pub mod file;
+pub mod file_open;
 pub mod host_route;
 pub mod html_inject;
 pub mod identity;
@@ -48,7 +49,8 @@ pub use address::{
 };
 pub use bus::EventBus;
 pub use cache::{
-    CacheCleanOutcome, cache_report, clean_import_sessions, clear_cache, list_import_sessions,
+    CacheCleanOutcome, cache_report, cache_report_filtered, clean_import_sessions, clear_cache,
+    list_import_sessions,
 };
 pub use contract::{
     CacheListView, ErrorCode, EventName, GlobalSettings, HelperCopyResult, HelperDocView,
@@ -56,10 +58,11 @@ pub use contract::{
     LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, MountPluginView,
     MountSourceView, MountThemeView, MountUiView, PermissionRecordView, PluginDetailView, PluginId,
     PluginMode, PluginName, PluginState, PluginUsageView, PluginView, ResidualEntryView,
-    ResidualReportView, RunningPluginView, SoloWindowState, SourceId, StartupMode,
-    StartupPhaseView, ThemeBackupResidualView, ThemeDetailView, ThemeView, UiDetailView,
-    UiLanguage, UiView, WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget,
-    WallpaperSlotView, WallpaperTargetKind, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    ResidualReportView, RunningPluginView, SoloWindowState, SourceId, StartupEntry,
+    StartupPhaseView, StartupPreferences, StartupTarget, StartupTargetKind,
+    ThemeBackupResidualView, ThemeDetailView, ThemeView, UiDetailView, UiLanguage, UiView,
+    WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget, WallpaperSlotView,
+    WallpaperTargetKind, WorkspaceDataView, WorkspaceId, WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;

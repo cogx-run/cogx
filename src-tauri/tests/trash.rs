@@ -29,7 +29,7 @@ fn write_workspace_file(workspace: &Path, relative: &str, content: &[u8]) -> any
 #[tokio::test]
 async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     let env = TempEnv::create("trash-api")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

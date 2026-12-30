@@ -16,7 +16,7 @@ use std::fs;
 #[tokio::test]
 async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Result<()> {
     let env = TempEnv::create("host-flow")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let plugin_html = "<!DOCTYPE html><html><head><title>Demo</title><script id=\"cogx-meta\" type=\"application/json\">{\"title\":\"Demo\",\"version\":\"1.2.3\"}</script></head><body>demo</body></html>";
     env.write_plugin_source("demo", plugin_html)?;
     let (server, mut windows) = env.start_with_windows(5).await?;
@@ -262,7 +262,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
 #[tokio::test]
 async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
     let env = TempEnv::create("host-register")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let (server, mut windows) = env.start_with_windows(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -331,7 +331,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
 #[tokio::test]
 async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::Result<()> {
     let env = TempEnv::create("host-restart")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let plugin_html =
         "<!DOCTYPE html><html><head><title>Persist</title></head><body>persist</body></html>";
     env.write_plugin_source("persist", plugin_html)?;

@@ -191,8 +191,12 @@ impl CoreRuntime {
             "UPDATED",
             Some(
                 format!(
-                    "always_on_top={} click_through={} titlebar={} transparent={}",
-                    state.always_on_top, state.click_through, state.titlebar, state.transparent
+                    "always_on_top={} click_through={} titlebar={} transparent={} show_in_taskbar={}",
+                    state.always_on_top,
+                    state.click_through,
+                    state.titlebar,
+                    state.transparent,
+                    state.show_in_taskbar
                 )
                 .as_str(),
             ),
@@ -207,6 +211,7 @@ impl CoreRuntime {
             window.click_through = state.click_through;
             window.titlebar = state.titlebar;
             window.transparent = state.transparent;
+            window.show_in_taskbar = state.show_in_taskbar;
             window.clone()
         });
         if let Some(window) = applied {

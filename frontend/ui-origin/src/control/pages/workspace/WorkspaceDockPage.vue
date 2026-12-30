@@ -14,7 +14,7 @@ import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Item } from "@src/components/ui/item";
-import { Switch } from "@src/components/ui/switch";
+import { Checkbox } from "@src/components/ui/checkbox";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -146,22 +146,22 @@ function move(entry: DockEntry, delta: number): void {
         :title="t('workspaceDock.transparentLabel')"
         :description="t('workspaceDock.transparentDesc')"
       >
-        <Switch
+        <Checkbox
+          id="cogx-dock-transparent"
           :model-value="dock.transparent"
           :disabled="busy"
-          @update:model-value="
-            (value: boolean) => updateAppearance({ transparent: value === true })
-          "
+          @update:model-value="updateAppearance({ transparent: $event === true })"
         />
       </SettingRow>
       <SettingRow
         :title="t('workspaceDock.titlebarLabel')"
         :description="t('workspaceDock.titlebarDesc')"
       >
-        <Switch
+        <Checkbox
+          id="cogx-dock-titlebar"
           :model-value="dock.titlebar"
           :disabled="busy"
-          @update:model-value="(value: boolean) => updateAppearance({ titlebar: value === true })"
+          @update:model-value="updateAppearance({ titlebar: $event === true })"
         />
       </SettingRow>
     </SectionCard>

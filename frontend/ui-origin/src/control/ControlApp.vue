@@ -15,7 +15,7 @@ import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { PhFolders, PhGear } from "@phosphor-icons/vue";
+import { PhFolders, PhGearSix, PhWrench } from "@phosphor-icons/vue";
 import HammerSickleIcon from "@src/components/icons/HammerSickleIcon.vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
@@ -53,8 +53,8 @@ const WorkshopPlaceholderPage = defineAsyncComponent(
 const WorkshopHomePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopHomePage.vue"),
 );
-const WorkshopHelperPage = defineAsyncComponent(
-  () => import("@src/control/pages/workshop/WorkshopHelperPage.vue"),
+const GlobalHelperPage = defineAsyncComponent(
+  () => import("@src/control/pages/global/GlobalHelperPage.vue"),
 );
 const WorkshopMountSourcePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopMountSourcePage.vue"),
@@ -64,6 +64,7 @@ const WorkshopWorkspaceSourcePage = defineAsyncComponent(
 );
 
 const GLOBAL_PAGES: Record<string, Component> = {
+  helper: GlobalHelperPage,
   workspaces: GlobalWorkspacePage,
   appearance: defineAsyncComponent(
     () => import("@src/control/pages/global/GlobalAppearancePage.vue"),
@@ -71,6 +72,10 @@ const GLOBAL_PAGES: Record<string, Component> = {
   startup: defineAsyncComponent(() => import("@src/control/pages/global/GlobalStartupPage.vue")),
   exit: defineAsyncComponent(() => import("@src/control/pages/global/GlobalExitPage.vue")),
   system: defineAsyncComponent(() => import("@src/control/pages/global/GlobalSystemPage.vue")),
+  launchers: defineAsyncComponent(
+    () => import("@src/control/pages/global/GlobalLaunchersPage.vue"),
+  ),
+  proxy: defineAsyncComponent(() => import("@src/control/pages/global/GlobalProxyPage.vue")),
   language: defineAsyncComponent(() => import("@src/control/pages/global/GlobalLanguagePage.vue")),
   logs: defineAsyncComponent(() => import("@src/control/pages/global/GlobalLogsPage.vue")),
   backups: defineAsyncComponent(() => import("@src/control/pages/global/GlobalBackupsPage.vue")),
@@ -81,6 +86,7 @@ const GLOBAL_PAGES: Record<string, Component> = {
 const WORKSPACE_PAGES: Record<string, Component> = {
   prefs: WorkspacePrefsPage,
   theme: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceThemePage.vue")),
+  files: defineAsyncComponent(() => import("@src/control/pages/workspace/WorkspaceFilesPage.vue")),
   running: defineAsyncComponent(
     () => import("@src/control/pages/workspace/WorkspaceRunningPage.vue"),
   ),
@@ -172,16 +178,17 @@ function menuLabel(menu: string): string {
   return t("shell.placeholderTitle");
 }
 
-// 标题栏全域标签：总设置、CogX工坊与每个工作区。
+// 标题栏全域标签：全局管理、CogX工坊与每个工作区。
 const domainTabs = computed<ShellTab[]>(() => {
   const tabs: ShellTab[] = [
-    { id: "global", title: t("switcher.global"), icon: PhGear, closable: false },
+    { id: "global", title: t("switcher.global"), icon: PhGearSix, closable: false },
     { id: "workshop", title: t("switcher.workshop"), icon: HammerSickleIcon, closable: false },
   ];
   for (const workspace of workspaces.value) {
     tabs.push({
       id: `workspace:${workspace.workspace_id}`,
       title: workspace.name,
+      icon: PhWrench,
       closable: false,
     });
   }
@@ -201,32 +208,32 @@ const activeDomainTabId = computed<string | null>(() => {
   return `workspace:${selectedWorkspaceId.value}`;
 });
 
-// 点击标题栏标签切换全域：总设置、CogX工坊或对应工作区设置页；已是当前标签时不跳转不刷新。
+// 点击标题栏标签切换全域：全局管理、CogX工坊或对应工作区设置页；已记住各标签上次菜单，已是当前标签时不跳转不刷新。
 function selectDomainTab(id: string): void {
   if (activeDomainTabId.value === id) {
     return;
   }
   if (id === "global") {
-    store.switchDomain("global", null, "workspaces");
+    store.switchDomain("global", null);
     return;
   }
   if (id === "workshop") {
-    store.switchDomain("workshop", null, "mount");
+    store.switchDomain("workshop", null);
     return;
   }
   if (id.startsWith("workspace:")) {
-    store.openWorkspaceDomain(id.slice("workspace:".length), "prefs");
+    store.switchDomain("workspace", id.slice("workspace:".length));
   }
 }
 
 const breadcrumbIcon = computed(() => {
   if (domain.value === "global") {
-    return PhGear;
+    return PhGearSix;
   }
   if (domain.value === "workshop") {
     return HammerSickleIcon;
   }
-  return PhFolders;
+  return PhWrench;
 });
 
 const breadcrumbRoot = computed(() => {
@@ -255,15 +262,15 @@ function resolvePage(
   menu: string,
 ): { component: Component; props: Record<string, unknown> } | null {
   if (domain.value === "global") {
+    if (menu === "launchers") {
+      return { component: WorkshopPlaceholderPage, props: { title: menuLabel(menu) } };
+    }
     const component = GLOBAL_PAGES[menu] ?? GlobalWorkspacePage;
     return { component, props: {} };
   }
   if (domain.value === "workshop") {
     if (menu === "home") {
       return { component: WorkshopHomePage, props: {} };
-    }
-    if (menu === "helper") {
-      return { component: WorkshopHelperPage, props: {} };
     }
     if (menu === "mount") {
       return { component: WorkshopMountPage, props: {} };
@@ -403,7 +410,7 @@ onBeforeUnmount(() => {
                 aria-hidden="true"
               ></div>
               <p
-                v-if="!rail"
+                v-if="!rail && group.labelKey.length > 0"
                 class="cogx-control-app__nav-label mb-1.5 px-2 text-xs font-medium text-muted-foreground"
               >
                 {{ t(group.labelKey) }}

@@ -2,7 +2,7 @@
 
 use super::GlobalSettingsStore;
 use crate::contract::GlobalSettings;
-use crate::contract::StartupMode;
+use crate::contract::StartupPreferences;
 use crate::contract::UiLanguage;
 use crate::test_support::create_temp_root;
 use cogx_fs as fs;
@@ -16,14 +16,18 @@ fn loads_defaults_and_persists_updates() -> anyhow::Result<()> {
     assert_eq!(store.get(), GlobalSettings::default());
     assert!(store.load_warning().is_none());
 
+    let startup = StartupPreferences {
+        open_control_center: false,
+        entries: Vec::new(),
+    };
     let updated = store.update(super::SettingsUpdate {
-        startup_mode: Some(StartupMode::OpenControlCenter),
+        startup: Some(startup.clone()),
         developer_mode: Some(true),
         control_sidebar_width: Some(260),
         workspace_sidebar_width: Some(999),
         ..Default::default()
     })?;
-    assert_eq!(updated.startup_mode, StartupMode::OpenControlCenter);
+    assert_eq!(updated.startup, startup);
     assert!(updated.developer_mode);
     assert_eq!(updated.control_sidebar_width, 260);
     assert_eq!(updated.workspace_sidebar_width, 420);
@@ -132,7 +136,7 @@ fn load_or_init_writes_complete_defaults_with_system_language() -> anyhow::Resul
     assert_eq!(
         raw,
         serde_json::json!({
-            "startup_mode": "restore_last_workspace",
+            "startup": { "open_control_center": true, "entries": [] },
             "language": "en",
             "exit_mode": "keep_in_tray",
             "network_proxy": null,
@@ -166,7 +170,8 @@ fn load_or_init_fills_empty_fields_and_persists() -> anyhow::Result<()> {
     let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
     assert_eq!(raw["language"], "en");
     assert_eq!(raw["ui"], "built-in.origin");
-    assert_eq!(raw["startup_mode"], "restore_last_workspace");
+    assert_eq!(raw["startup"]["open_control_center"], true);
+    assert_eq!(raw["startup"]["entries"], serde_json::json!([]));
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

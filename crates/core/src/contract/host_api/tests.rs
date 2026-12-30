@@ -37,7 +37,6 @@ fn params_accept_minimal_objects_with_defaults() -> anyhow::Result<()> {
     let create: WorkspaceCreateParams =
         serde_json::from_value(serde_json::json!({ "path": "/tmp/demo" }))?;
     assert!(create.name.is_none());
-    assert!(!create.open_on_startup);
 
     let plugin: PluginUpdateParams = serde_json::from_value(serde_json::json!({
         "workspace_id": "w-00",

@@ -162,6 +162,7 @@ pub(super) fn build_weblet_window(
         .zoom_hotkeys_enabled(false)
         .disable_drag_drop_handler()
         .always_on_top(state.always_on_top)
+        .skip_taskbar(!state.show_in_taskbar)
         .initialization_script(script)
         .profile_identifier(profile)
         .on_navigation(move |target| {

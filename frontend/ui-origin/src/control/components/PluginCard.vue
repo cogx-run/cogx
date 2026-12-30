@@ -1,42 +1,31 @@
 <script setup lang="ts">
-// 单张插件卡片：图标、标题与状态标签、简介、操作按钮与展开后的偏好/权限区。
+// 单张插件卡片：图标、标题与状态标签、简介与快捷操作按钮；完整设置与说明书在独立详情窗口。
 
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
-import PluginCardDetails from "@src/control/components/PluginCardDetails.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 
 const props = defineProps<{
   plugin: PluginViewModel;
-  expanded: boolean;
-  highlighted: boolean;
   workspaceId: string;
   busy?: boolean;
   pendingAction?: string;
 }>();
 
 const emit = defineEmits<{
-  toggle: [];
   "toggle-added": [];
   "set-enabled": [enabled: boolean];
   open: [];
   close: [];
   restart: [];
-  readme: [];
-  "open-config": [];
-  "auto-reload": [enabled: boolean];
-  navbar: [value: boolean];
-  "default-mode": [mode: string];
-  "run-wallpaper": [];
   "ask-clone": [];
-  "source-dir": [];
   delete: [];
-  "dismiss-highlight": [];
+  detail: [];
 }>();
 
 const { t } = useI18n();
@@ -46,11 +35,9 @@ function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }
 
-// 定位高亮在鼠标移入卡片后消失。
-function onMouseEnter(): void {
-  if (props.highlighted) {
-    emit("dismiss-highlight");
-  }
+// 只有工作区私有插件允许删除与克隆。
+function isPrivate(plugin: PluginViewModel): boolean {
+  return plugin.source === "local";
 }
 </script>
 
@@ -59,8 +46,7 @@ function onMouseEnter(): void {
     :data-plugin-id="plugin.plugin_id"
     bem="cogx-plugin-card"
     class="gap-0 border-border/70 bg-card/85 py-0 shadow-sm transition-colors hover:border-primary/30"
-    :class="[highlighted ? 'cogx-highlight' : '', plugin.installed ? '' : 'opacity-70']"
-    @mouseenter="onMouseEnter"
+    :class="plugin.installed ? '' : 'opacity-70'"
   >
     <div
       class="cogx-plugin-card__status-bar h-1 w-full rounded-t-xl"
@@ -68,10 +54,8 @@ function onMouseEnter(): void {
     ></div>
     <CardContent class="flex flex-col gap-3 px-4 pb-4 pt-3">
       <div class="cogx-plugin-card__header flex items-start gap-3">
-        <button
-          type="button"
-          class="cogx-plugin-card__summary cogx-hover cogx-hover--subtle flex min-w-0 flex-1 items-start gap-3 rounded-lg p-1 text-left"
-          @click="emit('toggle')"
+        <div
+          class="cogx-plugin-card__summary flex min-w-0 flex-1 items-start gap-3 rounded-lg p-1 text-left"
         >
           <PluginAvatar
             :icon-url="pluginIconUrl(plugin)"
@@ -120,7 +104,7 @@ function onMouseEnter(): void {
               }}
             </span>
           </span>
-        </button>
+        </div>
         <div
           class="cogx-plugin-card__actions flex shrink-0 flex-wrap items-center justify-end gap-1.5"
         >
@@ -160,10 +144,12 @@ function onMouseEnter(): void {
             v-if="plugin.installed"
             variant="outline"
             size="sm"
-            bem="cogx-plugin-card__info-button"
-            @click="emit('readme')"
+            bem="cogx-plugin-card__detail-button"
+            :loading="pendingAction === 'detail'"
+            :disabled="busy === true"
+            @click="emit('detail')"
           >
-            {{ t("workspacePlugins.infoAction") }}
+            {{ t("workspacePlugins.detailAction") }}
           </Button>
         </div>
       </div>
@@ -179,7 +165,7 @@ function onMouseEnter(): void {
         class="cogx-plugin-card__toolbar flex flex-wrap items-center gap-1.5 border-t border-border/50 pt-3"
       >
         <Button
-          v-if="plugin.installed || plugin.added"
+          v-if="(plugin.installed || plugin.added) && !(isPrivate(plugin) && plugin.added)"
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__add-button"
@@ -205,17 +191,7 @@ function onMouseEnter(): void {
           {{ plugin.enabled ? t("workspacePlugins.disable") : t("workspacePlugins.enable") }}
         </Button>
         <Button
-          v-if="plugin.installed && plugin.configurable"
-          variant="outline"
-          size="sm"
-          bem="cogx-plugin-card__config-button"
-          :disabled="busy === true"
-          @click="emit('open-config')"
-        >
-          {{ t("workspacePlugins.configTitle") }}
-        </Button>
-        <Button
-          v-if="plugin.installed && !isBuiltIn(plugin)"
+          v-if="plugin.installed && isPrivate(plugin)"
           variant="outline"
           size="sm"
           bem="cogx-plugin-card__clone-button"
@@ -225,31 +201,17 @@ function onMouseEnter(): void {
           {{ t("workspacePlugins.clone") }}
         </Button>
         <Button
-          v-if="plugin.installed"
-          variant="outline"
+          v-if="plugin.installed && isPrivate(plugin)"
+          variant="destructive"
           size="sm"
-          bem="cogx-plugin-card__expand-button"
-          :disabled="busy === true"
-          @click="emit('toggle')"
+          bem="cogx-plugin-card__delete-button"
+          :loading="pendingAction === 'delete'"
+          :disabled="busy === true || plugin.running"
+          @click="emit('delete')"
         >
-          {{ expanded ? t("workspacePlugins.collapseAction") : t("workspacePlugins.expandAction") }}
+          {{ t("workspacePlugins.delete") }}
         </Button>
       </div>
-
-      <template v-if="plugin.installed && expanded">
-        <PluginCardDetails
-          :plugin="plugin"
-          :workspace-id="workspaceId"
-          :busy="busy"
-          :pending-action="pendingAction"
-          @auto-reload="emit('auto-reload', $event)"
-          @navbar="emit('navbar', $event)"
-          @default-mode="emit('default-mode', $event)"
-          @run-wallpaper="emit('run-wallpaper')"
-          @source-dir="emit('source-dir')"
-          @delete="emit('delete')"
-        />
-      </template>
     </CardContent>
   </Card>
 </template>

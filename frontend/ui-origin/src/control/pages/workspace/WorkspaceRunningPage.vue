@@ -142,6 +142,11 @@ function setTransparent(plugin: RunningPluginView, checked: boolean): void {
   void pushAppearance(plugin, { transparent: checked });
 }
 
+function setShowInTaskbar(plugin: RunningPluginView, checked: boolean): void {
+  patchLocalSoloWindow(plugin.plugin_id, { show_in_taskbar: checked });
+  void pushAppearance(plugin, { show_in_taskbar: checked });
+}
+
 // 统一执行单插件操作：同一时间只允许一个请求，防止重复点击产生竞态。
 async function runPluginAction(
   plugin: RunningPluginView,
@@ -202,6 +207,18 @@ async function switchMode(plugin: RunningPluginView): Promise<void> {
       plugin_id: plugin.plugin_id,
       mode: target,
     });
+    await store.refreshRunning();
+  });
+}
+
+// 定位运行中的插件：按当前形态重新唤醒并聚焦，不改变已有形态。
+async function locatePlugin(plugin: RunningPluginView): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  await runPluginAction(plugin, async () => {
+    await api.plugin.run({ workspace_id: workspaceId, plugin_id: plugin.plugin_id });
     await store.refreshRunning();
   });
 }
@@ -273,12 +290,14 @@ onBeforeUnmount(() => {
         :busy="pendingPluginId === plugin.plugin_id"
         @switch-mode="switchMode(plugin)"
         @center="centerWindow(plugin)"
+        @locate="locatePlugin(plugin)"
         @close="closePlugin(plugin)"
         @disable="disablePlugin(plugin)"
         @always-on-top="setAlwaysOnTop(plugin, $event)"
         @click-through="setClickThrough(plugin, $event)"
         @titlebar="setTitlebar(plugin, $event)"
         @transparent="setTransparent(plugin, $event)"
+        @show-in-taskbar="setShowInTaskbar(plugin, $event)"
         @devtools="toggleDevtools(plugin, $event)"
       />
     </div>

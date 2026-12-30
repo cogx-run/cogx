@@ -47,7 +47,7 @@ fn write_original_plugin_data(env: &TempEnv) -> anyhow::Result<()> {
 #[tokio::test]
 async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     let env = TempEnv::create("clone")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("demo", DEMO_HTML)?;
     write_original_plugin_data(&env)?;
     env.add_built_in_plugin("clock", BUILT_IN_HTML)?;

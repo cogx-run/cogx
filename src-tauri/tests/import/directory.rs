@@ -20,7 +20,7 @@ use tokio::net::TcpStream;
 #[tokio::test]
 async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     let env = TempEnv::create("import-dir")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");
@@ -241,7 +241,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
 #[tokio::test]
 async fn startup_marks_interrupted_sessions_and_keeps_cache_files() -> anyhow::Result<()> {
     let env = TempEnv::create("import-startup")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let import_root = env.import_root();
     fs::create_dir_all(&import_root)?;
     let (staging_id, _meta) = create_session(
@@ -271,7 +271,7 @@ async fn startup_marks_interrupted_sessions_and_keeps_cache_files() -> anyhow::R
 #[tokio::test]
 async fn aborted_upload_is_marked_and_logged() -> anyhow::Result<()> {
     let env = TempEnv::create("import-abort")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let server = env.start_with_timeout(5).await?;
     let port = server.port;
     let host_host = format!("cogx.localhost:{port}");

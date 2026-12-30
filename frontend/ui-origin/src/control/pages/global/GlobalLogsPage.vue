@@ -65,9 +65,7 @@ const exportedOnce = ref(false);
 const expandedRaw = ref<{ [key: string]: boolean }>({});
 const showFullPath = ref(false);
 const notice = useToastNotice();
-const pendingConfirm = ref<
-  { kind: "cleanup" } | { kind: "disable"; workspaceId: string; pluginId: string } | null
->(null);
+const pendingConfirm = ref<{ kind: "disable"; workspaceId: string; pluginId: string } | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 const pageNumbers = computed<number[]>(() => {
@@ -240,10 +238,6 @@ async function exportLogs(): Promise<void> {
   }
 }
 
-function askCleanup(): void {
-  pendingConfirm.value = { kind: "cleanup" };
-}
-
 // 按当前完整筛选条件逐条清理全部匹配日志（作用全部结果而非当前页）。
 async function cleanupLogs(): Promise<void> {
   if (cleaning.value) {
@@ -322,10 +316,6 @@ function confirmPending(): void {
   const action = pendingConfirm.value;
   pendingConfirm.value = null;
   if (action === null) {
-    return;
-  }
-  if (action.kind === "cleanup") {
-    void cleanupLogs();
     return;
   }
   void disablePlugin(action.workspaceId, action.pluginId);
@@ -656,7 +646,7 @@ onMounted(() => {
           bem="cogx-page-global-logs__cleanup-button"
           variant="destructive"
           :loading="cleaning"
-          @click="askCleanup"
+          @click="cleanupLogs"
         >
           {{ t("globalLogs.cleanupFiltered") }}
         </Button>
@@ -673,19 +663,13 @@ onMounted(() => {
     </SectionCard>
     <ConfirmDialog
       :open="pendingConfirm !== null"
-      :title="
-        pendingConfirm?.kind === 'disable' ? t('globalLogs.disablePlugin') : t('globalLogs.cleanup')
-      "
+      :title="t('globalLogs.disablePlugin')"
       :description="
-        pendingConfirm?.kind === 'disable'
+        pendingConfirm !== null
           ? t('globalLogs.confirmDisable', { plugin: pendingConfirm.pluginId })
-          : pendingConfirm?.kind === 'cleanup'
-            ? t('globalLogs.confirmCleanup')
-            : ''
+          : ''
       "
-      :confirm-text="
-        pendingConfirm?.kind === 'disable' ? t('globalLogs.disablePlugin') : t('globalLogs.cleanup')
-      "
+      :confirm-text="t('globalLogs.disablePlugin')"
       :cancel-text="t('common.cancel')"
       destructive
       @update:open="

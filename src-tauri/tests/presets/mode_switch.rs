@@ -65,7 +65,7 @@ async fn mark_plugin_ready(port: u16, host_host: &str, plugin_name: &str) -> any
 #[tokio::test]
 async fn preset_mode_switch_keeps_single_place_and_reopen_restarts() -> anyhow::Result<()> {
     let env = TempEnv::create("preset-mode-switch")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("alpha", ALPHA_HTML)?;
     env.write_plugin_source("beta", BETA_HTML)?;
     let (server, mut windows) = env.start_with_windows(1).await?;
@@ -216,7 +216,7 @@ async fn preset_mode_switch_keeps_single_place_and_reopen_restarts() -> anyhow::
 #[tokio::test]
 async fn plugin_mode_switch_and_restart_keep_single_presentation() -> anyhow::Result<()> {
     let env = TempEnv::create("plugin-mode-switch")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.write_plugin_source("alpha", ALPHA_HTML)?;
     let server = env.start().await?;
     let port = server.port;

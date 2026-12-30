@@ -19,12 +19,14 @@ defineProps<{
 const emit = defineEmits<{
   "switch-mode": [];
   center: [];
+  locate: [];
   close: [];
   disable: [];
   "always-on-top": [checked: boolean];
   "click-through": [checked: boolean];
   titlebar: [checked: boolean];
   transparent: [checked: boolean];
+  "show-in-taskbar": [checked: boolean];
   devtools: [open: boolean];
 }>();
 
@@ -109,6 +111,15 @@ const { t } = useI18n();
           <Button
             variant="outline"
             size="sm"
+            bem="cogx-running-plugin-card__locate-button"
+            :disabled="busy"
+            @click="emit('locate')"
+          >
+            {{ t("workspaceRunning.locate") }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             bem="cogx-running-plugin-card__close-button"
             :disabled="busy"
             @click="emit('close')"
@@ -137,6 +148,7 @@ const { t } = useI18n();
         @click-through="emit('click-through', $event)"
         @titlebar="emit('titlebar', $event)"
         @transparent="emit('transparent', $event)"
+        @show-in-taskbar="emit('show-in-taskbar', $event)"
         @devtools="emit('devtools', $event)"
       />
       <p

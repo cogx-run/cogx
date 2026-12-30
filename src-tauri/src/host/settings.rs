@@ -5,7 +5,6 @@ use std::sync::Arc;
 use cogx_core::contract::ExitMode;
 use cogx_core::contract::SettingsResult;
 use cogx_core::contract::SettingsUpdateParams;
-use cogx_core::contract::StartupMode;
 use serde_json::Value;
 
 use super::parse_params;
@@ -24,7 +23,7 @@ pub(super) async fn handle_settings_update(
     params: Value,
 ) -> anyhow::Result<Value> {
     let parsed: SettingsUpdateParams = parse_params(params, "settings.update")?;
-    let startup_mode = parsed.startup_mode;
+    let startup = parsed.startup;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;
     let developer_mode = parsed.developer_mode;
@@ -38,7 +37,7 @@ pub(super) async fn handle_settings_update(
             let updated = core
                 .settings()
                 .update(cogx_core::settings::SettingsUpdate {
-                    startup_mode,
+                    startup,
                     exit_mode,
                     network_proxy,
                     developer_mode,
@@ -78,8 +77,9 @@ pub(super) async fn handle_settings_update(
         "UPDATED",
         Some(
             format!(
-                "startup_mode={} exit_mode={} proxy={} developer_mode={}",
-                startup_mode_text(updated.startup_mode),
+                "startup_control={} startup_entries={} exit_mode={} proxy={} developer_mode={}",
+                updated.startup.open_control_center,
+                updated.startup.entries.len(),
                 exit_mode_text(updated.exit_mode),
                 if updated.network_proxy.is_some() {
                     "set"
@@ -92,14 +92,6 @@ pub(super) async fn handle_settings_update(
         ),
     );
     result_value(SettingsResult { settings: updated })
-}
-
-// 启动模式的稳定文本，与契约序列化保持一致。
-fn startup_mode_text(mode: StartupMode) -> &'static str {
-    match mode {
-        StartupMode::RestoreLastWorkspace => "restore_last_workspace",
-        StartupMode::OpenControlCenter => "open_control_center",
-    }
 }
 
 // 退出偏好的稳定文本，与契约序列化保持一致。

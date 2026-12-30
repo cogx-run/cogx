@@ -27,6 +27,23 @@ pub fn open_directory(app: Option<&AppHandle>, path: &Path) -> anyhow::Result<()
         })
 }
 
+/// 用系统默认程序打开文件或目录；无窗口层（测试环境）时静默成功。
+pub fn open_file(app: Option<&AppHandle>, path: &Path) -> anyhow::Result<()> {
+    if !path.exists() {
+        return Err(
+            CogxError::not_found(format!("path is unavailable: {}", path.display())).into(),
+        );
+    }
+    let Some(app) = app else {
+        return Ok(());
+    };
+    app.opener()
+        .open_path(path.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|error| {
+            CogxError::internal(format!("failed to open {}: {error}", path.display())).into()
+        })
+}
+
 /// 用系统默认浏览器打开外部链接；无窗口层（测试环境）时静默成功。
 pub fn open_external_url(app: Option<&AppHandle>, url: &str) -> anyhow::Result<()> {
     let Some(app) = app else {

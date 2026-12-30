@@ -2,13 +2,17 @@
 
 mod close;
 
+use crate::contract::PluginId;
 use crate::contract::PluginMode;
+use crate::contract::PresetId;
+use crate::contract::StartupTargetKind;
 use crate::contract::WorkspaceId;
 use crate::contract::WorkspaceView;
 use crate::identity::HostCapability;
 use crate::lock_recover;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::window_request::WindowRequest;
+use crate::runtime::workspace::WakeOptions;
 use crate::runtime::workspace::WorkspaceRuntime;
 use serde_json::json;
 use std::sync::Arc;
@@ -47,6 +51,7 @@ impl CoreRuntime {
             if !main_window_open {
                 self.ensure_workspace_window_services(workspace_id, &runtime);
                 self.restore_workspace_tabs(workspace_id, &runtime);
+                self.start_workspace_auto_targets(workspace_id, &runtime);
                 self.broadcast_host_event(
                     crate::contract::HOST_EVENT_PLUGINS_CHANGED,
                     json!({ "workspace_id": workspace_id.as_str() }),
@@ -131,6 +136,7 @@ impl CoreRuntime {
         self.request_workspace_window_open(workspace_id, record.name.clone());
         self.ensure_workspace_window_services(workspace_id, &runtime);
         self.restore_workspace_tabs(workspace_id, &runtime);
+        self.start_workspace_auto_targets(workspace_id, &runtime);
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
@@ -163,7 +169,68 @@ impl CoreRuntime {
         });
     }
 
-    // 工作区主窗打开所需服务：程序坞能力令牌与随工作区启用的插件批量启动队列。
+    // 启动随工作区主窗启动的插件或分屏预设；重复启动由调度器合并，单个失败只记日志。
+    fn start_workspace_auto_targets(&self, workspace_id: &WorkspaceId, runtime: &WorkspaceRuntime) {
+        let meta = crate::read_workspace_meta(&runtime.root);
+        for target in meta.preferences.auto_start {
+            match target.kind {
+                StartupTargetKind::Plugin => match PluginId::parse(&target.target_id) {
+                    Ok(plugin_id) => {
+                        if let Err(error) = self.open_plugin_internal(
+                            workspace_id,
+                            &plugin_id,
+                            WakeOptions {
+                                focus_when_running: false,
+                                notify_failure: false,
+                                ..WakeOptions::default()
+                            },
+                        ) {
+                            self.logger.log_system(
+                                "warn",
+                                Some(workspace_id),
+                                Some(&plugin_id),
+                                "plugin.auto_start",
+                                "FAILED",
+                                Some(error.to_string().as_str()),
+                            );
+                        }
+                    }
+                    Err(error) => self.logger.log_system(
+                        "warn",
+                        Some(workspace_id),
+                        None,
+                        "plugin.auto_start",
+                        "INVALID_ARGUMENT",
+                        Some(error.to_string().as_str()),
+                    ),
+                },
+                StartupTargetKind::Preset => match PresetId::parse(&target.target_id) {
+                    Ok(preset_id) => {
+                        if let Err(error) = self.open_preset(workspace_id, &preset_id) {
+                            self.logger.log_system(
+                                "warn",
+                                Some(workspace_id),
+                                None,
+                                "preset.auto_start",
+                                "FAILED",
+                                Some(error.to_string().as_str()),
+                            );
+                        }
+                    }
+                    Err(error) => self.logger.log_system(
+                        "warn",
+                        Some(workspace_id),
+                        None,
+                        "preset.auto_start",
+                        "INVALID_ARGUMENT",
+                        Some(error.to_string().as_str()),
+                    ),
+                },
+            }
+        }
+    }
+
+    // 工作区主窗打开所需服务：程序坞能力令牌。
     fn ensure_workspace_window_services(
         &self,
         workspace_id: &WorkspaceId,
@@ -356,32 +423,6 @@ impl CoreRuntime {
             });
         }
         self.revoke_workspace_capabilities(workspace_id);
-    }
-
-    /// 设置工作区是否随 CogX 启动自动打开，并广播工作区列表变化。
-    pub fn set_workspace_open_on_startup(
-        &self,
-        workspace_id: &WorkspaceId,
-        open_on_startup: bool,
-    ) -> anyhow::Result<WorkspaceView> {
-        let record = {
-            let mut registry = self.workspace.registry();
-            registry.set_open_on_startup(workspace_id, open_on_startup)?
-        };
-        let open = self.is_workspace_open(workspace_id);
-        self.logger.log_system(
-            "info",
-            Some(workspace_id),
-            None,
-            "workspace.manage",
-            "STARTUP_UPDATED",
-            Some(format!("open_on_startup={open_on_startup}").as_str()),
-        );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, open))
     }
 
     /// 工作区已无任何存活归属窗口与运行实例时，自动卸载运行时并广播关闭状态。

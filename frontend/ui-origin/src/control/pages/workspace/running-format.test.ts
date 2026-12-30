@@ -29,6 +29,7 @@ function buildRunning(): RunningPluginView {
       click_through: false,
       titlebar: true,
       transparent: false,
+      show_in_taskbar: false,
     },
     transparent_allowed: true,
     devtools_open: false,
@@ -61,12 +62,14 @@ describe("running-format", () => {
       click_through: true,
       titlebar: false,
       transparent: true,
+      show_in_taskbar: true,
     });
     expect(updated.solo_window).toMatchObject({
       always_on_top: true,
       click_through: true,
       titlebar: false,
       transparent: true,
+      show_in_taskbar: true,
     });
   });
 });

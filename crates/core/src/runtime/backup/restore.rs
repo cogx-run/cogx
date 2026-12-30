@@ -15,6 +15,7 @@ use crate::contract::WorkspaceId;
 use crate::file::is_real_directory;
 use crate::lock_recover;
 use crate::plugin::backup::cleanup_backups;
+use crate::plugin::backup::remove_backup;
 use crate::plugin::backup::restore_backup_source;
 use crate::plugin::backup::snapshot_source;
 use crate::plugin::backup::validate_backup_name;
@@ -25,7 +26,6 @@ use crate::theme::meta::parse_theme_meta;
 use crate::theme::validate_theme_id;
 use crate::time::now_unix_ms;
 use crate::workspace::COGX_DIR_NAME;
-use crate::workspace::read_workspace_meta;
 
 impl CoreRuntime {
     /// 回退备份到指定目标：插件备份需工作区且目标未运行；主题备份按作用域写回主题目录。
@@ -45,6 +45,86 @@ impl CoreRuntime {
                 self.restore_plugin_backup(workspace_id, &plugin_id, name)
             }
             BackupKind::Theme => self.restore_theme_backup(workspace_id, target_id, name),
+        }
+    }
+
+    /// 删除单份备份快照：插件备份需工作区；主题备份按工作区或全局作用域删除。
+    pub fn delete_backup(
+        &self,
+        kind: BackupKind,
+        workspace_id: Option<&WorkspaceId>,
+        target_id: &str,
+        name: &str,
+    ) -> anyhow::Result<u64> {
+        match kind {
+            BackupKind::Plugin => {
+                let workspace_id = workspace_id.ok_or_else(|| {
+                    CogxError::invalid_argument("workspace_id is required for plugin backup")
+                })?;
+                let plugin_id = PluginId::parse(target_id)?;
+                let source = plugin_id.source()?;
+                if !source.is_local() {
+                    return Err(CogxError::new(
+                        ErrorCode::NotSupported,
+                        "only private plugins have backups",
+                    )
+                    .into());
+                }
+                let record = self.registered_workspace_record(workspace_id)?;
+                let backup_root = crate::asset::AssetKind::Plugin
+                    .workspace_target_backup_root(Path::new(&record.path), plugin_id.as_str());
+                let freed = remove_backup(&backup_root, name)?;
+                self.logger.log_system(
+                    "info",
+                    Some(workspace_id),
+                    Some(&plugin_id),
+                    "plugin.delete_backup",
+                    "DELETED",
+                    Some(format!("backup={name} freed_bytes={freed}").as_str()),
+                );
+                Ok(freed)
+            }
+            BackupKind::Theme => {
+                validate_theme_id(target_id)?;
+                let (source, _) = parse_theme_id(target_id)?;
+                if source.is_built_in() {
+                    return Err(CogxError::new(
+                        ErrorCode::NotSupported,
+                        "built-in theme has no backups",
+                    )
+                    .into());
+                }
+                let backup_root = match workspace_id {
+                    Some(id) => {
+                        if !source.is_local() {
+                            return Err(CogxError::new(
+                                ErrorCode::NotSupported,
+                                "only workspace themes have workspace backups",
+                            )
+                            .into());
+                        }
+                        let record = self.registered_workspace_record(id)?;
+                        crate::asset::AssetKind::Theme
+                            .workspace_target_backup_root(Path::new(&record.path), target_id)
+                    }
+                    None => crate::asset::AssetKind::Theme.global_target_backup_root(
+                        &self
+                            .global_root()
+                            .ok_or_else(|| CogxError::internal("global root is unavailable"))?,
+                        target_id,
+                    ),
+                };
+                let freed = remove_backup(&backup_root, name)?;
+                self.logger.log_system(
+                    "info",
+                    workspace_id,
+                    None,
+                    "theme.delete_backup",
+                    "DELETED",
+                    Some(format!("theme={target_id} backup={name} freed_bytes={freed}").as_str()),
+                );
+                Ok(freed)
+            }
         }
     }
 
@@ -71,7 +151,7 @@ impl CoreRuntime {
         }
     }
 
-    // 回退插件源码到指定备份快照：运行中拒绝；当前有源码时先快照当前版本再替换。
+    // 恢复插件源码到指定备份快照：若正在运行先停止该插件；当前有源码时先快照当前版本再替换。
     fn restore_plugin_backup(
         &self,
         workspace_id: &WorkspaceId,
@@ -89,17 +169,7 @@ impl CoreRuntime {
         let plugin_name = plugin_id.plugin_name()?;
         validate_backup_name(name)?;
         let record = self.registered_workspace_record(workspace_id)?;
-        let running = {
-            let tokens = lock_recover(&self.tokens);
-            tokens.find_plugin(workspace_id, plugin_id).is_some()
-        };
-        if running {
-            return Err(CogxError::new(
-                ErrorCode::NotSupported,
-                "plugin is running and cannot restore backups",
-            )
-            .into());
-        }
+        self.terminate_plugin_instance(workspace_id, plugin_id);
         let existing_runtime = {
             let workspaces = self.workspace.runtimes();
             workspaces.get(workspace_id).cloned()
@@ -160,7 +230,7 @@ impl CoreRuntime {
         Ok(())
     }
 
-    // 回退主题快照：工作区作用域只接受工作区私有主题，全局作用域写回全局主题目录。
+    // 恢复主题快照：先把当前主题切回 UI 默认，再写回目标主题目录。
     fn restore_theme_backup(
         &self,
         workspace_id: Option<&WorkspaceId>,
@@ -177,7 +247,7 @@ impl CoreRuntime {
             .into());
         }
         validate_backup_name(name)?;
-        let (backup_root, target_dir, current_theme) = match workspace_id {
+        let (backup_root, target_dir) = match workspace_id {
             Some(id) => {
                 if !source.is_local() {
                     return Err(CogxError::new(
@@ -194,8 +264,7 @@ impl CoreRuntime {
                     .join(COGX_DIR_NAME)
                     .join("themes")
                     .join(theme_name.as_str());
-                let current = read_workspace_meta(&root).preferences.theme;
-                (backup_root, target_dir, Some((id.clone(), current)))
+                (backup_root, target_dir)
             }
             None => {
                 let global_root = self
@@ -204,52 +273,34 @@ impl CoreRuntime {
                 let backup_root = crate::asset::AssetKind::Theme
                     .global_target_backup_root(&global_root, theme_id);
                 let target_dir = global_root.join("themes").join(theme_id);
-                (backup_root, target_dir, None)
+                (backup_root, target_dir)
             }
         };
         let backup_path = backup_root.join(name);
         if !is_real_directory(&backup_path) {
             return Err(CogxError::not_found(format!("backup not found: {name}")).into());
         }
+        self.select_theme(workspace_id, "")?;
         if is_real_directory(&target_dir) {
             let version = theme_directory_version(&target_dir, theme_name.as_str());
             snapshot_source(&backup_root, &target_dir, now_unix_ms(), &version)?;
         }
         restore_backup_source(&backup_root, name, &target_dir)?;
         let detail = format!("theme={theme_id} backup={name}");
-        match current_theme {
-            Some((workspace_id, theme)) => {
-                self.logger.log_system(
-                    "info",
-                    Some(&workspace_id),
-                    None,
-                    "theme.restore_backup",
-                    "RESTORED",
-                    Some(detail.as_str()),
-                );
-                self.broadcast_host_event(
-                    crate::contract::HOST_EVENT_THEME_CHANGED,
-                    serde_json::json!({ "workspace_id": workspace_id.as_str(), "theme": theme }),
-                );
-                self.event_sink.push_theme_change(self, Some(&workspace_id));
-            }
-            None => {
-                self.logger.log_system(
-                    "info",
-                    None,
-                    None,
-                    "theme.restore_backup",
-                    "RESTORED",
-                    Some(detail.as_str()),
-                );
-                let theme = self.settings.get().theme;
-                self.broadcast_host_event(
-                    crate::contract::HOST_EVENT_THEME_CHANGED,
-                    serde_json::json!({ "workspace_id": null, "theme": theme }),
-                );
-                self.event_sink.push_theme_change(self, None);
-            }
-        }
+        self.logger.log_system(
+            "info",
+            workspace_id,
+            None,
+            "theme.restore_backup",
+            "RESTORED",
+            Some(detail.as_str()),
+        );
+        let workspace_value = workspace_id.map(|id| id.as_str());
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_THEME_CHANGED,
+            serde_json::json!({ "workspace_id": workspace_value, "theme": "" }),
+        );
+        self.event_sink.push_theme_change(self, workspace_id);
         Ok(())
     }
 

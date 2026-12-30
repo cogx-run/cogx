@@ -21,7 +21,7 @@ use serde_json::json;
 #[tokio::test]
 async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<()> {
     let env = TempEnv::create("navbar")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("plain", PLAIN_HTML)?;
     env.add_plugin("nav", NAV_HTML)?;
     let site_dir = env.add_plugin("site", WEBLET_HTML)?;
@@ -221,7 +221,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
 #[tokio::test]
 async fn weblet_skips_async_navbar_theme_injection() -> anyhow::Result<()> {
     let env = TempEnv::create("navbar-weblet")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     env.add_plugin("nav", NAV_HTML)?;
     env.add_plugin("site", WEBLET_HTML)?;
     let theme_dir = env.workspace.join(".cogx").join("themes").join("demo");

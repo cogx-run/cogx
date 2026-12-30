@@ -67,10 +67,10 @@ impl TempEnv {
             &ipc_inject,
             "window.__cogxIpcInjected = true; // fake ipc inject script",
         )?;
-        let built_in_system = built_in.join("system");
-        fs::create_dir_all(&built_in_system)?;
+        let built_in_themes = built_in.join("themes");
+        fs::create_dir_all(&built_in_themes)?;
         fs::write(
-            built_in_system.join("cogx-base.css"),
+            built_in_themes.join("cogx-base.css"),
             ":root{--background:#ffffff;color-scheme:light}",
         )?;
         fs::write(
@@ -99,7 +99,6 @@ impl TempEnv {
             name: "test".to_string(),
             path: canonical_workspace.to_string_lossy().to_string(),
             last_opened_at: None,
-            open_on_startup: true,
         }];
         write_atomic(&registry, &serde_json::to_vec_pretty(&records)?)?;
         Ok(Self {
@@ -125,26 +124,21 @@ impl TempEnv {
         self
     }
 
-    /// 把工作区登记项改为不随启动打开，用于验证按需 workspace.open。
-    pub fn set_open_on_startup(&self, open_on_startup: bool) -> anyhow::Result<()> {
-        self.set_startup_record(open_on_startup, None)
+    /// 关闭测试环境的自动拉起已登记插件，用于验证按需打开与生命周期。
+    pub fn disable_startup_plugins(&self) -> anyhow::Result<()> {
+        self.startup_open.store(false, Ordering::SeqCst);
+        Ok(())
     }
 
-    /// 写入单条工作区登记记录，可指定最后打开时间，用于验证启动偏好。
-    pub fn set_startup_record(
-        &self,
-        open_on_startup: bool,
-        last_opened_at: Option<i64>,
-    ) -> anyhow::Result<()> {
+    /// 写入单条工作区登记记录的最后打开时间，用于验证启动偏好不再依赖该字段。
+    pub fn set_workspace_last_opened(&self, last_opened_at: Option<i64>) -> anyhow::Result<()> {
         let canonical_workspace = fs::canonicalize(&self.workspace)?;
         let records = vec![WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-00")?,
             name: "test".to_string(),
             path: canonical_workspace.to_string_lossy().to_string(),
             last_opened_at,
-            open_on_startup,
         }];
-        self.startup_open.store(open_on_startup, Ordering::SeqCst);
         write_atomic(&self.registry, &serde_json::to_vec_pretty(&records)?)?;
         Ok(())
     }
@@ -224,7 +218,7 @@ impl TempEnv {
     pub fn build_config(&self) -> ServerConfig {
         ServerConfig {
             host_root: self.host.clone(),
-            base_style_path: self.built_in.join("system").join("cogx-base.css"),
+            base_style_path: self.built_in.join("themes").join("cogx-base.css"),
             built_in_root: self.built_in_plugins.clone(),
             inject_script_path: self.inject.clone(),
             ipc_inject_script_path: self.ipc_inject.clone(),
@@ -233,6 +227,7 @@ impl TempEnv {
             import_cache_root: self.import_root(),
             cache_root: self.root.join("global").join("cache"),
             settings_path: self.root.join("global").join("settings.json"),
+            launchers_path: self.root.join("global").join("launchers.json"),
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: self.root.join("global").join("sources"),
             docs_root: self.built_in.join("doc"),

@@ -12,7 +12,7 @@ use std::fs;
 #[tokio::test]
 async fn helper_docs_returns_bundled_markdown_in_order() -> anyhow::Result<()> {
     let env = TempEnv::create("helper-docs")?;
-    env.set_open_on_startup(false)?;
+    env.disable_startup_plugins()?;
     let docs_root = env.built_in.join("doc");
     fs::create_dir_all(&docs_root)?;
     let file_names = ["helper.md", "cogx.md", "plugin-api.md", "theme.md"];

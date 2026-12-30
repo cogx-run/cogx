@@ -193,7 +193,6 @@ fn effective_config_prefers_memory_snapshot_then_disk() -> anyhow::Result<()> {
         name: "config".to_string(),
         path: workspace_dir.to_string_lossy().to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let runtime = crate::runtime::workspace::WorkspaceRuntime::load(
         record,
@@ -331,6 +330,7 @@ fn terminate_instance_persists_solo_window_before_revoking_token() -> anyhow::Re
         devtools_open: false,
         always_on_top: false,
         click_through: false,
+        show_in_taskbar: false,
         visible: true,
         launch_id: registered.launch_id,
     };

@@ -24,13 +24,12 @@ fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     assert!(registry.load_warning().is_none());
 
     let first_dir = create_workspace_dir(&root, "first-workspace")?;
-    let first = registry.register(&first_dir, None, false)?;
+    let first = registry.register(&first_dir, None)?;
     assert_eq!(first.workspace_id, WorkspaceId::parse("w-00")?);
     assert_eq!(first.name, "first-workspace");
     let canonical_first = canonical_text(&first_dir)?;
     assert_eq!(first.path, canonical_first);
     assert!(first.last_opened_at.is_some());
-    assert!(!first.open_on_startup);
 
     let cogx_dir = first_dir.join(".cogx");
     for subdir in WORKSPACE_SUBDIRS {
@@ -52,10 +51,9 @@ fn register_creates_layout_allocates_ids_and_persists() -> anyhow::Result<()> {
     );
 
     let second_dir = create_workspace_dir(&root, "second-workspace")?;
-    let second = registry.register(&second_dir, Some("工作区二"), true)?;
+    let second = registry.register(&second_dir, Some("工作区二"))?;
     assert_eq!(second.workspace_id, WorkspaceId::parse("w-01")?);
     assert_eq!(second.name, "工作区二");
-    assert!(second.open_on_startup);
     assert_eq!(registry.records().len(), 2);
     assert_eq!(registry.records()[0], first);
 
@@ -73,27 +71,27 @@ fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<(
     let path = registry_path(&root);
     let mut registry = WorkspaceRegistry::load(path);
     let dir_alpha = create_workspace_dir(&root, "alpha")?;
-    let alpha = registry.register(&dir_alpha, Some("Alpha"), false)?;
+    let alpha = registry.register(&dir_alpha, Some("Alpha"))?;
 
     // 同一目录的等价写法命中去重校验
-    let duplicate_path = registry.register(&dir_alpha.join("."), None, false);
+    let duplicate_path = registry.register(&dir_alpha.join("."), None);
     assert!(duplicate_path.is_err());
     if let Err(error) = duplicate_path {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
     }
 
     let dir_beta = create_workspace_dir(&root, "beta")?;
-    let duplicate_name = registry.register(&dir_beta, Some("Alpha"), false);
+    let duplicate_name = registry.register(&dir_beta, Some("Alpha"));
     assert!(duplicate_name.is_err());
     if let Err(error) = duplicate_name {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
     }
 
-    let empty_name = registry.register(&dir_beta, Some("   "), false);
+    let empty_name = registry.register(&dir_beta, Some("   "));
     assert!(empty_name.is_err());
 
     let missing_dir = root.join("missing-dir");
-    let missing_result = registry.register(&missing_dir, None, false);
+    let missing_result = registry.register(&missing_dir, None);
     assert!(missing_result.is_err());
     if let Err(error) = missing_result {
         assert_eq!(error_code(&error), Some(ErrorCode::NotFound));
@@ -101,7 +99,7 @@ fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<(
 
     let file_path = root.join("not-a-dir.txt");
     fs::write(&file_path, "x")?;
-    let file_result = registry.register(&file_path, None, false);
+    let file_result = registry.register(&file_path, None);
     assert!(file_result.is_err());
     if let Err(error) = file_result {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
@@ -109,7 +107,7 @@ fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<(
 
     let hidden_root = create_workspace_dir(&root, ".hidden")?;
     let hidden_workspace = create_workspace_dir(&hidden_root, "ws")?;
-    let hidden_result = registry.register(&hidden_workspace, None, false);
+    let hidden_result = registry.register(&hidden_workspace, None);
     assert!(hidden_result.is_err());
     if let Err(error) = hidden_result {
         assert_eq!(error_code(&error), Some(ErrorCode::InvalidArgument));
@@ -119,7 +117,7 @@ fn register_rejects_duplicate_path_name_and_invalid_inputs() -> anyhow::Result<(
     assert_eq!(registry.records().len(), 1);
     assert_eq!(registry.records()[0], alpha);
 
-    let beta = registry.register(&dir_beta, None, false)?;
+    let beta = registry.register(&dir_beta, None)?;
     assert_eq!(beta.name, "beta");
     assert_eq!(beta.workspace_id.as_str(), "w-01");
     let _ = fs::remove_dir_all(&root);
@@ -135,13 +133,13 @@ fn register_keeps_memory_when_persist_fails() -> anyhow::Result<()> {
     let mut registry = WorkspaceRegistry::load(path.clone());
     assert!(registry.load_warning().is_some());
     let dir = create_workspace_dir(&root, "ws")?;
-    let result = registry.register(&dir, None, false);
+    let result = registry.register(&dir, None);
     assert!(result.is_err());
     assert!(registry.records().is_empty());
     assert!(dir.join(".cogx").is_dir());
 
     fs::remove_dir_all(&path)?;
-    let record = registry.register(&dir, None, false)?;
+    let record = registry.register(&dir, None)?;
     assert_eq!(record.workspace_id.as_str(), "w-00");
     assert_eq!(registry.records().len(), 1);
     let reloaded = WorkspaceRegistry::load(path);
@@ -178,7 +176,6 @@ fn load_handles_missing_corrupt_and_partial_files() -> anyhow::Result<()> {
         name: "ok".to_string(),
         path: "/tmp/ok".to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let raw = format!(
         "[{{\"workspace_id\":\"bad\"}},{}]",
@@ -204,12 +201,11 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
         name: "existing".to_string(),
         path: existing_canonical,
         last_opened_at: None,
-        open_on_startup: false,
     }];
     write_atomic(&reused_path, &serde_json::to_vec_pretty(&records)?)?;
     let mut registry = WorkspaceRegistry::load(reused_path);
     let new_dir = create_workspace_dir(&root, "fresh")?;
-    let record = registry.register(&new_dir, None, false)?;
+    let record = registry.register(&new_dir, None)?;
     assert_eq!(record.workspace_id, WorkspaceId::parse("w-00")?);
 
     let alphabet = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -222,7 +218,6 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
                 name: id_text.clone(),
                 path: root.join(&id_text).to_string_lossy().to_string(),
                 last_opened_at: None,
-                open_on_startup: false,
             });
         }
     }
@@ -233,7 +228,7 @@ fn register_reuses_released_id_and_rejects_exhausted_pool() -> anyhow::Result<()
         load_warning: None,
     };
     let overflow_dir = create_workspace_dir(&root, "overflow")?;
-    let result = full_registry.register(&overflow_dir, None, false);
+    let result = full_registry.register(&overflow_dir, None);
     assert!(result.is_err());
     if let Err(error) = result {
         assert_eq!(error_code(&error), Some(ErrorCode::TooMany));

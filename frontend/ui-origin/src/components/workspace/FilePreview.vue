@@ -1,25 +1,51 @@
 <script setup lang="ts">
-// 工作区文件只读预览：文本用 pre 展示，图片用 img 展示，其余或超大文件显示占位提示。
+// 工作区文件只读预览：文本用 pre 展示，图片用 img 展示，HTML 用禁用脚本的沙箱 iframe 渲染，
+// 其余或已关闭预览的文件显示占位提示与已配置的打开方式。
 
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { WorkspaceFilePreviewResult } from "@cogx/shared/types/WorkspaceFilePreviewResult";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { formatBytes } from "@src/ui/format";
+import { fileExtensionOf } from "@src/ui/file-open";
+import { Button } from "@src/components/ui/button";
 import { Spinner } from "@src/components/ui/spinner";
 
-const props = defineProps<{
-  client: HostClient;
-  workspaceId: string;
-  path: string;
-  title: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    client: HostClient;
+    workspaceId: string;
+    path: string;
+    title: string;
+    standalone?: boolean;
+  }>(),
+  { standalone: false },
+);
 const { t } = useI18n();
 
 const loading = ref(false);
 const error = ref<string | null>(null);
+const actionError = ref<string | null>(null);
 const preview = ref<WorkspaceFilePreviewResult | null>(null);
+const launchers = ref<LauncherView[]>([]);
+
+const extensionLabel = computed(() => fileExtensionOf(props.path) ?? "");
+const openerLaunchers = computed<LauncherView[]>(() => {
+  const current = preview.value;
+  if (current === null) {
+    return [];
+  }
+  const result: LauncherView[] = [];
+  for (const id of current.openers) {
+    const launcher = launchers.value.find((item) => item.launcher_id === id);
+    if (launcher !== undefined) {
+      result.push(launcher);
+    }
+  }
+  return result;
+});
 
 async function load(): Promise<void> {
   if (loading.value) {
@@ -29,14 +55,59 @@ async function load(): Promise<void> {
   error.value = null;
   preview.value = null;
   try {
-    preview.value = await props.client.api.workspace.files.read({
-      workspace_id: props.workspaceId,
-      path: props.path,
-    });
+    const [previewResult, launcherResult] = await Promise.all([
+      props.client.api.workspace.files.read({
+        workspace_id: props.workspaceId,
+        path: props.path,
+      }),
+      props.client.api.launcher.list(),
+    ]);
+    preview.value = previewResult;
+    launchers.value = launcherResult.launchers;
   } catch (cause) {
     error.value = errorMessage(cause);
   } finally {
     loading.value = false;
+  }
+}
+
+// 用指定启动器打开当前文件；失败在占位区显示原因。
+async function openWith(launcherId: string): Promise<void> {
+  actionError.value = null;
+  try {
+    await props.client.api.workspace.files.open_with({
+      workspace_id: props.workspaceId,
+      path: props.path,
+      launcher_id: launcherId,
+    });
+  } catch (cause) {
+    actionError.value = errorMessage(cause);
+  }
+}
+
+// 用系统默认程序打开当前文件。
+async function openSystem(): Promise<void> {
+  actionError.value = null;
+  try {
+    await props.client.api.workspace.files.open_with({
+      workspace_id: props.workspaceId,
+      path: props.path,
+    });
+  } catch (cause) {
+    actionError.value = errorMessage(cause);
+  }
+}
+
+// 在独立预览窗口打开当前文件。
+async function openWindow(): Promise<void> {
+  actionError.value = null;
+  try {
+    await props.client.api.workspace.files.open_window({
+      workspace_id: props.workspaceId,
+      path: props.path,
+    });
+  } catch (cause) {
+    actionError.value = errorMessage(cause);
   }
 }
 
@@ -70,15 +141,74 @@ onMounted(() => {
         class="cogx-file-preview__image-content max-h-full max-w-full object-contain"
       />
     </div>
+    <!-- HTML 预览：sandbox 留空表示禁用脚本、表单、同源访问与弹窗，只渲染静态结构与样式。 -->
+    <iframe
+      v-else-if="preview !== null && preview.kind === 'html'"
+      class="cogx-file-preview__html h-full w-full border-0 bg-white"
+      sandbox=""
+      referrerpolicy="no-referrer"
+      :srcdoc="preview.content"
+      :title="title"
+    ></iframe>
     <div
       v-else-if="preview !== null"
-      class="cogx-file-preview__unsupported flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
+      class="cogx-file-preview__unsupported flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
     >
-      <p class="cogx-file-preview__unsupported-title text-sm font-medium text-foreground">
-        {{ t("workspacePreview.unsupportedTitle") }}
+      <div class="cogx-file-preview__unsupported-heading flex flex-col gap-1">
+        <p class="cogx-file-preview__unsupported-title text-sm font-medium text-foreground">
+          {{ t("workspacePreview.unsupportedTitle") }}
+        </p>
+        <p class="cogx-file-preview__unsupported-desc text-xs text-muted-foreground">
+          {{
+            t("workspacePreview.unsupportedDesc", {
+              size: formatBytes(preview.size),
+              ext: extensionLabel.length > 0 ? extensionLabel : t("workspacePreview.noExtension"),
+            })
+          }}
+        </p>
+      </div>
+      <div
+        v-if="openerLaunchers.length > 0"
+        class="cogx-file-preview__openers flex flex-wrap items-center justify-center gap-2"
+      >
+        <Button
+          v-for="launcher in openerLaunchers"
+          :key="launcher.launcher_id"
+          variant="outline"
+          size="sm"
+          bem="cogx-file-preview__opener-button"
+          @click="openWith(launcher.launcher_id)"
+        >
+          {{ t("fileMenu.openWith", { name: launcher.name }) }}
+        </Button>
+      </div>
+      <p v-else class="cogx-file-preview__no-openers text-xs text-muted-foreground">
+        {{ t("workspacePreview.noOpenersHint") }}
       </p>
-      <p class="cogx-file-preview__unsupported-desc text-xs text-muted-foreground">
-        {{ t("workspacePreview.unsupportedDesc", { size: formatBytes(preview.size) }) }}
+      <div class="cogx-file-preview__actions flex flex-wrap items-center justify-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          bem="cogx-file-preview__system-button"
+          @click="openSystem"
+        >
+          {{ t("fileMenu.openSystem") }}
+        </Button>
+        <Button
+          v-if="!standalone"
+          variant="outline"
+          size="sm"
+          bem="cogx-file-preview__window-button"
+          @click="openWindow"
+        >
+          {{ t("fileMenu.openWindow") }}
+        </Button>
+      </div>
+      <p
+        v-if="actionError !== null"
+        class="cogx-file-preview__action-error text-xs text-destructive"
+      >
+        {{ actionError }}
       </p>
     </div>
   </div>

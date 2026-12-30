@@ -156,21 +156,6 @@ async function toggleOpen(workspace: WorkspaceView): Promise<void> {
   }
 }
 
-async function toggleStartup(workspaceId: string, next: boolean): Promise<void> {
-  if (busy.value) {
-    return;
-  }
-  busy.value = true;
-  try {
-    await api.workspace.update({ workspace_id: workspaceId, open_on_startup: next });
-    await store.refreshWorkspaces(store.selectedWorkspaceId.value);
-  } catch (error) {
-    setNotice(errorMessage(error));
-  } finally {
-    busy.value = false;
-  }
-}
-
 function renameWorkspace(workspace: WorkspaceView): void {
   if (workspace.missing) {
     return;
@@ -378,7 +363,6 @@ onMounted(() => {
           @move="moveWorkspace(workspace)"
           @relocate="relocateWorkspace(workspace)"
           @unregister="askUnregister(workspace)"
-          @toggle-startup="toggleStartup(workspace.workspace_id, $event)"
           @sort-up="sortWorkspace(index, 'up')"
           @sort-down="sortWorkspace(index, 'down')"
           @sort-top="sortWorkspace(index, 'top')"

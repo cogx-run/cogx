@@ -22,7 +22,6 @@ fn workspace_is_idle_requires_no_runtime_instances_or_windows() -> anyhow::Resul
         name: "idle".to_string(),
         path: workspace_dir.to_string_lossy().to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let runtime = crate::runtime::workspace::WorkspaceRuntime::load(
         record,
@@ -86,7 +85,6 @@ fn collects_site_profile_plugin_ids_without_open_runtime() -> anyhow::Result<()>
         name: "unregister".to_string(),
         path: workspace_dir.to_string_lossy().to_string(),
         last_opened_at: None,
-        open_on_startup: false,
     };
     let state = Arc::new(create_state(log_root)?);
     assert!(!state.is_workspace_open(&workspace_id));

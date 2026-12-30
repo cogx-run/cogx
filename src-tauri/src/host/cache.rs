@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::cache_report;
+use cogx_core::cache_report_filtered;
 use cogx_core::clean_import_sessions;
 use cogx_core::clear_cache;
 use cogx_core::contract::CacheCleanParams;
@@ -25,8 +25,17 @@ pub(super) async fn handle_cache_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
+    let status = parsed.status;
+    let search = parsed.search;
     let report = tokio::task::spawn_blocking(move || {
-        cache_report(&cache_root, &import_root, window.page, window.page_size)
+        cache_report_filtered(
+            &cache_root,
+            &import_root,
+            window.page,
+            window.page_size,
+            status.as_deref(),
+            search.as_deref(),
+        )
     })
     .await
     .map_err(|error| CogxError::internal(format!("cache list task failed: {error}")))??;

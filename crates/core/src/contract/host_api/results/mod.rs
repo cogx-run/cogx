@@ -19,6 +19,7 @@ use crate::contract::host::WorkspaceView;
 use crate::contract::import::ImportCandidateView;
 use crate::contract::import::ImportOutcomeView;
 use crate::contract::import::ImportPathOutcomeView;
+use crate::contract::launcher::LauncherView;
 use crate::contract::preset::PresetView;
 use crate::contract::source::MountSourceView;
 use crate::contract::state::SoloWindowState;
@@ -229,12 +230,44 @@ pub struct PermissionEntriesResult {
     pub entries: Vec<WorkspaceFileEntry>,
 }
 
+/// `launcher.list` / `launcher.scan` 响应：全部可用启动器。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LauncherListResult {
+    /// 合并内置、系统扫描与手动添加后的启动器列表。
+    pub launchers: Vec<LauncherView>,
+}
+
+/// `launcher.add` / `launcher.update` 响应：单个启动器最新视图。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LauncherResult {
+    /// 启动器视图。
+    pub launcher: LauncherView,
+}
+
+/// `system.system_proxy.get` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SystemProxyResult {
+    /// 当前系统手动代理地址；未配置为空。
+    pub proxy: Option<String>,
+}
+
 /// `backup.restore` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct BackupRestoreResult {
     /// 是否回退成功。
     pub restored: bool,
+}
+
+/// `backup.delete` 响应。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BackupDeleteResult {
+    /// 是否删除成功。
+    pub deleted: bool,
 }
 
 /// `preset.detail` / `preset.set` / `preset.open` 响应。

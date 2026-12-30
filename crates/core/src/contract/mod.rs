@@ -13,6 +13,7 @@ pub mod host_api;
 pub mod identifiers;
 pub mod import;
 pub mod instance;
+pub mod launcher;
 pub mod limits;
 pub mod message;
 pub mod methods;
@@ -36,7 +37,8 @@ pub use control::{
     CacheListView, ExitMode, GlobalSettings, ImportHistoryPluginView, ImportHistoryThemeView,
     ImportHistoryView, ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult,
     LogQueryResult, PluginUsageView, ResidualEntryView, ResidualReportView, RunningPluginView,
-    StartupMode, StartupPhaseView, ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
+    StartupEntry, StartupPhaseView, StartupPreferences, StartupTarget, StartupTargetKind,
+    ThemeBackupResidualView, UiLanguage, WorkspaceDataView,
 };
 pub use dock::{DockConfig, DockEdge, DockItem, DockItemKind};
 pub use error::{ErrorCode, HostError};
@@ -62,25 +64,27 @@ pub use host::{
 };
 pub use host_api::results::PluginCategoryCounts;
 pub use host_api::{
-    AutostartResult, BackupCleanupParams, BackupListParams, BackupListResult, BackupRestoreParams,
-    BackupRestoreResult, CacheCleanParams, CacheCleanResult, CacheListParams,
-    ControlSettingsOpenParams, DataCleanupResult, DataClearSiteDataResult, DataReportParams,
-    DataReportResult, DataResidualsParams, DataResidualsResult, DialogNativeAlertParams,
-    DialogPickDirectoryParams, DialogPickDirectoryResult, DialogPickFilesParams,
-    DialogPickFilesResult, DialogResolveParams, DockResult, DockSaveParams, ImportClipboardResult,
-    ImportCommitParams, ImportCommitResult, ImportFromPathsParams, ImportFromPathsResult,
-    ImportPrepareParams, ImportPrepareResult, ImportStagingOverride, LogCleanupParams,
-    LogDirTarget, LogExportParams, LogFilter, LogFilterOptionsResult, LogListParams,
-    LogOpenDirParams, MountSourceListResult, MountSourceResult, NotifyAckAction, OkResult,
-    PermissionEntriesResult, PermissionListParams, PermissionListResult, PermissionPathParams,
-    PermissionRecordResult, PermissionSaveParams, PluginCloneParams, PluginConfigResult,
-    PluginConfigSaveParams, PluginInstanceListParams, PluginInstanceListResult,
-    PluginInstanceResult, PluginListParams, PluginListResult, PluginResult, PluginRunParams,
-    PluginScopedParams, PluginUpdateParams, PluginWindowDevtoolsParams, PluginWindowResult,
-    PluginWindowUpdateParams, PresetListParams, PresetListResult, PresetResult, PresetRunParams,
-    PresetSaveParams, PresetSlotParams, PresetTargetParams, RemovedResult, ResolvedResult,
-    SettingsResult, SettingsUpdateParams, SourceIdParams, SourceListParams, SourceRegisterParams,
-    SourceRenameParams, SystemAutostartSetParams, ThemeCloneParams, ThemeContextUpdateParams,
+    AutostartResult, BackupCleanupParams, BackupDeleteParams, BackupDeleteResult, BackupListParams,
+    BackupListResult, BackupRestoreParams, BackupRestoreResult, CacheCleanParams, CacheCleanResult,
+    CacheListParams, ControlSettingsOpenParams, DataCleanupResult, DataClearSiteDataResult,
+    DataReportParams, DataReportResult, DataResidualsParams, DataResidualsResult, DetailOpenParams,
+    DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickDirectoryResult,
+    DialogPickFilesParams, DialogPickFilesResult, DialogResolveParams, DockResult, DockSaveParams,
+    ImportClipboardResult, ImportCommitParams, ImportCommitResult, ImportFromPathsParams,
+    ImportFromPathsResult, ImportPrepareParams, ImportPrepareResult, ImportStagingOverride,
+    LauncherAddParams, LauncherIdParams, LauncherListResult, LauncherOpenParams, LauncherResult,
+    LauncherUpdateParams, LogCleanupParams, LogDirTarget, LogExportParams, LogFilter,
+    LogFilterOptionsResult, LogListParams, LogOpenDirParams, MountSourceListResult,
+    MountSourceResult, NotifyAckAction, OkResult, PermissionEntriesResult, PermissionListParams,
+    PermissionListResult, PermissionPathParams, PermissionRecordResult, PermissionSaveParams,
+    PluginCloneParams, PluginConfigResult, PluginConfigSaveParams, PluginInstanceListParams,
+    PluginInstanceListResult, PluginInstanceResult, PluginListParams, PluginListResult,
+    PluginResult, PluginRunParams, PluginScopedParams, PluginUpdateParams,
+    PluginWindowDevtoolsParams, PluginWindowResult, PluginWindowUpdateParams, PresetListParams,
+    PresetListResult, PresetResult, PresetRunParams, PresetSaveParams, PresetSlotParams,
+    PresetTargetParams, RemovedResult, ResolvedResult, SettingsResult, SettingsUpdateParams,
+    SourceIdParams, SourceListParams, SourceRegisterParams, SourceRenameParams,
+    SystemAutostartSetParams, SystemProxyResult, ThemeCloneParams, ThemeContextUpdateParams,
     ThemeDeleteParams, ThemeDetailParams, ThemeListParams, ThemeListResult, ThemeResult,
     ThemeScheduleResult, ThemeScheduleSaveParams, ThemeSelectParams, TrashEmptyResult,
     TrashEntryParams, TrashEntryResult, TrashListParams, TrashSoftDeleteParams, UiDetailParams,
@@ -89,10 +93,11 @@ pub use host_api::{
     WindowResizeDirection, WindowStartResizeDraggingParams, WindowStateResult,
     WorkspaceCleanupParams, WorkspaceCleanupTarget, WorkspaceCloseParams,
     WorkspaceCollectionResult, WorkspaceCreateParams, WorkspaceFileListParams,
-    WorkspaceFileOpenParams, WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams,
-    WorkspaceListParams, WorkspaceListResult, WorkspacePathCheckParams, WorkspacePathCheckResult,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams,
-    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    WorkspaceFileOpenParams, WorkspaceFileOpenWithParams, WorkspaceFileReadParams,
+    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspaceListResult,
+    WorkspacePathCheckParams, WorkspacePathCheckResult, WorkspacePathParams,
+    WorkspaceReorderParams, WorkspaceResult, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
+    WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
 pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
 pub use import::{
@@ -100,6 +105,7 @@ pub use import::{
     ImportedPluginView, ImportedThemeView,
 };
 pub use instance::{InstanceState, PageConnectionId};
+pub use launcher::{LauncherKind, LauncherSource, LauncherView};
 pub use limits::{
     DEFAULT_FETCH_TIMEOUT_MS, FETCH_GLOBAL_CONCURRENCY, FETCH_PLUGIN_CONCURRENCY,
     FETCH_PLUGIN_QUEUE, FORBIDDEN_FETCH_REQUEST_HEADERS, MAX_FETCH_REDIRECTS,
@@ -135,8 +141,8 @@ pub use wallpaper::{
     WallpaperTargetKind,
 };
 pub use workspace::{
-    MainWindowState, WorkspaceFileEntry, WorkspaceFileListResult, WorkspaceFilePreviewKind,
-    WorkspaceFilePreviewResult, WorkspaceFileSearchHit, WorkspaceFileSearchKind,
-    WorkspaceFileSearchResult, WorkspaceMeta, WorkspacePreferences, WorkspaceRecord,
-    WorkspaceTabKind, WorkspaceTabView, WorkspaceTabsResult,
+    FileOpenPreferences, FileOpenRule, MainWindowState, WorkspaceFileEntry,
+    WorkspaceFileListResult, WorkspaceFilePreviewKind, WorkspaceFilePreviewResult,
+    WorkspaceFileSearchHit, WorkspaceFileSearchKind, WorkspaceFileSearchResult, WorkspaceMeta,
+    WorkspacePreferences, WorkspaceRecord, WorkspaceTabKind, WorkspaceTabView, WorkspaceTabsResult,
 };

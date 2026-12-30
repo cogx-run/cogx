@@ -53,6 +53,8 @@ pub struct SoloAppearancePatch {
     pub titlebar: Option<bool>,
     /// Webview 背景是否透明；None 表示不修改。
     pub transparent: Option<bool>,
+    /// 是否在系统任务栏显示；None 表示不修改。
+    pub show_in_taskbar: Option<bool>,
 }
 
 /// Solo 窗口尺寸约束：meta 的最小尺寸与全局最小宽度 360、最小高度 160、最大 4096 的上下限。
@@ -103,6 +105,7 @@ impl SoloWindowState {
             click_through: false,
             titlebar: meta.titlebar,
             transparent: meta.transparent,
+            show_in_taskbar: false,
         };
         if let Some(primary) = monitors.first() {
             state.x = primary.x + (primary.width - width) / 2.0;
@@ -152,6 +155,9 @@ impl SoloWindowState {
         }
         if let Some(value) = patch.transparent {
             self.transparent = value;
+        }
+        if let Some(value) = patch.show_in_taskbar {
+            self.show_in_taskbar = value;
         }
         Ok(())
     }

@@ -9,6 +9,7 @@ import {
   PhArrowSquareIn,
   PhColumns,
   PhDatabase,
+  PhFolderOpen,
   PhFolderPlus,
   PhFolders,
   PhGlobe,
@@ -20,6 +21,7 @@ import {
   PhPower,
   PhPuzzlePiece,
   PhRobot,
+  PhRocketLaunch,
   PhScroll,
   PhSignOut,
   PhSlidersHorizontal,
@@ -80,10 +82,7 @@ export function buildWorkshopNav(
     {
       id: "home",
       labelKey: "workshopNav.homeGroup",
-      items: [
-        { id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour },
-        { id: "helper", labelKey: "menu.aiHelper", icon: PhRobot },
-      ],
+      items: [{ id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour }],
     },
     {
       id: "local",
@@ -132,6 +131,11 @@ export function navLabelKey(domain: DomainKey, menu: string): string {
 export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
   global: [
     {
+      id: "assistant",
+      labelKey: "",
+      items: [{ id: "helper", labelKey: "menu.aiHelper", icon: PhRobot }],
+    },
+    {
       id: "workspace",
       labelKey: "menuGroup.workspace",
       items: [{ id: "workspaces", labelKey: "menu.workspaces", icon: PhFolders }],
@@ -140,27 +144,29 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       id: "interface",
       labelKey: "menuGroup.interface",
       items: [
-        { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
         { id: "language", labelKey: "menu.language", icon: PhTranslate },
+        { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
         { id: "wallpaper", labelKey: "menu.wallpaperMode", icon: PhMonitor },
-      ],
-    },
-    {
-      id: "runtime",
-      labelKey: "menuGroup.runtime",
-      items: [
-        { id: "startup", labelKey: "menu.startup", icon: PhPower },
-        { id: "logs", labelKey: "menu.logs", icon: PhScroll },
-        { id: "backups", labelKey: "menu.backups", icon: PhArchive },
-        { id: "cache", labelKey: "menu.cache", icon: PhDatabase },
       ],
     },
     {
       id: "system",
       labelKey: "menuGroup.system",
       items: [
+        { id: "startup", labelKey: "menu.startup", icon: PhPower },
         { id: "system", labelKey: "menu.system", icon: PhWrench },
+        { id: "launchers", labelKey: "menu.launchers", icon: PhRocketLaunch },
+        { id: "proxy", labelKey: "menu.proxy", icon: PhGlobe },
         { id: "exit", labelKey: "menu.exit", icon: PhSignOut },
+      ],
+    },
+    {
+      id: "data",
+      labelKey: "menuGroup.data",
+      items: [
+        { id: "logs", labelKey: "menu.logs", icon: PhScroll },
+        { id: "backups", labelKey: "menu.backups", icon: PhArchive },
+        { id: "cache", labelKey: "menu.cache", icon: PhDatabase },
       ],
     },
   ],
@@ -189,6 +195,7 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
       items: [
         { id: "prefs", labelKey: "menu.prefs", icon: PhSlidersHorizontal },
         { id: "theme", labelKey: "menu.theme", icon: PhPaintBrush },
+        { id: "files", labelKey: "menu.files", icon: PhFolderOpen },
       ],
     },
     {

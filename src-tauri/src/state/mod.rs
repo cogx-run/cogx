@@ -77,7 +77,7 @@ pub struct ServerState {
     pub(crate) port: u16,
     /// 宿主页静态资源根目录：随当前 UI 热切换。
     pub(crate) host_root: RwLock<PathBuf>,
-    /// CogX 基础样式内容（从随包资源 `system/cogx-base.css` 读取），供一般插件页默认加载。
+    /// CogX 基础样式内容（从随包资源 `themes/cogx-base.css` 读取），供一般插件页默认加载。
     pub(crate) base_style: String,
     /// 插件注入脚本内容。
     pub(crate) inject_script: String,
@@ -97,6 +97,8 @@ pub struct ServerState {
     pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
     /// 控制中心主题上下文：控制中心切域时由前端上报，主题推送按它选择主题来源。
     pub(crate) control_theme_context: Arc<Mutex<ControlThemeContext>>,
+    /// 全局启动器服务：内置项、系统扫描项与用户覆盖配置。
+    pub(crate) launchers: Arc<crate::launcher::LauncherService>,
 }
 
 impl ServerState {

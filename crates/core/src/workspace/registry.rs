@@ -70,7 +70,6 @@ impl WorkspaceRegistry {
         &mut self,
         directory: &Path,
         name: Option<&str>,
-        open_on_startup: bool,
     ) -> anyhow::Result<WorkspaceRecord> {
         if directory.as_os_str().is_empty() {
             return Err(
@@ -161,7 +160,6 @@ impl WorkspaceRegistry {
             name: workspace_name,
             path: path_text,
             last_opened_at: Some(now_ms),
-            open_on_startup,
         };
         let mut next_records = self.records.clone();
         next_records.push(record.clone());
@@ -226,36 +224,6 @@ impl WorkspaceRegistry {
             record,
             layout_rebuilt: outcome == WorkspaceLayoutOutcome::Created,
         })
-    }
-
-    /// 设置指定工作区是否随 CogX 启动自动打开；先写盘成功再更新内存。
-    pub fn set_open_on_startup(
-        &mut self,
-        workspace_id: &WorkspaceId,
-        open_on_startup: bool,
-    ) -> anyhow::Result<WorkspaceRecord> {
-        let index = match self
-            .records
-            .iter()
-            .position(|item| &item.workspace_id == workspace_id)
-        {
-            Some(value) => value,
-            None => {
-                return Err(CogxError::not_found(format!(
-                    "workspace not found: {}",
-                    workspace_id.as_str()
-                ))
-                .into());
-            }
-        };
-        if self.records[index].open_on_startup == open_on_startup {
-            return Ok(self.records[index].clone());
-        }
-        let mut next_records = self.records.clone();
-        next_records[index].open_on_startup = open_on_startup;
-        self.persist(&next_records)?;
-        self.records = next_records;
-        Ok(self.records[index].clone())
     }
 
     /// 按短 ID 取登记记录快照。

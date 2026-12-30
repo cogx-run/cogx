@@ -26,6 +26,10 @@ pub enum WindowKind {
     Dock,
     /// 分屏预设窗口。
     Presets,
+    /// 独立文件预览窗口。
+    FilePreview,
+    /// 独立详情窗口（插件详情、分屏预设编辑、说明书）。
+    Detail,
     /// Solo 独立插件窗口。
     Solo,
     /// 嵌在工作区窗口里的 Dock iframe。
@@ -59,6 +63,8 @@ impl WindowKind {
             Self::Workspace => "workspace",
             Self::Dock => "dock",
             Self::Presets => "presets",
+            Self::FilePreview => "file-preview",
+            Self::Detail => "detail",
             Self::Solo => "solo",
             Self::DockPlugin => "dock-plugin",
             Self::Wallpaper => "wallpaper",
@@ -77,6 +83,8 @@ impl WindowKind {
                 | Self::Workspace
                 | Self::Dock
                 | Self::Presets
+                | Self::FilePreview
+                | Self::Detail
                 | Self::DialogNotify
                 | Self::DialogConfirm
                 | Self::DialogFault

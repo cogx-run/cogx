@@ -112,12 +112,12 @@ impl CoreRuntime {
         Ok(views)
     }
 
-    /// 默认基调色阶预览：读取内置 `system/cogx-base.css` 并缓存，供主题页展示默认基调卡片。
+    /// 默认基调色阶预览：读取内置 `themes/cogx-base.css` 并缓存，供主题页展示默认基调卡片。
     pub fn base_theme_preview(&self) -> crate::contract::ThemePreviewView {
         let Some(assets_root) = self.built_in_assets_root() else {
             return crate::theme::default_base_preview();
         };
-        let base_css = assets_root.join("system").join("cogx-base.css");
+        let base_css = assets_root.join("themes").join("cogx-base.css");
         self.theme_preview_cache.preview_for_base(&base_css)
     }
 

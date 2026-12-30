@@ -29,14 +29,12 @@ fn open_resolves_in_priority_order_and_updates_timestamp() -> anyhow::Result<()>
             name: "w-01".to_string(),
             path: canonical_a.clone(),
             last_opened_at: None,
-            open_on_startup: false,
         },
         WorkspaceRecord {
             workspace_id: WorkspaceId::parse("w-01")?,
             name: "第二个".to_string(),
             path: canonical_b,
             last_opened_at: None,
-            open_on_startup: false,
         },
     ];
     write_atomic(&path, &serde_json::to_vec_pretty(&records)?)?;
@@ -81,7 +79,7 @@ fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()
     let path = registry_path(&root);
     let mut registry = WorkspaceRegistry::load(path);
     let dir = create_workspace_dir(&root, "rebuild-ws")?;
-    let record = registry.register(&dir, None, false)?;
+    let record = registry.register(&dir, None)?;
 
     fs::remove_dir_all(dir.join(".cogx"))?;
     let opened = registry.open(record.workspace_id.as_str())?;
@@ -112,7 +110,6 @@ fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()
         name: "hidden".to_string(),
         path: canonical_hidden,
         last_opened_at: None,
-        open_on_startup: false,
     }];
     write_atomic(&hidden_path, &serde_json::to_vec_pretty(&hidden_records)?)?;
     let mut hidden_registry = WorkspaceRegistry::load(hidden_path);
@@ -125,21 +122,16 @@ fn open_rebuilds_missing_layout_and_reports_invalid_paths() -> anyhow::Result<()
     Ok(())
 }
 
-// 覆盖：启动开关落盘、最后打开工作区按时间取最大、刷新打开时间写回磁盘。
+// 覆盖：最后打开工作区按时间取最大、刷新打开时间写回磁盘。
 #[test]
-fn startup_toggle_and_last_opened_helpers() -> anyhow::Result<()> {
+fn last_opened_helpers() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-startup-helpers")?;
     let path = registry_path(&root);
     let mut registry = WorkspaceRegistry::load(path.clone());
     let first_dir = create_workspace_dir(&root, "first")?;
     let second_dir = create_workspace_dir(&root, "second")?;
-    let first = registry.register(&first_dir, None, false)?;
-    let second = registry.register(&second_dir, None, true)?;
-
-    let toggled = registry.set_open_on_startup(&first.workspace_id, true)?;
-    assert!(toggled.open_on_startup);
-    let missing = WorkspaceId::parse("w-30")?;
-    assert!(registry.set_open_on_startup(&missing, true).is_err());
+    let first = registry.register(&first_dir, None)?;
+    let second = registry.register(&second_dir, None)?;
 
     // 注册时两条记录 last_opened_at 接近；显式刷新 first 后应成为最后打开
     {
@@ -160,8 +152,6 @@ fn startup_toggle_and_last_opened_helpers() -> anyhow::Result<()> {
             last_after.map(|record| record.workspace_id),
             Some(first.workspace_id.clone())
         );
-        let saved: Vec<WorkspaceRecord> = serde_json::from_str(&fs::read_to_string(&path)?)?;
-        assert!(saved[0].open_on_startup);
     }
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -175,8 +165,8 @@ fn renames_workspace_with_unique_name() -> anyhow::Result<()> {
     let mut registry = WorkspaceRegistry::load(path);
     let first_dir = create_workspace_dir(&root, "first")?;
     let second_dir = create_workspace_dir(&root, "second")?;
-    let first = registry.register(&first_dir, Some("Alpha"), false)?;
-    let _second = registry.register(&second_dir, Some("Beta"), false)?;
+    let first = registry.register(&first_dir, Some("Alpha"))?;
+    let _second = registry.register(&second_dir, Some("Beta"))?;
 
     let renamed = registry.rename(&first.workspace_id, "  新名字  ")?;
     assert_eq!(renamed.name, "新名字");
@@ -198,14 +188,14 @@ fn unregisters_workspace_and_reclaims_short_id() -> anyhow::Result<()> {
     let mut registry = WorkspaceRegistry::load(path);
     let first_dir = create_workspace_dir(&root, "first")?;
     let second_dir = create_workspace_dir(&root, "second")?;
-    let first = registry.register(&first_dir, None, false)?;
-    let second = registry.register(&second_dir, None, false)?;
+    let first = registry.register(&first_dir, None)?;
+    let second = registry.register(&second_dir, None)?;
     let removed = registry.unregister(&first.workspace_id)?;
     assert_eq!(removed.workspace_id, first.workspace_id);
     assert_eq!(registry.records().len(), 1);
     assert!(first_dir.is_dir());
     let replacement_dir = create_workspace_dir(&root, "replacement")?;
-    let replacement = registry.register(&replacement_dir, None, false)?;
+    let replacement = registry.register(&replacement_dir, None)?;
     assert_eq!(replacement.workspace_id, first.workspace_id);
     assert_eq!(registry.records()[0].workspace_id, second.workspace_id);
     assert_eq!(registry.records()[1].workspace_id, replacement.workspace_id);
@@ -220,7 +210,7 @@ fn moves_workspace_and_updates_path() -> anyhow::Result<()> {
     let path = registry_path(&root);
     let mut registry = WorkspaceRegistry::load(path);
     let original = create_workspace_dir(&root, "original")?;
-    let record = registry.register(&original, None, false)?;
+    let record = registry.register(&original, None)?;
     let destination_parent = create_workspace_dir(&root, "destination")?;
     let moved = registry.move_to(&record.workspace_id, &destination_parent)?;
     assert_eq!(moved.workspace_id, record.workspace_id);
@@ -252,7 +242,7 @@ fn relocates_workspace_to_new_directory() -> anyhow::Result<()> {
     let path = registry_path(&root);
     let mut registry = WorkspaceRegistry::load(path);
     let original = create_workspace_dir(&root, "original")?;
-    let record = registry.register(&original, Some("Alpha"), false)?;
+    let record = registry.register(&original, Some("Alpha"))?;
     let moved_dir = create_workspace_dir(&root, "moved")?;
     let relocated = registry.relocate(&record.workspace_id, &moved_dir)?;
     assert_eq!(relocated.workspace_id, record.workspace_id);
@@ -275,8 +265,8 @@ fn reorders_workspaces_requiring_exact_set() -> anyhow::Result<()> {
     let mut registry = WorkspaceRegistry::load(path);
     let first_dir = create_workspace_dir(&root, "first")?;
     let second_dir = create_workspace_dir(&root, "second")?;
-    let first = registry.register(&first_dir, None, false)?;
-    let second = registry.register(&second_dir, None, false)?;
+    let first = registry.register(&first_dir, None)?;
+    let second = registry.register(&second_dir, None)?;
     let reordered = registry.reorder(&[second.workspace_id.clone(), first.workspace_id.clone()])?;
     assert_eq!(reordered[0].workspace_id, second.workspace_id);
     assert_eq!(reordered[1].workspace_id, first.workspace_id);

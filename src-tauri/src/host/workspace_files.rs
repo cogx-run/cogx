@@ -1,20 +1,68 @@
 // 宿主工作区资源管理器 API：按入参工作区短 ID 读取目录与只读文件预览，任意宿主窗口均可调用。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use cogx_core::CogxError;
+use cogx_core::contract::OkResult;
+use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::host_api::WorkspaceFileListParams;
 use cogx_core::contract::host_api::WorkspaceFileOpenParams;
+use cogx_core::contract::host_api::WorkspaceFileOpenWithParams;
 use cogx_core::contract::host_api::WorkspaceFileReadParams;
 use cogx_core::contract::host_api::WorkspaceFileSearchParams;
 use cogx_core::contract::host_api::WorkspaceIdParams;
 use cogx_core::contract::host_api::WorkspaceTabTargetParams;
 use cogx_core::contract::host_api::WorkspaceTabsCloseAllParams;
 use cogx_core::contract::host_api::WorkspaceTabsReorderParams;
+use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
 use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
+
+// 解析工作区内的相对文件路径，返回规范根下的绝对路径与文件名。
+async fn resolve_workspace_file(
+    state: &Arc<ServerState>,
+    workspace_id: WorkspaceId,
+    path: &str,
+) -> anyhow::Result<(PathBuf, String)> {
+    let id_for_record = workspace_id.clone();
+    let record = state
+        .core
+        .call(move |core| {
+            let registry = core.workspace().registry();
+            registry.record_or_not_found(&id_for_record)
+        })
+        .await??;
+    let validated = cogx_core::file::validate_explorer_relative_path(path)?;
+    let root = PathBuf::from(&record.path);
+    let canonical_root = cogx_fs::canonicalize(&root).map_err(|error| {
+        CogxError::internal(format!("failed to resolve workspace root: {error}"))
+    })?;
+    let resolved = cogx_core::file::resolve_within_root(&canonical_root, &validated)?;
+    let metadata = match cogx_fs::metadata(&resolved) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(CogxError::not_found("workspace file not found").into());
+        }
+        Err(error) => {
+            return Err(
+                CogxError::internal(format!("failed to inspect workspace file: {error}")).into(),
+            );
+        }
+    };
+    if !metadata.is_file() {
+        return Err(CogxError::invalid_argument("workspace path is not a file").into());
+    }
+    let name = validated
+        .rsplit('/')
+        .next()
+        .unwrap_or(validated.as_str())
+        .to_string();
+    Ok((resolved, name))
+}
 
 /// `workspace.files.list`：列出指定工作区目录的单层内容。
 pub(super) async fn handle_workspace_files_list(
@@ -75,6 +123,67 @@ pub(super) async fn handle_workspace_files_open(
         .call(move |core| core.workspace_open_file(&workspace_id, &path))
         .await??;
     result_value(result)
+}
+
+/// `workspace.files.open_with`：用指定启动器或系统默认程序打开工作区文件。
+pub(super) async fn handle_workspace_files_open_with(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceFileOpenWithParams = parse_params(params, "workspace.files.open_with")?;
+    let workspace_id = parsed.workspace_id.clone();
+    let (resolved, _name) =
+        resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
+    let detail;
+    if let Some(launcher_id) = parsed.launcher_id.clone() {
+        let scan_enabled = state.app_handle.is_some();
+        let service = Arc::clone(&state.launchers);
+        let lookup = launcher_id.clone();
+        let launcher = tokio::task::spawn_blocking(move || service.find(&lookup, scan_enabled))
+            .await
+            .map_err(|error| CogxError::internal(format!("failed to resolve launcher: {error}")))?;
+        let Some(launcher) = launcher else {
+            return Err(CogxError::not_found(format!("launcher not found: {launcher_id}")).into());
+        };
+        crate::platform::launcher::launch(&launcher, &resolved, state.app_handle.as_ref())?;
+        detail = format!("launcher={launcher_id}");
+    } else {
+        crate::platform::opener::open_file(state.app_handle.as_ref(), &resolved)?;
+        detail = "launcher=system".to_string();
+    }
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        None,
+        "workspace.files",
+        "OPENED_WITH",
+        Some(format!("path={} {detail}", parsed.path).as_str()),
+    );
+    result_value(OkResult { ok: true })
+}
+
+/// `workspace.files.open_window`：请求窗口层打开独立文件预览窗口。
+pub(super) async fn handle_workspace_files_open_window(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.open_window")?;
+    let workspace_id = parsed.workspace_id.clone();
+    let (_resolved, name) =
+        resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
+    let ws = workspace_id.clone();
+    let path = parsed.path.clone();
+    state
+        .core
+        .call(move |core| {
+            core.request_window(WindowRequest::OpenFilePreview {
+                workspace_id: ws,
+                path,
+                title: name,
+            });
+        })
+        .await?;
+    result_value(OkResult { ok: true })
 }
 
 /// `workspace.tabs.list`：读取工作区标签页列表与当前激活项。
