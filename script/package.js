@@ -7,8 +7,7 @@
  * 运行：bun run package
  */
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { BUN, ROOT } from "./lib/env.js";
 import { run } from "./lib/run.js";
@@ -38,31 +37,16 @@ function archivePath(name) {
   return join(distDirectory, name);
 }
 
-// 转义 PowerShell 单引号字符串字面量。
-function escapePowerShell(value) {
-  return value.replace(/'/g, "''");
-}
-
-// Windows 绿色包：把发布 exe 复制成产品名后压进 zip 根目录。
-function packageWindows() {
+// Windows 绿色包：用 Bun 内置归档把发布 exe 按产品名压进 zip 根目录，不依赖系统命令。
+async function packageWindows() {
   const candidates = [`${productName}.exe`, "cogx.exe"];
   const binaryName = candidates.find((name) => existsSync(join(releaseDirectory, name)));
   if (binaryName === undefined) {
     throw new Error(`未找到 Windows 可执行文件：${candidates.join(" 或 ")}`);
   }
+  const sourcePath = join(releaseDirectory, binaryName);
   const zipPath = archivePath(`${productName}-${version}-windows-x64.zip`);
-  const stagingDirectory = mkdtempSync(join(tmpdir(), "cogx-package-"));
-  try {
-    const stagedExecutable = join(stagingDirectory, `${productName}.exe`);
-    copyFileSync(join(releaseDirectory, binaryName), stagedExecutable);
-    const script = [
-      `Compress-Archive -LiteralPath '${escapePowerShell(stagedExecutable)}'`,
-      `-DestinationPath '${escapePowerShell(zipPath)}' -Force`,
-    ].join(" ");
-    run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: ROOT });
-  } finally {
-    rmSync(stagingDirectory, { recursive: true, force: true });
-  }
+  await Bun.Archive.write(zipPath, { [`${productName}.exe`]: Bun.file(sourcePath) });
   console.info(`\nWindows 绿色包：${zipPath}`);
   console.info(
     "提示：未签名 exe 从网络下载后首次运行可能触发 SmartScreen，需点“更多信息 → 仍要运行”。",
@@ -90,7 +74,7 @@ function packageMacos() {
 }
 
 // 先执行 Tauri 发布构建，再按当前系统输出分发 zip。
-function main() {
+async function main() {
   run(BUN, ["run", "tauri", "build"]);
   resetDist();
   if (process.platform === "darwin") {
@@ -98,10 +82,10 @@ function main() {
     return;
   }
   if (process.platform === "win32") {
-    packageWindows();
+    await packageWindows();
     return;
   }
   throw new Error(`不支持的打包平台：${process.platform}`);
 }
 
-main();
+await main();
