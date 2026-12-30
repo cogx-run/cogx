@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@src/components/ui/dropdown-menu";
 import { Label } from "@src/components/ui/label";
+import LauncherIcon from "@src/components/LauncherIcon.vue";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -313,6 +314,12 @@ function closeWithPlugins(): void {
                 <span class="w-4 text-center text-xs">
                   {{ selectedOpenWith.includes(option.launcher_id) ? "✓" : "" }}
                 </span>
+                <LauncherIcon
+                  :icon="option.icon"
+                  :name="option.name"
+                  class="cogx-page-workspace-prefs__open-with-icon"
+                  size-class="size-4"
+                />
                 <span class="truncate">{{ option.name }}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>

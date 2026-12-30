@@ -5,6 +5,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhAppWindow, PhEye, PhFolderOpen, PhMonitor } from "@phosphor-icons/vue";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
+import LauncherIcon from "@src/components/LauncherIcon.vue";
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -51,7 +52,12 @@ const showWindowItem = computed(() => props.showOpenWindow && !props.directory);
       :key="launcher.launcher_id"
       @select="emit('open-with', launcher.launcher_id)"
     >
-      <PhAppWindow class="cogx-file-context-menu__item-icon size-4" />
+      <LauncherIcon
+        :icon="launcher.icon"
+        :name="launcher.name"
+        class="cogx-file-context-menu__item-icon"
+        size-class="size-4"
+      />
       <span class="cogx-file-context-menu__item-label">
         {{ t("fileMenu.openWith", { name: launcher.name }) }}
       </span>

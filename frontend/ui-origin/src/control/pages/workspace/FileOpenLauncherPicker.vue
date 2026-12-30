@@ -5,6 +5,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { launcherOpensExtension } from "@src/ui/file-open";
+import LauncherIcon from "@src/components/LauncherIcon.vue";
 import { Button } from "@src/components/ui/button";
 import {
   DropdownMenu,
@@ -105,6 +106,12 @@ function toggle(launcherId: string): void {
           <span class="w-4 text-center text-xs">
             {{ modelValue.includes(launcher.launcher_id) ? "✓" : "" }}
           </span>
+          <LauncherIcon
+            :icon="launcher.icon"
+            :name="launcher.name"
+            class="cogx-file-open-launcher-picker__item-icon"
+            size-class="size-4"
+          />
           <span class="truncate">{{ launcher.name }}</span>
         </DropdownMenuItem>
         <DropdownMenuItem v-if="options.length === 0" disabled>

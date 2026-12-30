@@ -63,6 +63,7 @@ const scannedAt = ref<number | null>(null);
 const loading = ref(false);
 const scanning = ref(false);
 const adding = ref(false);
+const actionBusy = ref(false);
 const hidingId = ref<string | null>(null);
 const unhidingId = ref<string | null>(null);
 const editing = ref<LauncherView | null>(null);
@@ -73,6 +74,8 @@ const sourceFilter = ref("all");
 const capabilityFilter = ref("all");
 const hiddenDialogOpen = ref(false);
 const failedIcons = ref<{ [launcherId: string]: boolean }>({});
+// 列表请求代际编号：只采纳最新一次响应，避免快速操作时旧响应覆盖新状态。
+let loadGeneration = 0;
 
 // 内置资源管理器与终端永远存在且不落盘，管理页不罗列，仅保留在打开方式下拉中可选。
 const visibleLaunchers = computed(() =>
@@ -114,9 +117,13 @@ const sortedLaunchers = computed(() => {
 });
 
 async function load(): Promise<void> {
+  const generation = ++loadGeneration;
   loading.value = true;
   try {
     const result = await api.launcher.list();
+    if (generation !== loadGeneration) {
+      return;
+    }
     launchers.value = result.launchers;
     hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
@@ -125,9 +132,13 @@ async function load(): Promise<void> {
       void rescan(true);
     }
   } catch (error) {
-    notice.value = errorMessage(error);
+    if (generation === loadGeneration) {
+      notice.value = errorMessage(error);
+    }
   } finally {
-    loading.value = false;
+    if (generation === loadGeneration) {
+      loading.value = false;
+    }
   }
 }
 
@@ -136,11 +147,15 @@ async function rescan(silent = false): Promise<void> {
     return;
   }
   scanning.value = true;
+  const generation = ++loadGeneration;
   if (!silent) {
     notice.value = null;
   }
   try {
     const result = await api.launcher.scan();
+    if (generation !== loadGeneration) {
+      return;
+    }
     launchers.value = result.launchers;
     hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
@@ -148,11 +163,14 @@ async function rescan(silent = false): Promise<void> {
       notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
     }
   } catch (error) {
-    if (!silent) {
+    if (!silent && generation === loadGeneration) {
       notice.value = errorMessage(error);
     }
   } finally {
     scanning.value = false;
+    if (generation === loadGeneration) {
+      loading.value = false;
+    }
   }
 }
 
@@ -206,10 +224,12 @@ async function pickLauncherDirectory(): Promise<void> {
 }
 
 // 扫描项点「隐藏」：写入隐藏列表并从所有列表与下拉框中移除；手动添加项点「删除」：真正删除记录。
+// 同一时间只允许一个隐藏/取消隐藏动作，完成后按最新代际刷新列表。
 async function removeLauncher(launcher: LauncherView): Promise<void> {
-  if (hidingId.value !== null || launcher.source === "builtin") {
+  if (actionBusy.value || launcher.source === "builtin") {
     return;
   }
+  actionBusy.value = true;
   hidingId.value = launcher.launcher_id;
   notice.value = null;
   try {
@@ -223,14 +243,16 @@ async function removeLauncher(launcher: LauncherView): Promise<void> {
     notice.value = errorMessage(error);
   } finally {
     hidingId.value = null;
+    actionBusy.value = false;
   }
 }
 
 // 取消隐藏：从隐藏列表移出并恢复出现在列表与打开方式下拉框中。
 async function unhideLauncher(launcher: LauncherView): Promise<void> {
-  if (unhidingId.value !== null) {
+  if (actionBusy.value) {
     return;
   }
+  actionBusy.value = true;
   unhidingId.value = launcher.launcher_id;
   notice.value = null;
   try {
@@ -241,6 +263,7 @@ async function unhideLauncher(launcher: LauncherView): Promise<void> {
     notice.value = errorMessage(error);
   } finally {
     unhidingId.value = null;
+    actionBusy.value = false;
   }
 }
 
@@ -249,7 +272,7 @@ function openEdit(launcher: LauncherView): void {
 }
 
 async function saveEdit(params: LauncherUpdateParams): Promise<void> {
-  if (savingEdit.value) {
+  if (savingEdit.value || actionBusy.value) {
     return;
   }
   savingEdit.value = true;
@@ -455,7 +478,7 @@ useActivePage({
                   variant="outline"
                   size="xs"
                   bem="cogx-page-global-launchers__edit-button"
-                  :disabled="hidingId !== null"
+                  :disabled="actionBusy"
                   @click="openEdit(launcher)"
                 >
                   <PhPencilSimple class="cogx-page-global-launchers__edit-icon size-3.5" />
@@ -467,7 +490,7 @@ useActivePage({
                   size="xs"
                   bem="cogx-page-global-launchers__delete-button"
                   :loading="hidingId === launcher.launcher_id"
-                  :disabled="hidingId !== null && hidingId !== launcher.launcher_id"
+                  :disabled="actionBusy"
                   @click="removeLauncher(launcher)"
                 >
                   <PhTrash class="cogx-page-global-launchers__delete-icon size-3.5" />
@@ -479,7 +502,7 @@ useActivePage({
                   size="xs"
                   bem="cogx-page-global-launchers__hide-button"
                   :loading="hidingId === launcher.launcher_id"
-                  :disabled="hidingId !== null && hidingId !== launcher.launcher_id"
+                  :disabled="actionBusy"
                   @click="removeLauncher(launcher)"
                 >
                   <PhEyeSlash class="cogx-page-global-launchers__hide-icon size-3.5" />
@@ -562,7 +585,7 @@ useActivePage({
               size="xs"
               bem="cogx-page-global-launchers__unhide-button"
               :loading="unhidingId === launcher.launcher_id"
-              :disabled="unhidingId !== null && unhidingId !== launcher.launcher_id"
+              :disabled="actionBusy"
               @click="unhideLauncher(launcher)"
             >
               {{ t("globalLaunchers.unhide") }}
