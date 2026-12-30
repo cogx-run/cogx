@@ -227,8 +227,6 @@
     "hiddenDialogTitle": "已隐藏的程序启动器",
     "hiddenDialogDesc": "隐藏的程序不会出现在程序启动器列表与任何打开方式下拉框中，可随时取消隐藏。",
     "hiddenEmpty": "没有隐藏的程序启动器。",
-    "hiddenNotice": "已隐藏 {name}",
-    "unhiddenNotice": "已取消隐藏 {name}",
     "close": "关闭",
     "capDirectory": "可打开目录/工作区",
     "capNone": "未标注能力",

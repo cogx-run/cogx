@@ -227,8 +227,6 @@
     "hiddenDialogTitle": "Hidden Program Launchers",
     "hiddenDialogDesc": "Hidden programs do not appear in the launcher list or any open-with dropdown; you can unhide them at any time.",
     "hiddenEmpty": "No hidden program launchers.",
-    "hiddenNotice": "Hidden {name}",
-    "unhiddenNotice": "Unhid {name}",
     "close": "Close",
     "capDirectory": "Opens folders/workspaces",
     "capNone": "No capability set",

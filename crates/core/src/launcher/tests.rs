@@ -192,6 +192,14 @@ fn hides_and_unhides_scanned_launcher() -> anyhow::Result<()> {
         install_dir: None,
     };
     store.sync_scanned(vec![scanned]);
+    store.update(&LauncherUpdateParams {
+        launcher_id: "scan.demo".to_string(),
+        name: Some("改过的名字".to_string()),
+        icon: None,
+        args: Some("--flag".to_string()),
+        open_directory: Some(true),
+        open_files: Some(vec![".md".to_string()]),
+    })?;
     assert!(store.delete("scan.demo")?);
     assert!(store.find("scan.demo").is_none());
     assert!(
@@ -203,9 +211,17 @@ fn hides_and_unhides_scanned_launcher() -> anyhow::Result<()> {
     let hidden = store.hidden_list();
     assert_eq!(hidden.len(), 1);
     assert_eq!(hidden[0].launcher_id, "scan.demo");
+    assert_eq!(hidden[0].name, "改过的名字");
     assert!(store.unhide("scan.demo")?);
     assert!(store.hidden_list().is_empty());
-    assert!(store.find("scan.demo").is_some());
+    let restored = store
+        .find("scan.demo")
+        .ok_or_else(|| anyhow::anyhow!("scan launcher missing after unhide"))?;
+    // 隐藏与取消隐藏不丢失用户覆盖。
+    assert_eq!(restored.name, "改过的名字");
+    assert_eq!(restored.args, "--flag");
+    assert!(restored.open_directory);
+    assert_eq!(restored.open_files, vec![".md".to_string()]);
     assert!(!store.unhide("scan.demo")?);
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())

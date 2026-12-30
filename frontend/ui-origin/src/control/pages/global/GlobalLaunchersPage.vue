@@ -76,6 +76,14 @@ const hiddenDialogOpen = ref(false);
 const failedIcons = ref<{ [launcherId: string]: boolean }>({});
 // 列表请求代际编号：只采纳最新一次响应，避免快速操作时旧响应覆盖新状态。
 let loadGeneration = 0;
+// 动作完成后的冷却时间：列表重排后短暂保持按钮禁用，避免快速连点误触到移位的卡片。
+const ACTION_COOLDOWN_MS = 220;
+
+function releaseActionLock(): void {
+  window.setTimeout(() => {
+    actionBusy.value = false;
+  }, ACTION_COOLDOWN_MS);
+}
 
 // 内置资源管理器与终端永远存在且不落盘，管理页不罗列，仅保留在打开方式下拉中可选。
 const visibleLaunchers = computed(() =>
@@ -224,7 +232,7 @@ async function pickLauncherDirectory(): Promise<void> {
 }
 
 // 扫描项点「隐藏」：写入隐藏列表并从所有列表与下拉框中移除；手动添加项点「删除」：真正删除记录。
-// 同一时间只允许一个隐藏/取消隐藏动作，完成后按最新代际刷新列表。
+// 同一时间只允许一个隐藏/取消隐藏动作，完成后按最新代际刷新列表并冷却一小段时间。
 async function removeLauncher(launcher: LauncherView): Promise<void> {
   if (actionBusy.value || launcher.source === "builtin") {
     return;
@@ -235,15 +243,14 @@ async function removeLauncher(launcher: LauncherView): Promise<void> {
   try {
     await api.launcher.delete({ launcher_id: launcher.launcher_id });
     await load();
-    notice.value =
-      launcher.source === "manual"
-        ? t("globalLaunchers.deleted")
-        : t("globalLaunchers.hiddenNotice", { name: launcher.name });
+    if (launcher.source === "manual") {
+      notice.value = t("globalLaunchers.deleted");
+    }
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     hidingId.value = null;
-    actionBusy.value = false;
+    releaseActionLock();
   }
 }
 
@@ -258,12 +265,11 @@ async function unhideLauncher(launcher: LauncherView): Promise<void> {
   try {
     await api.launcher.unhide({ launcher_id: launcher.launcher_id });
     await load();
-    notice.value = t("globalLaunchers.unhiddenNotice", { name: launcher.name });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
     unhidingId.value = null;
-    actionBusy.value = false;
+    releaseActionLock();
   }
 }
 

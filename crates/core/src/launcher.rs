@@ -366,10 +366,11 @@ impl LauncherStore {
         let mut next = self.data.clone();
         if view.source == LauncherSource::Manual {
             next.custom.retain(|item| item.launcher_id != launcher_id);
+            next.overrides.remove(launcher_id);
         } else if !next.hidden.iter().any(|item| item == launcher_id) {
+            // 扫描项只是隐藏，保留用户编辑过的名称、参数与能力覆盖。
             next.hidden.push(launcher_id.to_string());
         }
-        next.overrides.remove(launcher_id);
         self.persist(&next)?;
         self.data = next;
         Ok(true)
