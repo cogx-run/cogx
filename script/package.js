@@ -1,13 +1,14 @@
 /**
- * 发布打包入口：构建发布版本，在 dist/ 同时输出可直接运行的产物与分发用 zip。
- * Windows：dist/CogX.exe + dist/CogX-<version>-windows-x64.zip（zip 内只含单个 CogX.exe）。
- * macOS：dist/CogX.app + dist/CogX-<version>-macos-arm64.zip（zip 内为 CogX.app）。
+ * 发布打包入口：构建发布版本，仅输出可直接分发的 zip 到 dist/。
+ * Windows：dist/CogX-<version>-windows-x64.zip，内含单个 CogX.exe（绿色免安装）。
+ * macOS：dist/CogX-<version>-macos-arm64.zip，内含 CogX.app（解压后拖入应用程序）。
  * 打包前由 Tauri 构建钩子调用 `bun run precompile` 生成随包资源。
  *
  * 运行：bun run package
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUN, ROOT } from "./lib/env.js";
 import { run } from "./lib/run.js";
@@ -26,12 +27,15 @@ function requireArtifact(path, hint) {
   return path;
 }
 
-// 清掉 dist 下的同名旧产物，返回本次输出路径。
-function prepareOutput(name) {
+// 清理整个 dist 目录，避免残留旧的平台产物。
+function resetDist() {
+  rmSync(distDirectory, { recursive: true, force: true });
   mkdirSync(distDirectory, { recursive: true });
-  const outputPath = join(distDirectory, name);
-  rmSync(outputPath, { recursive: true, force: true });
-  return outputPath;
+}
+
+// 返回本次分发的 zip 路径。
+function archivePath(name) {
+  return join(distDirectory, name);
 }
 
 // 转义 PowerShell 单引号字符串字面量。
@@ -39,30 +43,33 @@ function escapePowerShell(value) {
   return value.replace(/'/g, "''");
 }
 
-// Windows 绿色产物：输出单个 exe，并把它压进 zip 根目录。
+// Windows 绿色包：把发布 exe 复制成产品名后压进 zip 根目录。
 function packageWindows() {
   const candidates = [`${productName}.exe`, "cogx.exe"];
   const binaryName = candidates.find((name) => existsSync(join(releaseDirectory, name)));
   if (binaryName === undefined) {
     throw new Error(`未找到 Windows 可执行文件：${candidates.join(" 或 ")}`);
   }
-  const executableName = `${productName}.exe`;
-  const executablePath = prepareOutput(executableName);
-  copyFileSync(join(releaseDirectory, binaryName), executablePath);
-  const archivePath = prepareOutput(`${productName}-${version}-windows-x64.zip`);
-  const script = [
-    `Compress-Archive -LiteralPath '${escapePowerShell(executablePath)}'`,
-    `-DestinationPath '${escapePowerShell(archivePath)}' -Force`,
-  ].join(" ");
-  run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: ROOT });
-  console.info(`\nWindows 可执行文件：${executablePath}`);
-  console.info(`Windows 绿色包：${archivePath}`);
+  const zipPath = archivePath(`${productName}-${version}-windows-x64.zip`);
+  const stagingDirectory = mkdtempSync(join(tmpdir(), "cogx-package-"));
+  try {
+    const stagedExecutable = join(stagingDirectory, `${productName}.exe`);
+    copyFileSync(join(releaseDirectory, binaryName), stagedExecutable);
+    const script = [
+      `Compress-Archive -LiteralPath '${escapePowerShell(stagedExecutable)}'`,
+      `-DestinationPath '${escapePowerShell(zipPath)}' -Force`,
+    ].join(" ");
+    run("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: ROOT });
+  } finally {
+    rmSync(stagingDirectory, { recursive: true, force: true });
+  }
+  console.info(`\nWindows 绿色包：${zipPath}`);
   console.info(
     "提示：未签名 exe 从网络下载后首次运行可能触发 SmartScreen，需点“更多信息 → 仍要运行”。",
   );
 }
 
-// macOS 应用包：ad-hoc 签名后复制 .app 到 dist/，再用 ditto 压成 zip 保留签名与结构。
+// macOS 分发包：ad-hoc 签名后用 ditto 压成 zip，保留 .app 结构与签名。
 function packageMacos() {
   if (process.arch !== "arm64") {
     throw new Error("macOS 仅支持 Apple Silicon（arm64）打包");
@@ -74,20 +81,18 @@ function packageMacos() {
   run("codesign", ["--force", "--deep", "--sign", "-", appName], {
     cwd: bundleDirectory,
   });
-  const distAppPath = prepareOutput(appName);
-  run("ditto", [appName, distAppPath], { cwd: bundleDirectory });
-  const archivePath = prepareOutput(`${productName}-${version}-macos-arm64.zip`);
-  run("ditto", ["-c", "-k", "--keepParent", appName, archivePath], { cwd: bundleDirectory });
-  console.info(`\nmacOS 应用：${distAppPath}`);
-  console.info(`macOS 分发包：${archivePath}`);
+  const zipPath = archivePath(`${productName}-${version}-macos-arm64.zip`);
+  run("ditto", ["-c", "-k", "--keepParent", appName, zipPath], { cwd: bundleDirectory });
+  console.info(`\nmacOS 分发包：${zipPath}`);
   console.info(
     "提示：未做 Apple 公证；其他机器解压后首次打开需到“系统设置 → 隐私与安全性”点“仍要打开”，或执行 xattr -dr com.apple.quarantine /Applications/CogX.app。",
   );
 }
 
-// 先执行 Tauri 发布构建，再按当前系统输出可运行产物与分发压缩包。
+// 先执行 Tauri 发布构建，再按当前系统输出分发 zip。
 function main() {
   run(BUN, ["run", "tauri", "build"]);
+  resetDist();
   if (process.platform === "darwin") {
     packageMacos();
     return;
