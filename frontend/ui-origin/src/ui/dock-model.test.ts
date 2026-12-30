@@ -107,12 +107,25 @@ describe("dock-model", () => {
     expect(dockEntryTags(entries[2]!)).toEqual([{ kind: "mode", mode: "solo" }]);
     const presetEntries = buildDockEntries(
       [],
-      [makePreset("p-00", { running: true, mode: "solo" })],
+      [
+        makePreset("p-00", { running: true, mode: "solo", running_place: "embedded" }),
+        makePreset("p-01", { running: true, mode: "dock", running_place: "wallpaper" }),
+        makePreset("p-02", { running: false, mode: "solo" }),
+      ],
       [],
     );
     expect(dockEntryTags(presetEntries[0]!)).toEqual([
       { kind: "preset" },
       { kind: "running" },
+      { kind: "mode", mode: "dock" },
+    ]);
+    expect(dockEntryTags(presetEntries[1]!)).toEqual([
+      { kind: "preset" },
+      { kind: "running" },
+      { kind: "mode", mode: "wallpaper" },
+    ]);
+    expect(dockEntryTags(presetEntries[2]!)).toEqual([
+      { kind: "preset" },
       { kind: "mode", mode: "solo" },
     ]);
   });

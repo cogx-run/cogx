@@ -121,13 +121,13 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：由 Rust 校验文件存在并解析渲染处理器（当前内置只读预览为 `renderer = "builtin.preview"`、`editable = false`），打开或激活 `file:<path>` 标签页并推送 `workspace-tabs`；目录、越界路径与不存在返回对应错误。未来点击文件可由 Rust 改派给插件处理器，前端只按标签的 `renderer` 渲染。
 - `workspace.files.open_with({ workspace_id, path, launcher_id? })`
-  - 入参：`workspace_id` 与 `path` 必填；`launcher_id` 可选，省略表示用系统默认程序打开。
+  - 入参：`workspace_id` 与 `path` 必填（文件或目录均可）；`launcher_id` 可选，省略表示用系统默认程序打开。
   - 返回：`{ ok: true }`。
-  - 行为：校验文件存在后按启动器配置打开（内置 `explorer` 对文件在系统文件管理器中选中该文件，内置 `terminal` 定位到文件所在目录），或调用系统默认程序打开；启动器不存在返回 `NOT_FOUND`。
+  - 行为：校验路径存在后按启动器配置打开（内置 `explorer` 对文件在系统文件管理器中选中该文件、对目录打开该目录，内置 `terminal` 定位到文件所在目录或目标目录），或调用系统默认程序打开；启动器不存在返回 `NOT_FOUND`。
 - `workspace.files.reveal({ workspace_id, path })`
-  - 入参：`workspace_id` 与 `path` 必填。
+  - 入参：`workspace_id` 与 `path` 必填（文件或目录均可）。
   - 返回：`{ ok: true }`。
-  - 行为：校验文件存在后在系统文件管理器中显示并选中该文件（Windows `explorer /select`、macOS `open -R`、其它平台打开所在目录）；无窗口层的测试环境静默成功。
+  - 行为：校验路径存在后在系统文件管理器中显示并选中该路径（Windows `explorer /select`、macOS `open -R`、其它平台打开所在目录）；无窗口层的测试环境静默成功。
 - `workspace.files.open_window({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填。
   - 返回：`{ ok: true }`。

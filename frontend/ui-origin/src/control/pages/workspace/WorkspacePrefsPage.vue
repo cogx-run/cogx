@@ -295,7 +295,7 @@ function closeWithPlugins(): void {
             <DropdownMenuTrigger as-child>
               <button
                 type="button"
-                class="cogx-page-workspace-prefs__open-with-button cogx-hover cogx-hover--subtle flex min-h-8 w-64 flex-wrap items-center rounded-md border border-input bg-background px-2 py-1 text-left text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                class="cogx-page-workspace-prefs__open-with-button cogx-hover cogx-hover--subtle flex min-h-6 w-64 cursor-pointer flex-wrap items-center text-left text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
               >
                 <span

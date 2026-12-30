@@ -13,16 +13,12 @@ import { fileExtensionOf } from "@src/ui/file-open";
 import { Button } from "@src/components/ui/button";
 import { Spinner } from "@src/components/ui/spinner";
 
-const props = withDefaults(
-  defineProps<{
-    client: HostClient;
-    workspaceId: string;
-    path: string;
-    title: string;
-    standalone?: boolean;
-  }>(),
-  { standalone: false },
-);
+const props = defineProps<{
+  client: HostClient;
+  workspaceId: string;
+  path: string;
+  title: string;
+}>();
 const { t } = useI18n();
 
 const loading = ref(false);
@@ -236,7 +232,6 @@ onMounted(() => {
           {{ t("fileMenu.openFolder") }}
         </Button>
         <Button
-          v-if="!standalone"
           variant="outline"
           size="sm"
           bem="cogx-file-preview__files-button"

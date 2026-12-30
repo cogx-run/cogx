@@ -287,6 +287,9 @@ defineExpose({ refresh, rootLoading });
           <ContextMenuItem @select="emit('open-system', row.entry.path)">
             {{ t("fileMenu.openSystem") }}
           </ContextMenuItem>
+          <ContextMenuItem @select="emit('reveal', row.entry.path)">
+            {{ t("fileMenu.openFolder") }}
+          </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
     </div>

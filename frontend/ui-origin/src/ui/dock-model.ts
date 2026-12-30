@@ -219,10 +219,16 @@ export function dockEntryTags(entry: DockEntry, presetName?: string | null): Doc
   if (entry.preset.running) {
     tags.push({ kind: "running" });
   }
-  const mode =
-    entry.preset.running && entry.preset.running_place === "wallpaper"
-      ? "wallpaper"
-      : entry.preset.mode;
+  let mode: "dock" | "solo" | "wallpaper" = entry.preset.mode;
+  if (entry.preset.running) {
+    if (entry.preset.running_place === "embedded") {
+      mode = "dock";
+    } else if (entry.preset.running_place === "window") {
+      mode = "solo";
+    } else if (entry.preset.running_place === "wallpaper") {
+      mode = "wallpaper";
+    }
+  }
   tags.push({ kind: "mode", mode });
   return tags;
 }

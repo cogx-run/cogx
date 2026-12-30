@@ -4,7 +4,6 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
-import type { ImportHistoryView } from "@cogx/shared/types/ImportHistoryView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -95,24 +94,20 @@ function sessionStatusText(status: string): string {
   }
 }
 
+// 可再次导入：缓存处于可导入状态，且导入记录包含插件（纯主题记录不提供再次导入）。
 function canReimport(session: ImportSessionView): boolean {
-  return (
+  const statusReady =
     session.status === "imported" ||
     session.status === "extracted" ||
     session.status === "import_failed" ||
-    session.status === "uploaded"
-  );
-}
-
-function historyNames(history: ImportHistoryView): string[] {
-  const names: string[] = [];
-  for (const plugin of history.plugins) {
-    names.push(plugin.plugin_name);
+    session.status === "uploaded";
+  if (!statusReady) {
+    return false;
   }
-  for (const theme of history.themes) {
-    names.push(theme.theme_name);
+  if (session.imports.length === 0) {
+    return true;
   }
-  return names;
+  return session.imports.some((history) => history.plugins.length > 0);
 }
 
 async function loadCache(targetPage = 1): Promise<void> {

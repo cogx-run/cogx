@@ -107,7 +107,7 @@ mod tests {
             "labels.tray_workspace_open",
             &[("name", "笔记")],
         );
-        assert_eq!(zh, "笔记（已打开）");
+        assert_eq!(zh, "笔记（已启动）");
         let en = text_with(
             UiLanguage::En,
             "renderer.crashedMessage",

@@ -295,6 +295,36 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     assert_eq!(missing["ok"], false);
     assert_eq!(missing["error"]["code"], "NOT_FOUND");
 
+    // 目录与文件都可在资源管理器中显示，目录也可直接用系统默认方式打开
+    fs::create_dir(env.workspace.join("docs"))?;
+    let reveal_file = request(
+        &mut host,
+        9,
+        &host_token,
+        "workspace.files.reveal",
+        json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
+    )
+    .await?;
+    assert_eq!(reveal_file["ok"], true);
+    let reveal_dir = request(
+        &mut host,
+        10,
+        &host_token,
+        "workspace.files.reveal",
+        json!({ "workspace_id": "w-00", "path": "docs" }),
+    )
+    .await?;
+    assert_eq!(reveal_dir["ok"], true);
+    let open_dir = request(
+        &mut host,
+        11,
+        &host_token,
+        "workspace.files.open_with",
+        json!({ "workspace_id": "w-00", "path": "docs" }),
+    )
+    .await?;
+    assert_eq!(open_dir["ok"], true);
+
     // 独立窗口打开会向窗口层发送文件预览请求
     let opened = request(
         &mut host,

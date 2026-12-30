@@ -15,7 +15,7 @@ import { useI18n } from "vue-i18n";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
-import { PhFolders, PhGearSix, PhWrench } from "@phosphor-icons/vue";
+import { PhFolders, PhSlidersHorizontal, PhWrench } from "@phosphor-icons/vue";
 import HammerSickleIcon from "@src/components/icons/HammerSickleIcon.vue";
 import HostShell from "@src/components/shell/HostShell.vue";
 import ShellTabs from "@src/components/shell/ShellTabs.vue";
@@ -181,7 +181,7 @@ function menuLabel(menu: string): string {
 // 标题栏全域标签：全局管理、CogX工坊与每个工作区。
 const domainTabs = computed<ShellTab[]>(() => {
   const tabs: ShellTab[] = [
-    { id: "global", title: t("switcher.global"), icon: PhGearSix, closable: false },
+    { id: "global", title: t("switcher.global"), icon: PhSlidersHorizontal, closable: false },
     { id: "workshop", title: t("switcher.workshop"), icon: HammerSickleIcon, closable: false },
   ];
   for (const workspace of workspaces.value) {
@@ -218,7 +218,7 @@ function selectDomainTab(id: string): void {
     return;
   }
   if (id === "workshop") {
-    store.switchDomain("workshop", null, "home");
+    store.switchDomain("workshop", null);
     return;
   }
   if (id.startsWith("workspace:")) {
@@ -228,7 +228,7 @@ function selectDomainTab(id: string): void {
 
 const breadcrumbIcon = computed(() => {
   if (domain.value === "global") {
-    return PhGearSix;
+    return PhSlidersHorizontal;
   }
   if (domain.value === "workshop") {
     return HammerSickleIcon;

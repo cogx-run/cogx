@@ -22,11 +22,12 @@ use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
-// 解析工作区内的相对文件路径，返回规范根下的绝对路径与文件名。
-async fn resolve_workspace_file(
+// 解析工作区内的相对路径，返回规范根下的绝对路径与名称；`require_file` 为真时拒绝目录。
+async fn resolve_workspace_entry(
     state: &Arc<ServerState>,
     workspace_id: WorkspaceId,
     path: &str,
+    require_file: bool,
 ) -> anyhow::Result<(PathBuf, String)> {
     let id_for_record = workspace_id.clone();
     let record = state
@@ -53,7 +54,7 @@ async fn resolve_workspace_file(
             );
         }
     };
-    if !metadata.is_file() {
+    if require_file && !metadata.is_file() {
         return Err(CogxError::invalid_argument("workspace path is not a file").into());
     }
     let name = validated
@@ -62,6 +63,15 @@ async fn resolve_workspace_file(
         .unwrap_or(validated.as_str())
         .to_string();
     Ok((resolved, name))
+}
+
+// 解析工作区内的相对文件路径（要求必须是文件）。
+async fn resolve_workspace_file(
+    state: &Arc<ServerState>,
+    workspace_id: WorkspaceId,
+    path: &str,
+) -> anyhow::Result<(PathBuf, String)> {
+    resolve_workspace_entry(state, workspace_id, path, true).await
 }
 
 /// `workspace.files.list`：列出指定工作区目录的单层内容。
@@ -133,7 +143,7 @@ pub(super) async fn handle_workspace_files_open_with(
     let parsed: WorkspaceFileOpenWithParams = parse_params(params, "workspace.files.open_with")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
-        resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
+        resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
     let detail;
     if let Some(launcher_id) = parsed.launcher_id.clone() {
         let launchers =
@@ -201,7 +211,7 @@ pub(super) async fn handle_workspace_files_reveal(
     let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.reveal")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
-        resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
+        resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
     crate::platform::opener::reveal_in_file_manager(state.app_handle.as_ref(), &resolved)?;
     state.logger().log_system(
         "info",

@@ -83,13 +83,7 @@ onBeforeUnmount(() => {
       <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
     </Alert>
     <div class="cogx-file-window__content min-h-0 flex-1 overflow-hidden">
-      <FilePreview
-        :client="client"
-        :workspace-id="workspaceId"
-        :path="path"
-        :title="fileName"
-        standalone
-      />
+      <FilePreview :client="client" :workspace-id="workspaceId" :path="path" :title="fileName" />
     </div>
   </div>
 </template>

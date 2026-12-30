@@ -114,6 +114,33 @@ async function showReadme(themeId: string, title: string): Promise<void> {
   }
 }
 
+// 在独立说明书窗口打开 UI 说明书：与主题说明书共用详情窗口，借用一个工作区承载窗口令牌。
+async function showUiReadme(uiId: string, title: string): Promise<void> {
+  if (readingId.value !== null) {
+    return;
+  }
+  const workspaceId =
+    store.selectedWorkspaceId.value ?? store.workspaces.value[0]?.workspace_id ?? null;
+  if (workspaceId === null) {
+    notice.value = t("detailPage.needWorkspace");
+    return;
+  }
+  readingId.value = uiId;
+  notice.value = null;
+  try {
+    await api.detail.open({
+      workspace_id: workspaceId,
+      kind: "ui",
+      target_id: uiId,
+      title,
+    });
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    readingId.value = null;
+  }
+}
+
 function askDelete(theme: ThemeView): void {
   if (theme.source === "built-in" || theme.source.startsWith("mount-") || busy.value) {
     return;
@@ -181,6 +208,16 @@ async function confirmDelete(): Promise<void> {
                   >{{ ui.ui_id }} · v{{ ui.version }}</span
                 >
               </span>
+              <Button
+                bem="cogx-page-global-appearance__ui-readme-button"
+                variant="outline"
+                size="xs"
+                class="ml-auto shrink-0"
+                :loading="readingId === ui.ui_id"
+                @click.stop="showUiReadme(ui.ui_id, ui.title)"
+              >
+                {{ t("appearance.readme") }}
+              </Button>
             </CardContent>
           </Card>
         </RadioGroup>
