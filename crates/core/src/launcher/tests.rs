@@ -279,6 +279,101 @@ fn launcher_store_migrates_legacy_format() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：同一次扫描出现重复标识时只保留首条，不会写入重复记录。
+#[test]
+fn launcher_store_dedupes_same_scan_duplicates() -> anyhow::Result<()> {
+    let root = create_temp_root("launcher-dedupe-scan")?;
+    let path = root.join("launchers.json");
+    let cache_dir = root.join("cache").join("launchers");
+    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir.clone());
+    assert!(warning.is_none());
+    let registry = scanned_launcher("scan.dup", "注册表名称", "/tmp/game.exe");
+    let steam = scanned_launcher("scan.dup", "Steam 名称", "d:/tmp/game.exe");
+    let merged = store.sync_scanned(vec![registry, steam]);
+    assert_eq!(merged.len(), 3);
+    let found = store
+        .find("scan.dup")
+        .ok_or_else(|| anyhow::anyhow!("scan.dup missing"))?;
+    assert_eq!(found.name, "注册表名称");
+    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
+    assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(1));
+    let _ = cogx_fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：加载含重复标识的旧数据时自动去重，任意副本带隐藏标记则合并为隐藏。
+#[test]
+fn launcher_store_self_heals_duplicate_records() -> anyhow::Result<()> {
+    let root = create_temp_root("launcher-dedupe-load")?;
+    let path = root.join("launchers.json");
+    let cache_dir = root.join("cache").join("launchers");
+    cogx_fs::write(
+        &path,
+        r#"{
+            "scanned": [
+                {
+                    "launcher_id": "scan.dup",
+                    "name": "第一条",
+                    "icon": null,
+                    "target": "/tmp/game.exe",
+                    "args": "",
+                    "source": "registry",
+                    "kind": "exe",
+                    "open_directory": false,
+                    "open_files": [],
+                    "publisher": null,
+                    "version": null,
+                    "install_dir": null,
+                    "hidden": true
+                },
+                {
+                    "launcher_id": "scan.dup",
+                    "name": "第二条",
+                    "icon": null,
+                    "target": "d:/tmp/game.exe",
+                    "args": "",
+                    "source": "steam",
+                    "kind": "exe",
+                    "open_directory": false,
+                    "open_files": [],
+                    "publisher": null,
+                    "version": null,
+                    "install_dir": null,
+                    "hidden": false
+                },
+                {
+                    "launcher_id": "scan.keep",
+                    "name": "保留",
+                    "icon": null,
+                    "target": "/tmp/keep.exe",
+                    "args": "",
+                    "source": "start_menu",
+                    "kind": "exe",
+                    "open_directory": false,
+                    "open_files": [],
+                    "publisher": null,
+                    "version": null,
+                    "install_dir": null,
+                    "hidden": false
+                }
+            ],
+            "custom": []
+        }"#,
+    )?;
+    let (store, warning) = LauncherStore::load(path.clone(), cache_dir);
+    assert!(warning.is_none());
+    assert!(store.find("scan.dup").is_none());
+    let hidden = store.hidden_list();
+    assert_eq!(hidden.len(), 1);
+    assert_eq!(hidden[0].launcher_id, "scan.dup");
+    assert_eq!(hidden[0].name, "第一条");
+    assert!(store.find("scan.keep").is_some());
+    let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
+    assert_eq!(raw["scanned"].as_array().map(|items| items.len()), Some(2));
+    let _ = cogx_fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：图标路由解析只接受合法标识的 PNG 路径。
 #[test]
 fn parses_launcher_icon_route() {

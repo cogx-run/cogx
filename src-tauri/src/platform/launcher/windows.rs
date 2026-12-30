@@ -156,8 +156,12 @@ pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
     }
     // 开始菜单与注册表里的 explorer.exe 快捷方式与内置资源管理器重复，直接过滤。
     merged.retain(|_, view| !is_builtin_duplicate(&view.target));
+    // Steam 游戏可能已由注册表卸载项收录，按目标路径去重后再合并。
+    for view in scan_steam(&output.steam_path) {
+        let key = normalize_target_key(&view.target);
+        merged.entry(key).or_insert(view);
+    }
     launchers.extend(merged.into_values());
-    launchers.extend(scan_steam(&output.steam_path));
     Ok(launchers)
 }
 

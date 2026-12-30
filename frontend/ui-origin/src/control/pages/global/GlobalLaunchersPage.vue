@@ -238,7 +238,7 @@ async function removeLauncher(launcher: LauncherView): Promise<void> {
     launchers.value = launchers.value.filter((item) => item.launcher_id !== launcher.launcher_id);
     if (launcher.source === "manual") {
       notice.value = t("globalLaunchers.deleted");
-    } else {
+    } else if (!hiddenLaunchers.value.some((item) => item.launcher_id === launcher.launcher_id)) {
       hiddenLaunchers.value = [...hiddenLaunchers.value, launcher];
     }
   } catch (error) {
@@ -263,7 +263,9 @@ async function unhideLauncher(launcher: LauncherView): Promise<void> {
     hiddenLaunchers.value = hiddenLaunchers.value.filter(
       (item) => item.launcher_id !== launcher.launcher_id,
     );
-    launchers.value = [...launchers.value, launcher];
+    if (!launchers.value.some((item) => item.launcher_id === launcher.launcher_id)) {
+      launchers.value = [...launchers.value, launcher];
+    }
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

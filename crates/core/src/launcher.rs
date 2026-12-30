@@ -4,6 +4,7 @@
 //! 修改与隐藏都直接写这份文件；`cache/launchers/` 只保存系统扫描快照与图标缓存。
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -169,6 +170,12 @@ impl LauncherStore {
             data.hidden.clear();
             migrated = true;
         }
+        // 自愈：旧版本扫描可能写入同标识的重复记录，加载时按标识去重并合并隐藏状态。
+        let (deduped, dedupe_changed) = dedupe_scanned(data.scanned);
+        data.scanned = deduped;
+        if dedupe_changed {
+            migrated = true;
+        }
         let store = Self {
             path,
             cache_dir,
@@ -216,7 +223,12 @@ impl LauncherStore {
             .map(|entry| (entry.view.launcher_id.clone(), entry))
             .collect();
         let mut next_scanned: Vec<StoredLauncher> = Vec::new();
+        let mut seen_ids: BTreeSet<String> = BTreeSet::new();
         for item in &fresh {
+            // 同一次扫描可能从多个来源得到同一个程序（如 Steam 与注册表），按标识去重保留首条。
+            if !seen_ids.insert(item.launcher_id.clone()) {
+                continue;
+            }
             if let Some(old) = existing.get(&item.launcher_id) {
                 let mut kept = old.clone();
                 // 旧记录缺少图标时用本次扫描提取到的图标补上。
@@ -460,6 +472,26 @@ impl LauncherStore {
         write_json_atomic(&self.path, data)?;
         Ok(())
     }
+}
+
+// 按标识去重扫描记录：保留首条；任意副本带隐藏标记时合并为隐藏。返回去重结果与是否发生变化。
+fn dedupe_scanned(entries: Vec<StoredLauncher>) -> (Vec<StoredLauncher>, bool) {
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    let mut result: Vec<StoredLauncher> = Vec::with_capacity(entries.len());
+    let mut changed = false;
+    for entry in entries {
+        let launcher_id = entry.view.launcher_id.clone();
+        if let Some(&position) = index.get(&launcher_id) {
+            changed = true;
+            if entry.hidden {
+                result[position].hidden = true;
+            }
+            continue;
+        }
+        index.insert(launcher_id, result.len());
+        result.push(entry);
+    }
+    (result, changed)
 }
 
 /// 内置启动器列表：只保留系统自带能力（资源管理器/访达、终端），其余软件依赖系统扫描或手动添加。
