@@ -50,7 +50,7 @@ export function emptyDockConfig(detached = false): DockConfig {
     transparent: true,
     titlebar: false,
     categories: [],
-    category_order: ["plugin", "weblet", "preset", "launcher", "hidden"],
+    category_order: ["plugin", "weblet", "preset", "launcher"],
     assignments: [],
     collapsed: [],
   };

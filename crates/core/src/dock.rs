@@ -159,7 +159,7 @@ fn is_valid_category_id(value: &str) -> bool {
         .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
 }
 
-// 分类顺序清洗：只保留默认与自定义分类标识，去重后补齐缺失的默认分类与自定义分类。
+// 分类顺序清洗：只保留默认 4 类与自定义分类标识，去重后补齐缺失的默认分类与自定义分类；旧数据里的 hidden 会被丢弃。
 fn sanitize_category_order(order: Vec<String>, custom_ids: &[String]) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     for id in order {
@@ -183,7 +183,7 @@ fn sanitize_category_order(order: Vec<String>, custom_ids: &[String]) -> Vec<Str
     result
 }
 
-// 归属清洗：条目必须合法，分类必须存在于自定义分类中，同一条目只保留首条归属。
+// 归属清洗：条目必须合法，分类必须存在于自定义分类中，同一条目只保留首条归属（单选独占）。
 fn sanitize_assignments(
     assignments: Vec<DockItemCategory>,
     custom_ids: &[String],
@@ -207,7 +207,7 @@ fn sanitize_assignments(
     result
 }
 
-// 折叠集合清洗：只保留已知分类标识并去重。
+// 折叠集合清洗：只保留默认分类与自定义分类标识并去重。
 fn sanitize_collapsed(collapsed: Vec<String>, custom_ids: &[String]) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     for id in collapsed {

@@ -3,9 +3,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// 默认分类标签标识：插件、Weblet、分屏预设、程序启动器、隐藏，固定存在且不可删除。
-pub const DOCK_DEFAULT_CATEGORY_IDS: [&str; 5] =
-    ["plugin", "weblet", "preset", "launcher", "hidden"];
+/// 默认分类标签标识：插件、Weblet、分屏预设、程序启动器，固定存在且不可删除。
+pub const DOCK_DEFAULT_CATEGORY_IDS: [&str; 4] = ["plugin", "weblet", "preset", "launcher"];
 
 /// 默认分类标签顺序。
 pub fn default_dock_category_order() -> Vec<String> {
@@ -61,7 +60,7 @@ pub struct DockCategory {
     pub name: String,
 }
 
-/// 条目自定义分类归属：每个条目最多归属一个自定义分类。
+/// 条目自定义分类归属（单选独占）：每个条目最多归属一个自定义分类，命中时不再属于默认分类。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockItemCategory {
@@ -82,7 +81,7 @@ pub struct DockConfig {
     pub edge: DockEdge,
     /// 插件、预设与程序启动器的独立排序。
     pub items: Vec<DockItem>,
-    /// 被用户隐藏的条目集合；隐藏项不出现在插件坞上，只在插件坞设置的隐藏分类中列出。
+    /// 被用户隐藏的条目集合（可见性开关，不是分类）；隐藏项不出现在插件坞上，只在插件坞设置的已隐藏弹窗中列出。
     pub hidden: Vec<DockItem>,
     /// 独立 Dock 窗口是否启用透明背景与毛玻璃；默认开启。
     pub transparent: bool,
@@ -92,7 +91,7 @@ pub struct DockConfig {
     pub categories: Vec<DockCategory>,
     /// 分类标签顺序：默认分类标识与自定义分类标识混排。
     pub category_order: Vec<String>,
-    /// 条目的自定义分类归属。
+    /// 条目的自定义分类归属（单选独占）：命中时条目只属于该自定义分类，否则按类型归入默认分类。
     pub assignments: Vec<DockItemCategory>,
     /// 插件坞中已折叠的分类标签标识。
     pub collapsed: Vec<String>,

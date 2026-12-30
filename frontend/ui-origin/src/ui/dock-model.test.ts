@@ -8,15 +8,18 @@ import {
   buildDockEntries,
   buildDockItemsAfterReorder,
   dockCategoryOrder,
+  dockEntryEffectiveCategory,
   dockEntryTags,
   filterDockEntriesByCategory,
   groupDockEntries,
   reorderCategoryOrder,
   reorderDockEntries,
+  sameDockCategory,
   withDockCategoryAdded,
   withDockCategoryCollapsed,
   withDockCategoryRemoved,
-  withDockEntryTag,
+  withDockEntryCategory,
+  withDockEntryHidden,
 } from "@src/ui/dock-model";
 
 // 构造默认插件坞配置，按需覆盖字段。
@@ -29,7 +32,7 @@ function makeDock(overrides: Partial<DockConfig> = {}): DockConfig {
     transparent: true,
     titlebar: false,
     categories: [],
-    category_order: ["plugin", "weblet", "preset", "launcher", "hidden"],
+    category_order: ["plugin", "weblet", "preset", "launcher"],
     assignments: [],
     collapsed: [],
     ...overrides,
@@ -111,7 +114,7 @@ describe("dock-model", () => {
     expect(reorderDockEntries(entries, "plugin:local.a", "missing")).toBeNull();
   });
 
-  // 覆盖：Weblet 插件默认归 Weblet 分类，不会落入程序启动器分类。
+  // 覆盖：Weblet 插件默认归 Weblet 分类，不会落入程序启动器分类，也不同分类拖拽。
   test("weblet plugin stays in weblet category, never launcher", () => {
     const plugins = [
       makePlugin("local.web", { title: "W", is_weblet: true }),
@@ -126,6 +129,13 @@ describe("dock-model", () => {
     expect(
       filterDockEntriesByCategory(entries, "launcher", config).map((entry) => entry.key),
     ).toEqual(["launcher:scan.app"]);
+    const weblet = entries.find((entry) => entry.key === "plugin:local.web");
+    const launcher = entries.find((entry) => entry.key === "launcher:scan.app");
+    expect(weblet).toBeDefined();
+    expect(launcher).toBeDefined();
+    if (weblet !== undefined && launcher !== undefined) {
+      expect(sameDockCategory(config, weblet, launcher)).toBe(false);
+    }
   });
 
   // 覆盖：隐藏集合里的条目从可见插件坞中剔除，但全部入口列表仍保留。
@@ -138,7 +148,7 @@ describe("dock-model", () => {
     expect(all.map((entry) => entry.key)).toEqual(["plugin:local.a", "plugin:local.b"]);
   });
 
-  // 覆盖：按分类标签顺序分组，Weblet 与普通插件分开，隐藏条目不出现在插件坞，自定义分类同步成组。
+  // 覆盖：按分类标签顺序分组，自定义分类独占（条目从默认分类移出），Weblet 与普通插件分开，隐藏条目不出现在插件坞。
   test("groupDockEntries follows category order and excludes hidden", () => {
     const plugins = [
       makePlugin("local.a", { title: "A" }),
@@ -149,11 +159,8 @@ describe("dock-model", () => {
     const launchers = [makeLauncher("scan.app", { name: "App", sources: ["start_menu"] })];
     const config = makeDock({
       categories: [{ category_id: "custom.work", name: "工作" }],
-      category_order: ["custom.work", "launcher", "plugin", "weblet", "preset", "hidden"],
-      assignments: [
-        { item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" },
-        { item: { kind: "launcher", id: "scan.app" }, category_id: "custom.work" },
-      ],
+      category_order: ["custom.work", "launcher", "plugin", "weblet", "preset"],
+      assignments: [{ item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" }],
       hidden: [{ kind: "plugin", id: "local.hide" }],
     });
     const entries = buildDockEntries(plugins, presets, launchers, [], config.hidden);
@@ -161,41 +168,41 @@ describe("dock-model", () => {
     expect(groups.map((group) => group.categoryId)).toEqual([
       "custom.work",
       "launcher",
-      "plugin",
       "weblet",
       "preset",
     ]);
-    expect(groups[0]?.entries.map((entry) => entry.key)).toEqual([
-      "plugin:local.a",
-      "launcher:scan.app",
-    ]);
+    expect(groups[0]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.a"]);
     expect(groups[1]?.entries.map((entry) => entry.key)).toEqual(["launcher:scan.app"]);
-    expect(groups[2]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.a"]);
-    expect(groups[3]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.web"]);
+    expect(groups[2]?.entries.map((entry) => entry.key)).toEqual(["plugin:local.web"]);
+    expect(groups[3]?.entries.map((entry) => entry.key)).toEqual(["preset:p-00"]);
   });
 
-  // 覆盖：分类筛选时隐藏条目只出现在隐藏分类，自定义分类与默认分类各自生效。
-  test("filterDockEntriesByCategory separates hidden and custom tags", () => {
+  // 覆盖：分类筛选单选独占，隐藏条目不属于任何分类；旧数据里的 hidden 分类标识被忽略。
+  test("filterDockEntriesByCategory uses exclusive categories and excludes hidden", () => {
     const plugins = [makePlugin("local.a", { title: "A" }), makePlugin("local.b", { title: "B" })];
     const config = makeDock({
       categories: [{ category_id: "custom.work", name: "工作" }],
+      category_order: ["hidden", "preset", "plugin"],
       assignments: [{ item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" }],
       hidden: [{ kind: "plugin", id: "local.b" }],
     });
+    expect(dockCategoryOrder(config)).toEqual([
+      "preset",
+      "plugin",
+      "weblet",
+      "launcher",
+      "custom.work",
+    ]);
     const entries = buildAllDockEntries(plugins, [], [], []);
-    expect(
-      filterDockEntriesByCategory(entries, "plugin", config).map((entry) => entry.key),
-    ).toEqual(["plugin:local.a"]);
+    expect(filterDockEntriesByCategory(entries, "plugin", config)).toEqual([]);
     expect(
       filterDockEntriesByCategory(entries, "custom.work", config).map((entry) => entry.key),
     ).toEqual(["plugin:local.a"]);
-    expect(
-      filterDockEntriesByCategory(entries, "hidden", config).map((entry) => entry.key),
-    ).toEqual(["plugin:local.b"]);
+    expect(filterDockEntriesByCategory(entries, "hidden", config)).toEqual([]);
   });
 
-  // 覆盖：条目标签在隐藏与自定义分类间互斥切换，默认分类不受影响；折叠状态写入配置。
-  test("withDockEntryTag and withDockCategoryCollapsed update config", () => {
+  // 覆盖：分类归属单选独占且可清除回默认分类，隐藏为独立开关；折叠状态写入配置。
+  test("withDockEntryCategory, withDockEntryHidden and withDockCategoryCollapsed update config", () => {
     const entries = buildAllDockEntries([makePlugin("local.a", { title: "A" })], [], [], []);
     const entry = entries[0]!;
     let config = withDockCategoryAdded(makeDock(), {
@@ -207,16 +214,18 @@ describe("dock-model", () => {
       "weblet",
       "preset",
       "launcher",
-      "hidden",
       "custom.work",
     ]);
-    config = withDockEntryTag(config, entry, "custom.work");
+    config = withDockEntryCategory(config, entry, "custom.work");
     expect(config.assignments).toHaveLength(1);
-    expect(config.hidden).toHaveLength(0);
-    config = withDockEntryTag(config, entry, "hidden");
+    expect(dockEntryEffectiveCategory(config, entry)).toBe("custom.work");
+    config = withDockEntryCategory(config, entry, null);
     expect(config.assignments).toHaveLength(0);
+    expect(dockEntryEffectiveCategory(config, entry)).toBe("plugin");
+    config = withDockEntryHidden(config, entry, true);
     expect(config.hidden).toEqual([{ kind: "plugin", id: "local.a" }]);
-    config = withDockEntryTag(config, entry, null);
+    expect(dockEntryEffectiveCategory(config, entry)).toBe("plugin");
+    config = withDockEntryHidden(config, entry, false);
     expect(config.hidden).toHaveLength(0);
     config = withDockCategoryCollapsed(config, "plugin", true);
     expect(config.collapsed).toEqual(["plugin"]);
@@ -224,7 +233,7 @@ describe("dock-model", () => {
     expect(config.collapsed).toEqual([]);
     config = withDockCategoryRemoved(config, "custom.work");
     expect(config.categories).toHaveLength(0);
-    expect(dockCategoryOrder(config)).toEqual(["plugin", "weblet", "preset", "launcher", "hidden"]);
+    expect(dockCategoryOrder(config)).toEqual(["plugin", "weblet", "preset", "launcher"]);
   });
 
   // 覆盖：分类标签拖拽排序与非法输入处理。

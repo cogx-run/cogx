@@ -46,7 +46,9 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
                 {"kind":"launcher","id":"scan.0123456789abcdef"},
                 {"kind":"launcher","id":"bad id"},
                 {"kind":"plugin","id":"local.demo"}
-            ]
+            ],
+            "category_order": ["hidden", "plugin"],
+            "collapsed": ["hidden", "preset"]
         }"#,
     )?;
     let store = DockStore::load(partial);
@@ -58,7 +60,7 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
     assert_eq!(store.config().items[0].id, "local.demo");
     assert_eq!(store.config().items[1].id, "p-00");
     assert_eq!(store.config().items[2].kind, DockItemKind::Launcher);
-    // 旧配置缺少分类字段时补齐默认分类顺序。
+    // 旧配置缺少分类字段时补齐默认分类顺序，旧数据里的 hidden 分类标识被丢弃。
     assert_eq!(
         store.config().category_order,
         vec![
@@ -66,9 +68,9 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
             "weblet".to_string(),
             "preset".to_string(),
             "launcher".to_string(),
-            "hidden".to_string(),
         ]
     );
+    assert_eq!(store.config().collapsed, vec!["preset".to_string()]);
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -163,7 +165,6 @@ fn saves_sanitized_config_and_round_trips() -> anyhow::Result<()> {
             "weblet".to_string(),
             "preset".to_string(),
             "launcher".to_string(),
-            "hidden".to_string(),
             "custom.work".to_string(),
         ]
     );

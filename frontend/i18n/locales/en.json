@@ -651,11 +651,10 @@
       "plugin": "Plugins",
       "weblet": "Weblet",
       "preset": "Split Presets",
-      "launcher": "Program Launchers",
-      "hidden": "Hidden"
+      "launcher": "Program Launchers"
     },
     "categorySettingsTitle": "Category Tags",
-    "categorySettingsDesc": "Default category tags (Plugins, Weblet, Split Presets, Program Launchers, Hidden) are fixed and cannot be deleted; add custom categories and drag tags to reorder.",
+    "categorySettingsDesc": "Default category tags (Plugins, Weblet, Split Presets, Program Launchers) are fixed and cannot be deleted; add custom categories and drag tags to reorder. Each entry belongs to exactly one category, and moves out of its default category once assigned to a custom one.",
     "categoryAdd": "Add Category",
     "categoryAddTitle": "Add Category",
     "categoryAddDesc": "Enter a category name and confirm to append it to the category tags.",
@@ -664,11 +663,15 @@
     "categoryNameInvalid": "Enter a category name (up to 32 characters)",
     "categoryDuplicate": "A category with the same name already exists",
     "categoryDeleteTitle": "Delete Category",
-    "categoryDeleteDesc": "Delete category \"{name}\"? Entries assigned to this category will lose the tag.",
+    "categoryDeleteDesc": "Delete category \"{name}\"? Entries assigned to this category return to their default category.",
     "categoryDeleteConfirm": "Delete Category",
-    "categoryDragHint": "Drag category tags to reorder, and drag entry cards to reorder entries; the dropdown on each entry card only picks a custom category, while hiding and showing use a separate button.",
-    "entryTagNone": "None",
-    "entryTagHidden": "Hidden",
+    "categoryDragHint": "Click a category tag to filter entries and drag tags to reorder; drag entry cards to reorder within the current category, use the card dropdown to switch category, and hiding and showing use a separate button.",
+    "entryCategoryDefault": "Default ({name})",
+    "hiddenButton": "Hidden ({count})",
+    "hiddenDialogTitle": "Hidden entries",
+    "hiddenDialogDesc": "Hidden entries do not appear in the plugin dock; click Show to restore them.",
+    "hiddenDialogEmpty": "No hidden entries.",
+    "hiddenDialogClose": "Close",
     "hideAction": "Hide",
     "showAction": "Show",
     "detach": "Detach into Standalone Window"
@@ -960,8 +963,7 @@
     "categoryPlugin": "Plugins",
     "categoryWeblet": "Weblet",
     "categoryPreset": "Split Presets",
-    "categoryLauncher": "Program Launchers",
-    "categoryHidden": "Hidden"
+    "categoryLauncher": "Program Launchers"
   },
   "dockMenu": {
     "viewDetail": "View Details",

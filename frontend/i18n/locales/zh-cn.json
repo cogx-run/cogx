@@ -651,11 +651,10 @@
       "plugin": "插件",
       "weblet": "Weblet",
       "preset": "分屏预设",
-      "launcher": "程序启动器",
-      "hidden": "隐藏"
+      "launcher": "程序启动器"
     },
     "categorySettingsTitle": "分类标签",
-    "categorySettingsDesc": "默认分类标签（插件、Weblet、分屏预设、程序启动器、隐藏）固定存在且不可删除；可新增自定义分类并拖动标签调整顺序。",
+    "categorySettingsDesc": "默认分类标签（插件、Weblet、分屏预设、程序启动器）固定存在且不可删除；可新增自定义分类并拖动标签调整顺序。每个条目只属于一个分类，归入自定义分类后从默认分类移出。",
     "categoryAdd": "新增分类",
     "categoryAddTitle": "新增分类",
     "categoryAddDesc": "输入分类名称，确定后新增到分类标签末尾。",
@@ -664,11 +663,15 @@
     "categoryNameInvalid": "请输入分类名称（最多 32 个字符）",
     "categoryDuplicate": "已存在同名分类",
     "categoryDeleteTitle": "删除分类",
-    "categoryDeleteDesc": "确定删除分类「{name}」吗？该分类下的条目归属会被清除。",
+    "categoryDeleteDesc": "确定删除分类「{name}」吗？该分类下的条目归属会被清除并回到默认分类。",
     "categoryDeleteConfirm": "删除分类",
-    "categoryDragHint": "拖动分类标签可调整顺序，拖动条目卡片可调整排序；条目卡片下拉框只选择自定义分类，隐藏与显示使用独立按钮。",
-    "entryTagNone": "无",
-    "entryTagHidden": "隐藏",
+    "categoryDragHint": "点击分类标签筛选条目，拖动分类标签调整顺序；拖动条目卡片调整当前分类内的排序，卡片下拉框用于切换分类，隐藏与显示使用独立按钮。",
+    "entryCategoryDefault": "默认（{name}）",
+    "hiddenButton": "已隐藏（{count}）",
+    "hiddenDialogTitle": "已隐藏条目",
+    "hiddenDialogDesc": "隐藏的条目不会出现在插件坞，点「显示」恢复。",
+    "hiddenDialogEmpty": "没有隐藏条目。",
+    "hiddenDialogClose": "关闭",
     "hideAction": "隐藏",
     "showAction": "显示",
     "detach": "拆成独立窗口"
@@ -960,8 +963,7 @@
     "categoryPlugin": "插件",
     "categoryWeblet": "Weblet",
     "categoryPreset": "分屏预设",
-    "categoryLauncher": "程序启动器",
-    "categoryHidden": "隐藏"
+    "categoryLauncher": "程序启动器"
   },
   "dockMenu": {
     "viewDetail": "查看详情",

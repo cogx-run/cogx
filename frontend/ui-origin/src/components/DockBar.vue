@@ -17,6 +17,7 @@ import {
   groupDockEntries,
   isDockCategoryCollapsed,
   reorderDockEntries,
+  sameDockCategory,
 } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
 import { t } from "@src/i18n";
@@ -98,8 +99,6 @@ function categoryLabel(categoryId: string): string {
       return t("dockUi.categoryPreset");
     case "launcher":
       return t("dockUi.categoryLauncher");
-    case "hidden":
-      return t("dockUi.categoryHidden");
     default: {
       const found = props.dock.categories.find((category) => category.category_id === categoryId);
       return found?.name ?? categoryId;
@@ -155,6 +154,10 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
   const sourceKey = draggedKey.value ?? event.dataTransfer?.getData("text/plain") ?? null;
   draggedKey.value = null;
   if (sourceKey === null) {
+    return;
+  }
+  const source = entries.value.find((item) => item.key === sourceKey);
+  if (source === undefined || !sameDockCategory(props.dock, source, entry)) {
     return;
   }
   const next = reorderDockEntries(entries.value, sourceKey, entry.key);

@@ -414,10 +414,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 - `dock.get({ workspace_id })`
   - 入参：`workspace_id` 必填。
-  - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`、`categories` 自定义分类、`category_order` 分类标签顺序、`assignments` 条目自定义分类归属与 `collapsed` 已折叠分类标签）。
-  - 行为：读取工作区 `dock.json`；缺失时返回默认配置（`transparent` 为 `true`、`titlebar` 为 `false`、`category_order` 为默认 5 个分类：`plugin` / `weblet` / `preset` / `launcher` / `hidden`）；加载时清洗非法排序项、分类与归属，补齐缺失的默认分类顺序。
+  - 返回：`{ dock: DockConfig }`（含 `detached`、`edge`、`items`、`hidden` 可见性隐藏集合、`transparent`、`titlebar`、`categories` 自定义分类、`category_order` 分类标签顺序、`assignments` 条目自定义分类单选独占归属与 `collapsed` 已折叠分类标签）。
+  - 行为：读取工作区 `dock.json`；缺失时返回默认配置（`transparent` 为 `true`、`titlebar` 为 `false`、`category_order` 为默认 4 个分类：`plugin` / `weblet` / `preset` / `launcher`）；加载时清洗非法排序项、分类与归属，补齐缺失的默认分类顺序，旧数据里的 `hidden` 分类标识会被丢弃（隐藏只作可见性开关，不是分类）。
 - `dock.save({ workspace_id, dock })`
-  - 入参：`dock` 为 `DockConfig`；`items` 与 `hidden` 支持 `plugin` / `preset` / `launcher` 三类条目；`categories` 为自定义分类（名称 1–32 字符、标识不可占用默认分类标识）；`category_order` 为默认分类与自定义分类标识的混排顺序；`assignments` 为条目到自定义分类的单选归属；`collapsed` 为插件坞中折叠的分类标签。
+  - 入参：`dock` 为 `DockConfig`；`items` 与 `hidden` 支持 `plugin` / `preset` / `launcher` 三类条目；`categories` 为自定义分类（名称 1–32 字符、标识不可占用默认分类标识）；`category_order` 为默认分类与自定义分类标识的混排顺序；`assignments` 为条目到自定义分类的单选独占归属（命中时条目只属于该自定义分类，否则按类型归入默认分类）；`collapsed` 为插件坞中折叠的分类标签。
   - 返回：`{ dock: DockConfig }`。
   - 行为：校验并落盘插件坞配置并推送 `dock-changed`；`detached` 由 `false` 变 `true`（拆成独立窗口）时只按需加载工作区运行时（延迟主窗，不唤醒主窗）、签发独立窗令牌并打开 `dock.html`；由 `true` 变 `false`（停靠到工作区侧边栏）时关闭独立窗并唤醒或聚焦工作区主窗；已拆出时修改 `transparent` / `titlebar` 会实时应用到现有独立窗（系统标题栏与边框、透明背景与 CSS 自绘毛玻璃/不透明背景），`transparent` 默认 `true`、`titlebar` 默认 `false`；独立窗口可在主窗关闭后继续运行。
 

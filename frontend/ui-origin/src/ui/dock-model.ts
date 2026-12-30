@@ -9,20 +9,11 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import { launcherIconUrl } from "@src/ui/launcher-icon";
 
-/// 默认分类标签标识：插件、Weblet、分屏预设、程序启动器、隐藏。
-export const DEFAULT_DOCK_CATEGORY_IDS = [
-  "plugin",
-  "weblet",
-  "preset",
-  "launcher",
-  "hidden",
-] as const;
+/// 默认分类标签标识：插件、Weblet、分屏预设、程序启动器，固定存在且不可删除。
+export const DEFAULT_DOCK_CATEGORY_IDS = ["plugin", "weblet", "preset", "launcher"] as const;
 
 /// 默认分类标签标识联合类型。
 export type DockDefaultCategoryId = (typeof DEFAULT_DOCK_CATEGORY_IDS)[number];
-
-/// 隐藏分类标识。
-export const HIDDEN_CATEGORY_ID = "hidden";
 
 /// 插件坞中的一个可见入口。
 export type DockEntry =
@@ -180,15 +171,12 @@ export function dockEntryCustomCategory(config: DockConfig, entry: DockEntry): s
   return found?.category_id ?? null;
 }
 
-/// 条目归属的用户标签：隐藏标签优先，其次自定义分类；都没有返回 null。
-export function dockEntryUserTag(config: DockConfig, entry: DockEntry): string | null {
-  if (isDockEntryHidden(config, entry)) {
-    return HIDDEN_CATEGORY_ID;
-  }
-  return dockEntryCustomCategory(config, entry);
+/// 条目的有效分类：归属自定义分类时独占该分类，否则按类型归入默认分类。
+export function dockEntryEffectiveCategory(config: DockConfig, entry: DockEntry): string {
+  return dockEntryCustomCategory(config, entry) ?? dockEntryDefaultCategory(entry);
 }
 
-/// 分类标签完整顺序：按用户顺序排列默认分类与自定义分类，缺失的默认分类与自定义分类补齐到末尾。
+/// 分类标签完整顺序：按用户顺序排列默认分类与自定义分类，缺失的默认分类与自定义分类补齐到末尾；旧数据里的隐藏标识被忽略。
 export function dockCategoryOrder(config: DockConfig): string[] {
   const known = new Set<string>(DEFAULT_DOCK_CATEGORY_IDS);
   for (const category of config.categories) {
@@ -213,26 +201,19 @@ export function dockCategoryOrder(config: DockConfig): string[] {
   return result;
 }
 
-/// 条目是否属于指定分类：隐藏条目只属于隐藏分类；其余条目属于默认分类与已归属的自定义分类。
+/// 条目是否属于指定分类：隐藏条目不属于任何分类；其余条目只属于有效分类（单选独占）。
 export function dockEntryBelongsToCategory(
   config: DockConfig,
   entry: DockEntry,
   categoryId: string,
 ): boolean {
-  const hidden = isDockEntryHidden(config, entry);
-  if (categoryId === HIDDEN_CATEGORY_ID) {
-    return hidden;
-  }
-  if (hidden) {
+  if (isDockEntryHidden(config, entry)) {
     return false;
   }
-  if (categoryId === dockEntryDefaultCategory(entry)) {
-    return true;
-  }
-  return dockEntryCustomCategory(config, entry) === categoryId;
+  return dockEntryEffectiveCategory(config, entry) === categoryId;
 }
 
-/// 按分类筛选条目，保持原有顺序。
+/// 按分类筛选条目，保持原有顺序；隐藏条目不会出现在任何分类中。
 export function filterDockEntriesByCategory(
   entries: DockEntry[],
   categoryId: string,
@@ -241,14 +222,16 @@ export function filterDockEntriesByCategory(
   return entries.filter((entry) => dockEntryBelongsToCategory(config, entry, categoryId));
 }
 
-/// 插件坞分组：按分类标签顺序分组（跳过隐藏分类），空分类不输出；隐藏条目不出现在插件坞。
+/// 两个条目是否属于同一分类（供拖拽排序判断组内移动）。
+export function sameDockCategory(config: DockConfig, left: DockEntry, right: DockEntry): boolean {
+  return dockEntryEffectiveCategory(config, left) === dockEntryEffectiveCategory(config, right);
+}
+
+/// 插件坞分组：按分类标签顺序分组，空分类不输出；隐藏条目不出现在插件坞。
 export function groupDockEntries(entries: DockEntry[], config: DockConfig): DockGroup[] {
   const visible = entries.filter((entry) => !isDockEntryHidden(config, entry));
   const groups: DockGroup[] = [];
   for (const categoryId of dockCategoryOrder(config)) {
-    if (categoryId === HIDDEN_CATEGORY_ID) {
-      continue;
-    }
     const groupEntries = visible.filter((entry) =>
       dockEntryBelongsToCategory(config, entry, categoryId),
     );
@@ -280,21 +263,33 @@ export function withDockCategoryCollapsed(
   return { ...config, collapsed: Array.from(next) };
 }
 
-/// 设置条目的用户标签：null 表示清除，`hidden` 表示隐藏，其余为自定义分类标识；默认分类固定不变。
-export function withDockEntryTag(
+/// 设置条目的分类归属（单选独占）：null 清除自定义归属回到默认分类，否则移入指定的自定义分类。
+export function withDockEntryCategory(
   config: DockConfig,
   entry: DockEntry,
-  tag: string | null,
+  categoryId: string | null,
 ): DockConfig {
   const item: DockItem = { kind: entry.kind, id: entry.id };
-  const hidden = config.hidden.filter((existing) => !sameDockItem(existing, item));
   const assignments = config.assignments.filter((existing) => !sameDockItem(existing.item, item));
-  if (tag === HIDDEN_CATEGORY_ID) {
-    hidden.push(item);
-  } else if (tag !== null) {
-    assignments.push({ item, category_id: tag });
+  const known = config.categories.some((category) => category.category_id === categoryId);
+  if (categoryId !== null && known) {
+    assignments.push({ item, category_id: categoryId });
   }
-  return { ...config, hidden, assignments };
+  return { ...config, assignments };
+}
+
+/// 设置条目隐藏状态（独立可见性开关，不影响分类归属）。
+export function withDockEntryHidden(
+  config: DockConfig,
+  entry: DockEntry,
+  hidden: boolean,
+): DockConfig {
+  const item: DockItem = { kind: entry.kind, id: entry.id };
+  const nextHidden = config.hidden.filter((existing) => !sameDockItem(existing, item));
+  if (hidden) {
+    nextHidden.push(item);
+  }
+  return { ...config, hidden: nextHidden };
 }
 
 /// 新增自定义分类：追加到分类列表与标签顺序末尾。
