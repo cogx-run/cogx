@@ -130,6 +130,10 @@ pub const HOST_METHODS: &[MethodSpec] = &[
         "workspace.files.open_window",
         "在独立预览窗口打开工作区文件",
     ),
+    MethodSpec::host(
+        "workspace.files.reveal",
+        "在系统文件管理器中显示并选中工作区文件",
+    ),
     MethodSpec::host("workspace.tabs.list", "读取工作区标签页列表与激活项"),
     MethodSpec::host("workspace.tabs.activate", "激活工作区指定标签页"),
     MethodSpec::host("workspace.tabs.close", "关闭工作区指定标签页"),
@@ -148,7 +152,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("plugin.config.save", "保存插件配置"),
     MethodSpec::host("plugin.run", "按目标模式运行、聚焦或切换插件"),
     MethodSpec::host("plugin.close", "关闭插件实例"),
-    MethodSpec::host("plugin.restart", "按当前形态重启插件实例"),
+    MethodSpec::host("plugin.restart", "按当前或指定形态彻底重启插件实例"),
     MethodSpec::host("plugin.delete", "删除私有插件源码"),
     MethodSpec::host("plugin.clone", "克隆插件为新的私有插件"),
     MethodSpec::host(
@@ -239,6 +243,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
         "ui.open_control_settings",
         "打开控制中心并定位到工作区设置页面",
     ),
+    MethodSpec::host("ui.open_workshop", "打开控制中心并定位到 CogX 工坊首页"),
     // window：宿主窗口控制与开发者工具
     MethodSpec::host("window.minimize", "最小化当前宿主窗口"),
     MethodSpec::host("window.toggle_maximize", "切换当前宿主窗口最大化状态"),

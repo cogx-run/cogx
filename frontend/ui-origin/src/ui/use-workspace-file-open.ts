@@ -15,12 +15,14 @@ export interface WorkspaceFileOpenActions {
   fileOpen: Ref<FileOpenPreferences>;
   /// 加载启动器与工作区规则。
   load(): Promise<void>;
-  /// 取指定文件后缀配置的启动器列表。
+  /// 取指定文件生效的启动器列表：通用打开方式在前，后缀规则在后。
   openersFor(path: string): LauncherView[];
   /// 用指定启动器打开文件。
   openWith(path: string, launcherId: string): Promise<void>;
   /// 用系统默认程序打开文件。
   openWithSystem(path: string): Promise<void>;
+  /// 在系统文件管理器中显示并选中文件。
+  reveal(path: string): Promise<void>;
   /// 在独立窗口打开文件。
   openWindow(path: string): Promise<void>;
 }
@@ -31,7 +33,7 @@ export function useWorkspaceFileOpen(
   workspaceId: string,
 ): WorkspaceFileOpenActions {
   const launchers = ref<LauncherView[]>([]);
-  const fileOpen = ref<FileOpenPreferences>({ rules: [] });
+  const fileOpen = ref<FileOpenPreferences>({ default_launchers: [], rules: [] });
 
   async function load(): Promise<void> {
     const [launcherResult, detail] = await Promise.all([
@@ -44,11 +46,16 @@ export function useWorkspaceFileOpen(
 
   function openersFor(path: string): LauncherView[] {
     const rule = findFileOpenRule(fileOpen.value, fileExtensionOf(path));
-    if (rule === null) {
-      return [];
+    const ids: string[] = [...fileOpen.value.default_launchers];
+    if (rule !== null) {
+      for (const id of rule.launchers) {
+        if (!ids.includes(id)) {
+          ids.push(id);
+        }
+      }
     }
     const result: LauncherView[] = [];
-    for (const id of rule.launchers) {
+    for (const id of ids) {
       const launcher = launchers.value.find((item) => item.launcher_id === id);
       if (launcher !== undefined) {
         result.push(launcher);
@@ -69,9 +76,13 @@ export function useWorkspaceFileOpen(
     await client.api.workspace.files.open_with({ workspace_id: workspaceId, path });
   }
 
+  async function reveal(path: string): Promise<void> {
+    await client.api.workspace.files.reveal({ workspace_id: workspaceId, path });
+  }
+
   async function openWindow(path: string): Promise<void> {
     await client.api.workspace.files.open_window({ workspace_id: workspaceId, path });
   }
 
-  return { launchers, fileOpen, load, openersFor, openWith, openWithSystem, openWindow };
+  return { launchers, fileOpen, load, openersFor, openWith, openWithSystem, reveal, openWindow };
 }

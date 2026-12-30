@@ -26,7 +26,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     let initial_list = initial["result"]["launchers"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("launcher list missing"))?;
-    assert_eq!(initial_list.len(), 5);
+    assert_eq!(initial_list.len(), 2);
     assert!(
         initial_list
             .iter()
@@ -133,7 +133,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
         after["result"]["launchers"]
             .as_array()
             .map(|items| items.len()),
-        Some(5)
+        Some(2)
     );
 
     // 工作区打开方式接受任意非空启动器标识，空列表被拒绝
@@ -210,7 +210,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     .await?;
     assert_eq!(binary["result"]["kind"], "unsupported");
 
-    // 保存文件打开规则：固定 HTML 保留在最前，自定义后缀携带打开方式
+    // 保存文件打开规则：固定预览后缀保留在最前，通用打开方式与自定义后缀生效
     let saved = request(
         &mut host,
         3,
@@ -219,8 +219,9 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         json!({
             "workspace_id": "w-00",
             "file_open": {
+                "default_launchers": ["explorer"],
                 "rules": [
-                    { "extension": "PDF", "preview": false, "launchers": ["explorer"] },
+                    { "extension": "PDF", "preview": false, "launchers": ["terminal"] },
                     { "extension": ".txt", "preview": false, "launchers": [] }
                 ]
             }
@@ -228,19 +229,30 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    let rules = saved["result"]["workspace"]["preferences"]["file_open"]["rules"]
+    let file_open = &saved["result"]["workspace"]["preferences"]["file_open"];
+    assert_eq!(file_open["default_launchers"], json!(["explorer"]));
+    let rules = file_open["rules"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("file_open rules missing"))?;
-    assert_eq!(rules.len(), 4);
+    assert_eq!(rules.len(), 67);
     assert_eq!(rules[0]["extension"], ".html");
     assert_eq!(rules[0]["fixed"], true);
     assert_eq!(rules[0]["preview"], true);
     assert_eq!(rules[1]["extension"], ".htm");
-    assert_eq!(rules[2]["extension"], ".pdf");
-    assert_eq!(rules[2]["fixed"], false);
-    assert_eq!(rules[2]["launchers"], json!(["explorer"]));
+    let pdf_rule = rules
+        .iter()
+        .find(|rule| rule["extension"] == ".pdf")
+        .ok_or_else(|| anyhow::anyhow!("pdf rule missing"))?;
+    assert_eq!(pdf_rule["fixed"], false);
+    assert_eq!(pdf_rule["launchers"], json!(["terminal"]));
+    let txt_rule = rules
+        .iter()
+        .find(|rule| rule["extension"] == ".txt")
+        .ok_or_else(|| anyhow::anyhow!("txt rule missing"))?;
+    assert_eq!(txt_rule["fixed"], true);
+    assert_eq!(txt_rule["preview"], true);
 
-    // 已配置打开方式与关闭预览的文本文件返回占位并携带启动器标识
+    // 已配置打开方式的二进制文件返回占位并携带合并后的启动器标识；文本文件默认预览
     let pdf = request(
         &mut host,
         4,
@@ -250,7 +262,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(pdf["result"]["kind"], "unsupported");
-    assert_eq!(pdf["result"]["openers"], json!(["explorer"]));
+    assert_eq!(pdf["result"]["openers"], json!(["explorer", "terminal"]));
     let text = request(
         &mut host,
         5,
@@ -259,8 +271,8 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "readme.txt" }),
     )
     .await?;
-    assert_eq!(text["result"]["kind"], "unsupported");
-    assert_eq!(text["result"]["openers"], json!([]));
+    assert_eq!(text["result"]["kind"], "text");
+    assert_eq!(text["result"]["openers"], json!(["explorer"]));
 
     // 系统默认打开在测试环境静默成功；不存在的启动器返回 NOT_FOUND
     let system = request(

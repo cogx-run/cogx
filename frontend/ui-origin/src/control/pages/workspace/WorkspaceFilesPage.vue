@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 工作区 → 文件管理：配置固定 HTML 预览与自定义后缀的内置预览、打开方式多选列表。
+// 工作区 → 文件打开方式：配置通用打开方式、固定预览后缀与自定义后缀的预览开关和打开方式。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import type { FileOpenPreferences } from "@cogx/shared/types/FileOpenPreferences";
 import type { FileOpenRule } from "@cogx/shared/types/FileOpenRule";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { errorMessage } from "@cogx/ui-api";
@@ -30,10 +31,11 @@ const launchers = ref<LauncherView[]>([]);
 const pendingAction = ref<string | null>(null);
 const newExtension = ref("");
 
-// 规则列表由后端规范化提供，固定预览后缀带 fixed 标记并始终排在最前。
-const allRules = computed<FileOpenRule[]>(
-  () => selectedWorkspace.value?.preferences.file_open.rules ?? [],
+// 文件打开配置：通用打开方式 + 固定/自定义后缀规则。
+const fileOpen = computed<FileOpenPreferences>(
+  () => selectedWorkspace.value?.preferences.file_open ?? { default_launchers: [], rules: [] },
 );
+const allRules = computed<FileOpenRule[]>(() => fileOpen.value.rules);
 const fixedRules = computed(() => allRules.value.filter((rule) => rule.fixed));
 const customRules = computed(() => allRules.value.filter((rule) => !rule.fixed));
 
@@ -52,8 +54,8 @@ useActivePage({
   refresh: loadLaunchers,
 });
 
-// 保存规则列表并刷新工作区视图；成功返回 true。
-async function saveRules(nextRules: FileOpenRule[]): Promise<boolean> {
+// 保存完整文件打开配置并刷新工作区视图；成功返回 true。
+async function savePreferences(next: FileOpenPreferences): Promise<boolean> {
   const workspace = selectedWorkspace.value;
   if (workspace === null || pendingAction.value !== null) {
     return false;
@@ -63,7 +65,7 @@ async function saveRules(nextRules: FileOpenRule[]): Promise<boolean> {
   try {
     await api.workspace.update({
       workspace_id: workspace.workspace_id,
-      file_open: { rules: nextRules },
+      file_open: next,
     });
     await store.refreshWorkspaces(workspace.workspace_id);
     return true;
@@ -77,17 +79,21 @@ async function saveRules(nextRules: FileOpenRule[]): Promise<boolean> {
 
 // 更新指定后缀规则的局部字段。
 function patchRule(extension: string, patch: Partial<FileOpenRule>): void {
-  const next = allRules.value.map((rule) => {
+  const nextRules = allRules.value.map((rule) => {
     if (rule.extension !== extension) {
       return rule;
     }
     return { ...rule, ...patch };
   });
-  void saveRules(next);
+  void savePreferences({ ...fileOpen.value, rules: nextRules });
 }
 
 function setLaunchers(rule: FileOpenRule, launcherIds: string[]): void {
   patchRule(rule.extension, { launchers: launcherIds });
+}
+
+function setDefaultLaunchers(launcherIds: string[]): void {
+  void savePreferences({ ...fileOpen.value, default_launchers: launcherIds });
 }
 
 function togglePreview(rule: FileOpenRule, next: boolean): void {
@@ -101,27 +107,55 @@ function removeRule(rule: FileOpenRule): void {
   if (rule.fixed) {
     return;
   }
-  const next = allRules.value.filter((item) => item.extension !== rule.extension);
-  void saveRules(next);
+  const nextRules = allRules.value.filter((item) => item.extension !== rule.extension);
+  void savePreferences({ ...fileOpen.value, rules: nextRules });
 }
 
-// 添加自定义后缀：校验格式与重复后写入规则列表并清空输入框。
-async function addRule(): Promise<void> {
-  const extension = normalizeExtensionInput(newExtension.value);
-  if (extension === null) {
+// 批量添加自定义后缀：支持英文/中文逗号与空白分隔，一次添加多个。
+async function addRules(): Promise<void> {
+  const tokens = newExtension.value
+    .split(/[,，\s]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (tokens.length === 0) {
     notice.value = t("workspaceFiles.invalidExtension");
     return;
   }
-  if (allRules.value.some((rule) => rule.extension === extension)) {
-    notice.value = t("workspaceFiles.duplicateExtension");
+  const added: FileOpenRule[] = [];
+  let invalid = false;
+  let duplicate = false;
+  for (const token of tokens) {
+    const extension = normalizeExtensionInput(token);
+    if (extension === null) {
+      invalid = true;
+      continue;
+    }
+    if (
+      allRules.value.some((rule) => rule.extension === extension) ||
+      added.some((rule) => rule.extension === extension)
+    ) {
+      duplicate = true;
+      continue;
+    }
+    added.push({ extension, fixed: false, preview: false, launchers: [] });
+  }
+  if (added.length === 0) {
+    if (duplicate && !invalid) {
+      notice.value = t("workspaceFiles.duplicateExtension");
+    } else {
+      notice.value = t("workspaceFiles.invalidExtension");
+    }
     return;
   }
-  const saved = await saveRules([
-    ...allRules.value,
-    { extension, fixed: false, preview: false, launchers: [] },
-  ]);
+  const saved = await savePreferences({
+    ...fileOpen.value,
+    rules: [...allRules.value, ...added],
+  });
   if (saved) {
     newExtension.value = "";
+    if (invalid) {
+      notice.value = t("workspaceFiles.invalidExtension");
+    }
   }
 }
 </script>
@@ -133,6 +167,32 @@ async function addRule(): Promise<void> {
     :description="t('workspaceFiles.desc')"
   >
     <template v-if="selectedWorkspace !== null">
+      <SectionCard
+        block="cogx-page-workspace-files__default-card"
+        :title="t('workspaceFiles.defaultTitle')"
+        :description="t('workspaceFiles.defaultDesc')"
+      >
+        <div
+          class="cogx-page-workspace-files__row flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3 py-2"
+        >
+          <div
+            class="cogx-page-workspace-files__row-main flex min-w-0 flex-wrap items-center gap-2"
+          >
+            <Badge variant="secondary">{{ t("workspaceFiles.defaultBadge") }}</Badge>
+            <span class="text-xs text-muted-foreground">{{
+              t("workspaceFiles.defaultLabel")
+            }}</span>
+          </div>
+          <FileOpenLauncherPicker
+            :launchers="launchers"
+            extension="*"
+            :model-value="fileOpen.default_launchers"
+            :disabled="pendingAction !== null"
+            @update:model-value="setDefaultLaunchers"
+          />
+        </div>
+      </SectionCard>
+
       <SectionCard
         block="cogx-page-workspace-files__fixed-card"
         :title="t('workspaceFiles.fixedTitle')"
@@ -230,17 +290,17 @@ async function addRule(): Promise<void> {
         <div class="cogx-page-workspace-files__add-row mt-3 flex flex-wrap items-center gap-2">
           <Input
             v-model="newExtension"
-            class="cogx-page-workspace-files__add-input max-w-48"
+            class="cogx-page-workspace-files__add-input max-w-72"
             :placeholder="t('workspaceFiles.addPlaceholder')"
             :disabled="pendingAction !== null"
-            @keyup.enter="addRule"
+            @keyup.enter="addRules"
           />
           <Button
             variant="outline"
             size="sm"
             bem="cogx-page-workspace-files__add-button"
             :loading="pendingAction !== null"
-            @click="addRule"
+            @click="addRules"
           >
             <PhPlus class="cogx-page-workspace-files__add-icon size-3.5" />
             {{ t("workspaceFiles.addAction") }}

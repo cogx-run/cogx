@@ -36,6 +36,11 @@ function openSystem(): void {
   void fileOpen.openWithSystem(props.path).catch(reportError);
 }
 
+function reveal(): void {
+  notice.value = null;
+  void fileOpen.reveal(props.path).catch(reportError);
+}
+
 void fileOpen.load().catch(reportError);
 
 const eventDisposers = [
@@ -67,12 +72,13 @@ onBeforeUnmount(() => {
         :show-open-window="false"
         @open-with="openWith"
         @open-system="openSystem"
+        @reveal="reveal"
       />
     </ContextMenu>
     <Alert
       v-if="notice !== null"
       variant="destructive"
-      class="shrink-0 rounded-none border-x-0 border-t-0 px-4 py-2"
+      class="cogx-file-window__toast fixed bottom-4 right-4 z-[200] w-auto max-w-sm rounded-md px-3 py-2 shadow-lg"
     >
       <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
     </Alert>

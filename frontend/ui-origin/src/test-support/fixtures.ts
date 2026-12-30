@@ -72,6 +72,7 @@ export function makeWorkspace(id: string): WorkspaceView {
       keep_tabs_on_close: true,
       auto_start: [],
       file_open: {
+        default_launchers: [],
         rules: [
           { extension: ".html", fixed: true, preview: true, launchers: [] },
           { extension: ".htm", fixed: true, preview: true, launchers: [] },

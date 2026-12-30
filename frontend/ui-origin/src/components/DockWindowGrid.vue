@@ -7,6 +7,7 @@ import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { t } from "@src/i18n";
+import { Button } from "@src/components/ui/button";
 import {
   buildDockEntries,
   buildDockItemsAfterReorder,
@@ -35,6 +36,7 @@ const emit = defineEmits<{
   "open-preset-detail": [preset: PresetView];
   "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
   "stop-preset": [preset: PresetView];
+  discover: [];
 }>();
 
 const draggedKey = ref<string | null>(null);
@@ -136,11 +138,15 @@ function onDrop(entry: DockEntry, event: DragEvent): void {
         />
       </ContextMenu>
     </template>
-    <p
+    <Button
       v-if="props.ready !== false && entries.length === 0"
-      class="cogx-dock-window-grid__empty col-span-full py-3 text-center text-xs text-muted-foreground"
+      variant="outline"
+      size="sm"
+      bem="cogx-dock-window-grid__discover-button"
+      class="cogx-dock-window-grid__discover"
+      @click="emit('discover')"
     >
-      {{ t("dockUi.empty") }}
-    </p>
+      {{ t("dockUi.discover") }}
+    </Button>
   </div>
 </template>

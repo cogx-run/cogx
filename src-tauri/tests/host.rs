@@ -112,7 +112,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     .await?;
     assert_eq!(added["ok"], true);
     assert_eq!(added["result"]["plugin"]["record"]["added"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["enabled"], false);
+    assert_eq!(added["result"]["plugin"]["record"]["enabled"], true);
     // 打开工作区已产生过推送，跳过它们直到本次添加到工作区触发的插件变化推送
     let mut found_plugin_push = false;
     for _ in 0..4 {

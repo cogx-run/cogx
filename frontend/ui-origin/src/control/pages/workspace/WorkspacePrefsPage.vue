@@ -50,7 +50,7 @@ const openWithSummary = computed(() => {
     const found = launchers.value.find((item) => item.launcher_id === value);
     names.push(found !== undefined ? found.name : value);
   }
-  return names.join(" · ");
+  return names.join("、");
 });
 const autoStartTargets = computed<StartupTarget[]>(
   () => selectedWorkspace.value?.preferences.auto_start ?? [],
@@ -293,15 +293,16 @@ function closeWithPlugins(): void {
         >
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button
-                variant="outline"
-                size="sm"
-                bem="cogx-page-workspace-prefs__open-with-button"
-                class="w-64 justify-between"
+              <button
+                type="button"
+                class="cogx-page-workspace-prefs__open-with-button cogx-hover cogx-hover--subtle flex min-h-8 w-64 flex-wrap items-center rounded-md border border-input bg-background px-2 py-1 text-left text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 :disabled="selectedWorkspace.missing || pendingAction === 'prefs'"
               >
-                <span class="truncate">{{ openWithSummary }}</span>
-              </Button>
+                <span
+                  class="cogx-page-workspace-prefs__open-with-text whitespace-normal break-words"
+                  >{{ openWithSummary }}</span
+                >
+              </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="min-w-44">
               <DropdownMenuItem

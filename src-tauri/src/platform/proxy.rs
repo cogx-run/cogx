@@ -5,6 +5,20 @@ pub fn system_proxy() -> anyhow::Result<Option<String>> {
     imp::system_proxy()
 }
 
+// 解析注册表开关值：兼容十进制 `1` 与十六进制 `0x1` 两种输出。
+fn registry_flag_enabled(raw: &str) -> bool {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if let Some(hex) = trimmed.strip_prefix("0x") {
+        return u64::from_str_radix(hex, 16)
+            .map(|value| value != 0)
+            .unwrap_or(false);
+    }
+    trimmed
+        .parse::<u64>()
+        .map(|value| value != 0)
+        .unwrap_or(false)
+}
+
 // 把主机与端口拼成合法代理地址；主机本身带协议时直接保留。
 fn build_proxy_url(host: &str, port: Option<&str>, scheme: &str) -> Option<String> {
     let trimmed = host.trim();
@@ -25,6 +39,7 @@ mod imp {
     use std::process::Command;
 
     use super::build_proxy_url;
+    use super::registry_flag_enabled;
     use crate::platform::process::hide_console_window;
 
     const INTERNET_SETTINGS_KEY: &str =
@@ -93,7 +108,7 @@ mod imp {
     /// Windows 读取 Internet Settings 中的 ProxyEnable 与 ProxyServer。
     pub(super) fn system_proxy() -> anyhow::Result<Option<String>> {
         let enabled = query_registry_value("ProxyEnable").unwrap_or_else(|| "0".to_string());
-        if enabled.trim() != "1" {
+        if !registry_flag_enabled(&enabled) {
             return Ok(None);
         }
         let Some(server) = query_registry_value("ProxyServer") else {
@@ -166,5 +181,37 @@ mod imp {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_proxy_url;
+    use super::registry_flag_enabled;
+
+    // 覆盖：注册表开关值兼容十进制与十六进制输出。
+    #[test]
+    fn parses_registry_flag_values() {
+        assert!(registry_flag_enabled("1"));
+        assert!(registry_flag_enabled("0x1"));
+        assert!(registry_flag_enabled(" 0X1 "));
+        assert!(!registry_flag_enabled("0"));
+        assert!(!registry_flag_enabled("0x0"));
+        assert!(!registry_flag_enabled(""));
+        assert!(!registry_flag_enabled("bad"));
+    }
+
+    // 覆盖：代理地址拼接自动补协议与端口。
+    #[test]
+    fn builds_proxy_url_with_scheme_and_port() {
+        assert_eq!(
+            build_proxy_url("127.0.0.1", Some("7890"), "http").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            build_proxy_url("http://127.0.0.1:7890", Some("8080"), "http").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(build_proxy_url("  ", None, "http"), None);
     }
 }

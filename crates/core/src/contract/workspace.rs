@@ -38,32 +38,101 @@ pub struct FileOpenRule {
     pub launchers: Vec<String>,
 }
 
+/// 固定预览后缀：HTML 原生支持的图片、音视频与文本/代码格式，始终存在且默认启用 CogX 预览。
+pub const FIXED_PREVIEW_EXTENSIONS: &[&str] = &[
+    ".html",
+    ".htm",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".bmp",
+    ".ico",
+    ".svg",
+    ".avif",
+    ".mp3",
+    ".wav",
+    ".ogg",
+    ".m4a",
+    ".flac",
+    ".aac",
+    ".mp4",
+    ".webm",
+    ".ogv",
+    ".mov",
+    ".txt",
+    ".md",
+    ".markdown",
+    ".json",
+    ".xml",
+    ".csv",
+    ".log",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".css",
+    ".scss",
+    ".less",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".vue",
+    ".py",
+    ".rs",
+    ".go",
+    ".java",
+    ".kt",
+    ".c",
+    ".h",
+    ".cpp",
+    ".hpp",
+    ".cs",
+    ".sh",
+    ".bash",
+    ".ps1",
+    ".bat",
+    ".cmd",
+    ".sql",
+    ".graphql",
+    ".env",
+    ".conf",
+    ".cfg",
+    ".properties",
+    ".tex",
+    ".srt",
+    ".vtt",
+];
+
 /// 工作区文件打开方式配置。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct FileOpenPreferences {
-    /// 按后缀配置的规则列表；`.html` / `.htm` 固定存在且始终可预览。
+    /// 通用打开方式：任何文件都可用这些启动器打开。
+    pub default_launchers: Vec<String>,
+    /// 按后缀配置的规则列表；固定预览后缀始终存在且默认启用预览。
     pub rules: Vec<FileOpenRule>,
 }
 
 impl Default for FileOpenPreferences {
     fn default() -> Self {
+        let mut rules: Vec<FileOpenRule> = Vec::with_capacity(FIXED_PREVIEW_EXTENSIONS.len());
+        for extension in FIXED_PREVIEW_EXTENSIONS {
+            rules.push(FileOpenRule {
+                extension: (*extension).to_string(),
+                fixed: true,
+                preview: true,
+                launchers: Vec::new(),
+            });
+        }
         Self {
-            rules: vec![
-                FileOpenRule {
-                    extension: ".html".to_string(),
-                    fixed: true,
-                    preview: true,
-                    launchers: Vec::new(),
-                },
-                FileOpenRule {
-                    extension: ".htm".to_string(),
-                    fixed: true,
-                    preview: true,
-                    launchers: Vec::new(),
-                },
-            ],
+            default_launchers: Vec::new(),
+            rules,
         }
     }
 }
@@ -174,6 +243,10 @@ pub enum WorkspaceFilePreviewKind {
     Image,
     /// HTML 文本，由前端沙箱 iframe 渲染并禁用脚本。
     Html,
+    /// 音频 data URL，由前端 audio 元素播放。
+    Audio,
+    /// 视频 data URL，由前端 video 元素播放。
+    Video,
     /// 二进制、超出预览上限或已关闭预览，只显示占位与打开方式。
     Unsupported,
 }
@@ -188,7 +261,7 @@ pub struct WorkspaceFilePreviewResult {
     pub content: String,
     /// 文件字节数。
     pub size: u64,
-    /// 该后缀配置的打开方式启动器标识列表。
+    /// 该后缀生效的打开方式启动器标识列表：通用打开方式在前，后缀规则在后。
     #[serde(default)]
     pub openers: Vec<String>,
 }

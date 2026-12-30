@@ -5,12 +5,14 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { WorkspaceTabView } from "@cogx/shared/types/WorkspaceTabView";
+import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { t } from "@src/i18n";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { WorkspaceFrames } from "@src/pages/workspace/frames";
 import PresetViewport from "@src/components/PresetViewport.vue";
+import { Button } from "@src/components/ui/button";
 import FilePreview from "@src/components/workspace/FilePreview.vue";
 
 const props = defineProps<{
@@ -26,7 +28,38 @@ const props = defineProps<{
 const emit = defineEmits<{
   "open-plugin": [pluginId: string];
   "reopen-slot": [presetId: string, pluginId: string];
+  error: [error: unknown];
 }>();
+
+// 空态按钮：跳转到工作区插件管理页。
+async function openPluginManager(): Promise<void> {
+  try {
+    await props.client.api.ui.open_control_settings({
+      workspace_id: props.workspaceId,
+      panel: "plugins",
+    });
+  } catch (error) {
+    emit("error", error);
+  }
+}
+
+// 空态按钮：跳转到 CogX 工坊首页。
+async function openWorkshop(): Promise<void> {
+  try {
+    await props.client.api.ui.open_workshop();
+  } catch (error) {
+    emit("error", error);
+  }
+}
+
+// 空态按钮：用系统资源管理器打开工作区目录。
+async function openWorkspaceDir(): Promise<void> {
+  try {
+    await props.client.api.workspace.open_dir({ workspace_id: props.workspaceId });
+  } catch (error) {
+    emit("error", error);
+  }
+}
 
 const frameHost = ref<HTMLElement | null>(null);
 let frames: WorkspaceFrames | null = null;
@@ -170,6 +203,34 @@ onBeforeUnmount(() => {
         <p class="cogx-workspace-tabs-content__empty-desc max-w-md text-sm text-muted-foreground">
           {{ t("workspacePage.emptyDesc") }}
         </p>
+        <div
+          class="cogx-workspace-tabs-content__empty-actions flex flex-wrap items-center justify-center gap-2"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            bem="cogx-workspace-tabs-content__empty-plugins-button"
+            @click="openPluginManager"
+          >
+            {{ t("workspacePage.emptyPluginsAction") }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            bem="cogx-workspace-tabs-content__empty-workshop-button"
+            @click="openWorkshop"
+          >
+            {{ t("workspacePage.emptyDiscoverAction") }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            bem="cogx-workspace-tabs-content__empty-open-dir-button"
+            @click="openWorkspaceDir"
+          >
+            {{ t("workspacePage.emptyOpenDirAction") }}
+          </Button>
+        </div>
       </div>
     </div>
   </div>

@@ -39,7 +39,9 @@ const emit = defineEmits<{
   "open-file": [path: string, name: string];
   "open-with": [path: string, launcherId: string];
   "open-system": [path: string];
+  reveal: [path: string];
   "open-window": [path: string];
+  discover: [];
 }>();
 
 const { t } = useI18n();
@@ -173,6 +175,7 @@ onBeforeUnmount(() => {
               emit('run-preset-mode', preset, mode)
           "
           @stop-preset="(preset: PresetView) => emit('stop-preset', preset)"
+          @discover="() => emit('discover')"
         />
       </div>
     </div>
@@ -212,6 +215,7 @@ onBeforeUnmount(() => {
           @open-file="(path: string, name: string) => emit('open-file', path, name)"
           @open-with="(path: string, launcherId: string) => emit('open-with', path, launcherId)"
           @open-system="(path: string) => emit('open-system', path)"
+          @reveal="(path: string) => emit('reveal', path)"
           @open-window="(path: string) => emit('open-window', path)"
         />
       </div>

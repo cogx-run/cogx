@@ -50,6 +50,7 @@ export const routes = {
       open: "workspace.files.open",
       open_with: "workspace.files.open_with",
       open_window: "workspace.files.open_window",
+      reveal: "workspace.files.reveal",
     },
     tabs: {
       list: "workspace.tabs.list",
@@ -198,6 +199,7 @@ export const routes = {
     detail: "ui.detail",
     select: "ui.select",
     open_control_settings: "ui.open_control_settings",
+    open_workshop: "ui.open_workshop",
   },
   window: {
     minimize: "window.minimize",

@@ -218,7 +218,7 @@ function selectDomainTab(id: string): void {
     return;
   }
   if (id === "workshop") {
-    store.switchDomain("workshop", null);
+    store.switchDomain("workshop", null, "home");
     return;
   }
   if (id.startsWith("workspace:")) {
@@ -262,9 +262,6 @@ function resolvePage(
   menu: string,
 ): { component: Component; props: Record<string, unknown> } | null {
   if (domain.value === "global") {
-    if (menu === "launchers") {
-      return { component: WorkshopPlaceholderPage, props: { title: menuLabel(menu) } };
-    }
     const component = GLOBAL_PAGES[menu] ?? GlobalWorkspacePage;
     return { component, props: {} };
   }

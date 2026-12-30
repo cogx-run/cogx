@@ -70,6 +70,7 @@ import type { PluginInstanceResult } from "@cogx/shared/types/PluginInstanceResu
 import type { PluginListParams } from "@cogx/shared/types/PluginListParams";
 import type { PluginListResult } from "@cogx/shared/types/PluginListResult";
 import type { PluginResult } from "@cogx/shared/types/PluginResult";
+import type { PluginRestartParams } from "@cogx/shared/types/PluginRestartParams";
 import type { PluginRunParams } from "@cogx/shared/types/PluginRunParams";
 import type { PluginScopedParams } from "@cogx/shared/types/PluginScopedParams";
 import type { PluginUpdateParams } from "@cogx/shared/types/PluginUpdateParams";
@@ -178,6 +179,7 @@ export interface HostMethodMap {
   "workspace.files.open": HostMethodContract<WorkspaceFileOpenParams, WorkspaceTabsResult>;
   "workspace.files.open_with": HostMethodContract<WorkspaceFileOpenWithParams, OkResult>;
   "workspace.files.open_window": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
+  "workspace.files.reveal": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
   "workspace.tabs.list": HostMethodContract<WorkspaceIdParams, WorkspaceTabsResult>;
   "workspace.tabs.activate": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
   "workspace.tabs.close": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
@@ -196,7 +198,7 @@ export interface HostMethodMap {
   "plugin.config.save": HostMethodContract<PluginConfigSaveParams, PluginConfigResult>;
   "plugin.run": HostMethodContract<PluginRunParams, PluginResult>;
   "plugin.close": HostMethodContract<PluginScopedParams, OkResult>;
-  "plugin.restart": HostMethodContract<PluginScopedParams, PluginResult>;
+  "plugin.restart": HostMethodContract<PluginRestartParams, PluginResult>;
   "plugin.delete": HostMethodContract<PluginScopedParams, RemovedResult>;
   "plugin.clone": HostMethodContract<PluginCloneParams, PluginResult>;
   "plugin.open_source_dir": HostMethodContract<PluginScopedParams, OkResult>;
@@ -290,6 +292,7 @@ export interface HostMethodMap {
   "ui.detail": HostMethodContract<UiDetailParams, UiDetailView>;
   "ui.select": HostMethodContract<UiSelectParams, OkResult>;
   "ui.open_control_settings": HostMethodContract<ControlSettingsOpenParams, OkResult>;
+  "ui.open_workshop": HostMethodContract<void, OkResult>;
 
   "window.minimize": HostMethodContract<void, OkResult>;
   "window.toggle_maximize": HostMethodContract<void, WindowStateResult>;

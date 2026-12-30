@@ -11,6 +11,7 @@ use cogx_core::contract::PluginConfigSaveParams;
 use cogx_core::contract::PluginListParams;
 use cogx_core::contract::PluginListResult;
 use cogx_core::contract::PluginMode;
+use cogx_core::contract::PluginRestartParams;
 use cogx_core::contract::PluginResult;
 use cogx_core::contract::PluginRunParams;
 use cogx_core::contract::PluginScopedParams;
@@ -228,15 +229,23 @@ pub(super) async fn handle_plugin_run(
     result_value(PluginResult { plugin })
 }
 
-/// 按当前形态重启插件实例。
+/// 按当前或指定形态彻底重启插件实例：关闭旧展示面、重读磁盘数据后重新启动。
 pub(super) async fn handle_plugin_restart(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.restart")?;
+    let parsed: PluginRestartParams = parse_params(params, "plugin.restart")?;
+    let monitors = if parsed.mode == Some(PluginMode::Wallpaper) {
+        crate::platform::display::list_monitors(state.app_handle.as_ref())
+    } else {
+        Vec::new()
+    };
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let mode = parsed.mode;
     let plugin = state
         .core
-        .call(move |core| core.restart_plugin(&parsed.workspace_id, &parsed.plugin_id))
+        .call(move |core| core.restart_plugin_mode(&workspace_id, &plugin_id, mode, &monitors))
         .await??;
     result_value(PluginResult { plugin })
 }

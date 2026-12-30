@@ -168,6 +168,43 @@ pub(super) async fn handle_window_state(
     })
 }
 
+/// 打开控制中心并定位到 CogX 工坊首页。
+pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.update("global".to_string(), None);
+    }
+    let data = json!({
+        "workspace_id": "",
+        "plugin_id": null,
+        "preset_id": null,
+        "panel": "workshop-home",
+    });
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "control.locate",
+        "OK",
+        Some("panel=workshop-home"),
+    );
+    let port = state.port;
+    state
+        .core
+        .call(move |core| {
+            core.emit_settings_open(data);
+            crate::server::theme::push_theme_links(
+                core,
+                port,
+                None,
+                Some(cogx_core::CONTROL_WINDOW_LABEL),
+            );
+            core.request_window(WindowRequest::OpenControl);
+        })
+        .await?;
+    result_value(OkResult { ok: true })
+}
+
 /// 打开控制中心并定位到指定工作区页面；插件定位由 `settings-open` 推送携带。
 ///
 /// Rust 在打开窗口前把控制中心主题上下文切到目标工作区，首次 HTML 直接注入该工作区主题；

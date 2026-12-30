@@ -112,6 +112,7 @@ host_methods! {
     "workspace.files.open_window" => {
         workspace_files::handle_workspace_files_open_window(state, params)
     },
+    "workspace.files.reveal" => workspace_files::handle_workspace_files_reveal(state, params),
     "workspace.tabs.list" => workspace_files::handle_workspace_tabs_list(state, params),
     "workspace.tabs.activate" => workspace_files::handle_workspace_tabs_activate(state, params),
     "workspace.tabs.close" => workspace_files::handle_workspace_tabs_close(state, params),
@@ -143,6 +144,7 @@ host_methods! {
     "settings.update" => settings::handle_settings_update(state, params),
     "ui.select" => theme::handle_ui_select(state, params),
     "ui.open_control_settings" => window::handle_window_open_control_settings(state, params),
+    "ui.open_workshop" => window::handle_window_open_workshop(state),
     "window.devtools.open" => ui::handle_window_devtools_open(state, identity, params),
     "window.minimize" => window::handle_window_minimize(state, identity, params),
     "window.toggle_maximize" => window::handle_window_toggle_maximize(state, identity, params),

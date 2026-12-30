@@ -344,6 +344,19 @@ pub struct PluginRunParams {
     pub mode: Option<PluginMode>,
 }
 
+/// `plugin.restart` 请求：按当前或指定形态彻底重启插件实例。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export, optional_fields)]
+pub struct PluginRestartParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 目标插件标识。
+    pub plugin_id: PluginId,
+    /// 重启后的目标运行形态；缺省沿用当前形态。
+    #[serde(default)]
+    pub mode: Option<PluginMode>,
+}
+
 /// `detail.open` 请求：打开插件详情、分屏预设编辑或说明书独立窗口。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]

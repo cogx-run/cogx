@@ -236,6 +236,8 @@ pub struct PermissionEntriesResult {
 pub struct LauncherListResult {
     /// 合并内置、系统扫描与手动添加后的启动器列表。
     pub launchers: Vec<LauncherView>,
+    /// 是否已经执行过系统扫描；为 false 时界面可自动触发一次扫描。
+    pub scanned: bool,
 }
 
 /// `launcher.add` / `launcher.update` 响应：单个启动器最新视图。

@@ -70,15 +70,15 @@
     "plugins": "插件管理",
     "presets": "分屏预设",
     "dock": "插件坞",
-    "import": "导入插件",
+    "import": "源码导入",
     "data": "数据管理",
     "trash": "工作区回收站",
     "workshopHome": "首页",
     "aiHelper": "AI助手",
     "wallpaperMode": "壁纸模式",
-    "launchers": "启动器管理",
+    "launchers": "启动器",
     "proxy": "网络代理",
-    "files": "文件管理"
+    "files": "文件打开方式"
   },
   "switcher": {
     "global": "全局管理",
@@ -176,8 +176,8 @@
     "entryEmpty": "还没有随 CogX 启动的条目。",
     "noWorkspace": "还没有可用的工作区，请先登记工作区。",
     "loadingTargets": "正在加载目标…",
-    "autostartLabel": "随系统登录自动启动 CogX",
-    "autostartDesc": "应用级随系统登录启动，与上面的随 CogX 启动条目互不替代。",
+    "autostartLabel": "CogX 开机自动启动",
+    "autostartDesc": "随系统登录自动启动 CogX，与上面的随 CogX 启动条目互不替代。",
     "autostartOnNotice": "已开启开机自启",
     "autostartOffNotice": "已关闭开机自启"
   },
@@ -196,8 +196,8 @@
     "hint": "只作用于 Rust 侧请求，例如插件 fetch 与后续在线源下载；WebView 仍跟随系统代理。"
   },
   "globalLaunchers": {
-    "title": "启动器管理",
-    "desc": "管理可用于打开工作区目录与文件的外部应用；内置常用项，支持扫描系统已安装应用与手动添加。",
+    "title": "启动器",
+    "desc": "管理当前系统已安装的应用与手动添加的软件；标注可打开目录或文件后，会出现在工作区打开方式与文件打开方式下拉框中。",
     "scan": "扫描系统应用",
     "add": "添加启动器",
     "addFile": "选择程序文件",
@@ -357,16 +357,15 @@
   },
   "globalCache": {
     "title": "缓存管理",
-    "desc": "查看与清理导入缓存会话；删除缓存不影响已导入的插件与主题。",
-    "total": "缓存总计 {size} · {sessions} 个导入会话",
+    "desc": "管理 CogX 缓存区：查看导入插件与主题时留下的缓存文件，可对缓存记录再次导入到工作区或直接删除；删除缓存不影响已导入的插件与主题。",
+    "total": "缓存总计 {size} · {count} 条导入缓存",
     "unread": "尚未读取缓存占用",
-    "noOpenWorkspace": "无已打开工作区",
     "importTo": "导入到 {name}（{id}）",
-    "reimportTarget": "再次导入到",
+    "reimportTarget": "选择工作区",
     "refresh": "刷新缓存",
-    "empty": "没有匹配的导入缓存会话。",
+    "empty": "没有匹配的导入缓存。",
     "statusAll": "全部状态",
-    "searchPlaceholder": "搜索来源名、暂存编号或类型",
+    "searchPlaceholder": "搜索来源名、缓存编号或类型",
     "colSource": "来源",
     "colType": "类型",
     "colStatus": "状态",
@@ -375,8 +374,8 @@
     "colActions": "操作",
     "reimport": "再次导入",
     "delete": "删除",
-    "deletedNotice": "已删除缓存会话 {name}",
-    "pickWorkspace": "请先打开一个目标工作区，再再次导入",
+    "deletedNotice": "已删除缓存 {name}",
+    "pickWorkspace": "请选择要导入的目标工作区",
     "importFailed": "导入失败",
     "statusUploading": "上传中",
     "statusUploaded": "等待解压",
@@ -386,10 +385,19 @@
     "statusFailed": "准备失败",
     "statusImported": "已导入",
     "statusImportFailed": "导入失败",
-    "statusCorrupted": "会话记录损坏",
+    "statusCorrupted": "缓存记录损坏",
     "prevPage": "上一页",
     "nextPage": "下一页",
-    "pageSummary": "第 {page} / {pages} 页 · 共 {total} 条"
+    "pageSummary": "第 {page} / {pages} 页 · 共 {total} 条",
+    "pickWorkspacePlaceholder": "选择工作区",
+    "reimportDialogTitle": "再次导入缓存",
+    "reimportDialogDesc": "选择目标工作区后，将把这份缓存重新导入为工作区插件或主题。",
+    "infoSource": "来源：{name}",
+    "infoType": "类型：{kind}",
+    "infoSize": "大小：{size}",
+    "infoStatus": "状态：{status}",
+    "cancel": "取消",
+    "reimportConfirm": "再次导入"
   },
   "workshopMount": {
     "title": "登记挂载源",
@@ -602,7 +610,7 @@
     "attachAction": "停靠到工作区侧边栏",
     "appearanceTitle": "形态设置",
     "formLabel": "窗口形态",
-    "entriesTitle": "插件与分屏预设",
+    "entriesTitle": "插件坞条目",
     "transparentLabel": "透明背景",
     "transparentDesc": "开启后独立插件坞窗口使用透明背景与毛玻璃效果；关闭后使用不透明背景。",
     "titlebarLabel": "系统标题栏",
@@ -621,8 +629,8 @@
     "detach": "独立窗口打开"
   },
   "workspaceImport": {
-    "title": "导入插件",
-    "desc": "{name} · 拖入或选择 zip、html 与文件夹批量导入，支持读取系统剪贴板"
+    "title": "源码导入",
+    "desc": "{name} · 拖入或选择 .zip、.html 与文件夹批量导入，支持读取系统剪贴板"
   },
   "workspaceData": {
     "title": "数据管理",
@@ -676,13 +684,13 @@
     "loadMore": "加载更多"
   },
   "importPanel": {
-    "title": "导入插件",
+    "title": "源码导入",
     "importButton": "导入",
     "importButtonCount": "导入（{count}）",
     "dropLine": "拖入 .zip、.html 或文件夹",
     "dropSub": "文件先读取到本机缓存区，再导入工作区",
-    "pickZip": "压缩包",
-    "pickHtml": "HTML",
+    "pickZip": ".zip",
+    "pickHtml": ".html",
     "pickFolder": "文件夹",
     "titlePlaceholder": "插件标题（自动读取）",
     "namePlaceholder": "插件目录名（可选）",
@@ -749,12 +757,15 @@
     "openWorkspaceDir": "打开工作区",
     "search": "搜索插件与文件",
     "presetFallback": "分屏预设",
-    "emptyTitle": "还没有打开的插件",
-    "emptyDesc": "在左侧插件坞点击插件或分屏预设图标即可打开；添加到工作区、启停与分屏预设配置在 CogX 控制中心管理。",
+    "emptyTitle": "还没有打开的文件或插件",
+    "emptyDesc": "在左侧插件坞点击插件或分屏预设图标；在文件列表中点击查看文件；",
     "missingWorkspace": "缺少工作区参数，无法打开主窗。",
     "bootMissingBootstrap": "CogX 工作区初始化失败：缺少宿主引导数据。",
     "bootFailed": "CogX 工作区启动失败：{message}",
-    "closeAllTabs": "关闭全部标签"
+    "closeAllTabs": "关闭全部标签",
+    "emptyPluginsAction": "插件管理",
+    "emptyDiscoverAction": "发现插件",
+    "emptyOpenDirAction": "打开工作区"
   },
   "workspaceSearch": {
     "title": "搜索插件与工作区文件",
@@ -787,9 +798,9 @@
     "restart": "重启",
     "openSourceDir": "打开源码目录",
     "runModeTitle": "运行形态",
-    "runDock": "以 Dock 模式运行",
-    "runSolo": "以 Solo 模式运行",
-    "runWallpaper": "以壁纸模式运行",
+    "runDock": "以 Dock 模式启动",
+    "runSolo": "以 Solo 模式启动",
+    "runWallpaper": "以壁纸模式启动",
     "preferencesTitle": "行为与外观",
     "permissionsTitle": "授权与配额",
     "dataTitle": "数据管理",
@@ -806,7 +817,10 @@
     "readmeTitle": "说明书",
     "readmeEmpty": "该插件没有提供说明书。",
     "showInTaskbarHint": "Solo 与 Weblet 窗口默认不在任务栏显示，可按需开启。",
-    "webletFixedHint": "Weblet 固定使用系统标题栏且不透明；可在下方控制是否显示在任务栏。"
+    "webletFixedHint": "Weblet 固定使用系统标题栏且不透明；可在下方控制是否显示在任务栏。",
+    "runDockRestart": "以 Dock 模式重启",
+    "runSoloRestart": "以 Solo 模式重启",
+    "runWallpaperRestart": "以壁纸模式重启"
   },
   "presetDetail": {
     "newTitle": "新建分屏预设",
@@ -820,17 +834,17 @@
   },
   "workspacePreview": {
     "unsupportedTitle": "暂不支持预览此文件",
-    "unsupportedDesc": "文件大小 {size}，格式 {ext}；当前只支持文本、代码、Markdown、HTML 与图片预览。",
+    "unsupportedDesc": "文件大小 {size}，格式 {ext}；CogX 无法直接预览该格式，可使用下方打开方式。",
     "noExtension": "无后缀",
-    "noOpenersHint": "还没有为此后缀配置打开方式，可在工作区设置 → 文件管理中添加。"
+    "noOpenersHint": "还没有为此后缀配置打开方式，可用系统默认方式打开，或到「文件打开方式」中配置。",
+    "fileManagerAction": "文件管理"
   },
   "fileMenu": {
     "openPreview": "在标签页打开",
     "openWith": "用 {name} 打开",
-    "openFolder": "在系统文件管理器中打开",
-    "openSystem": "用系统默认打开",
-    "openWindow": "在独立窗口打开",
-    "noOpeners": "未配置打开方式"
+    "openFolder": "在资源管理器中显示",
+    "openSystem": "用系统默认方式打开",
+    "openWindow": "在独立窗口中打开"
   },
   "filePage": {
     "missingParams": "缺少工作区或文件路径参数，无法打开文件预览窗口。",
@@ -838,25 +852,29 @@
     "bootFailed": "CogX 文件预览启动失败：{message}"
   },
   "workspaceFiles": {
-    "title": "文件管理",
-    "desc": "配置各文件后缀是否使用 CogX 内置预览，以及用哪些启动器打开；右键文件或在独立窗口可直接选择打开方式。",
-    "fixedTitle": "固定预览后缀",
-    "fixedDesc": "HTML 文件始终在沙箱 iframe 中预览并禁用脚本；可为其补充外部打开方式。",
-    "fixedPreviewBadge": "内置预览 · 禁用脚本",
+    "title": "文件打开方式",
+    "desc": "配置通用打开方式与各文件后缀的打开方式；右键菜单会列出全部已配置的打开方式，系统默认打开、资源管理器显示与独立窗口打开始终可用。",
+    "fixedTitle": "默认预览后缀",
+    "fixedDesc": "HTML 原生支持的图片、音视频与文本/代码格式，默认使用 CogX 内置预览；可额外选择打开方式。",
+    "fixedPreviewBadge": "内置预览",
     "customTitle": "自定义后缀",
-    "customDesc": "为其它文件后缀配置预览开关与打开方式；未配置规则时文本与图片仍使用默认预览。",
+    "customDesc": "为其它文件后缀配置 CogX 预览开关与打开方式；不支持预览的格式会列出已配置的打开方式。",
     "empty": "还没有自定义后缀，在下方输入后缀添加。",
     "openersLabel": "打开方式",
-    "openersNone": "未配置打开方式",
+    "openersNone": "未选择",
     "openersEmpty": "没有匹配该后缀的启动器",
     "previewLabel": "CogX 预览",
-    "addPlaceholder": "例如 .pdf",
+    "addPlaceholder": "例如 .pdf,.docx 或 .jpg,.jpeg,png",
     "addAction": "添加后缀",
     "delete": "删除",
-    "invalidExtension": "请输入有效后缀，例如 .pdf",
+    "invalidExtension": "请输入有效后缀，例如 .pdf,.docx",
     "duplicateExtension": "该后缀已存在",
-    "hint": "预览：文本、代码、Markdown、HTML 与图片在 CogX 内只读预览；关闭“CogX 预览”或遇到不支持的格式时，预览区会显示已配置的打开方式与系统默认打开。启动器能力可在全局管理 → 启动器管理中维护。",
-    "pickWorkspace": "请先通过标题栏标签选择工作区。"
+    "hint": "通用打开方式对任何文件生效；各后缀可单独配置打开方式，右键文件时全部列出。系统默认打开、在资源管理器中显示与在独立窗口中打开始终可用。",
+    "pickWorkspace": "请先通过标题栏标签选择工作区。",
+    "defaultTitle": "通用打开方式",
+    "defaultDesc": "对任何文件都生效的打开方式，会显示在所有文件的右键菜单中。",
+    "defaultBadge": "通用",
+    "defaultLabel": "适用于所有文件"
   },
   "dockPage": {
     "missingWorkspace": "缺少工作区参数，无法打开插件坞。",
@@ -870,7 +888,6 @@
     "bootFailed": "CogX 分屏预设启动失败：{message}"
   },
   "dockUi": {
-    "empty": "暂无入口",
     "more": "更多",
     "allPlugins": "全部入口",
     "close": "关闭",
@@ -884,15 +901,19 @@
     "tagWeblet": "网页小窗",
     "tagPreset": "分屏预设",
     "tagInPreset": "预设：{name}",
-    "tagModeWallpaper": "壁纸模式"
+    "tagModeWallpaper": "壁纸模式",
+    "discover": "发现插件"
   },
   "dockMenu": {
     "viewDetail": "查看详情",
-    "runDock": "以 Dock 模式运行/重启",
-    "runSolo": "以 Solo 模式运行/重启",
-    "runWallpaper": "以壁纸模式运行/重启",
+    "runDock": "以 Dock 模式启动",
+    "runSolo": "以 Solo 模式启动",
+    "runWallpaper": "以壁纸模式启动",
     "stop": "停止运行",
-    "notRunning": "未运行"
+    "notRunning": "未运行",
+    "runDockRestart": "以 Dock 模式重启",
+    "runSoloRestart": "以 Solo 模式重启",
+    "runWallpaperRestart": "以壁纸模式重启"
   },
   "presetView": {
     "emptySlot": "空槽位",

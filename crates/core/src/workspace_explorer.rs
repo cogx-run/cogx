@@ -24,6 +24,8 @@ use crate::storage::list_entries_raw;
 
 /// 只读预览允许的最大文件字节数：2 MB。
 pub const MAX_PREVIEW_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// 音视频预览允许的最大文件字节数：16 MB。
+pub const MAX_PREVIEW_MEDIA_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 工作区搜索默认返回条数。
 pub const DEFAULT_SEARCH_LIMIT: usize = 50;
@@ -37,7 +39,7 @@ const MAX_SEARCH_DEPTH: usize = 12;
 const MAX_SEARCH_SNIPPET_CHARS: usize = 160;
 
 /// 图片扩展名与 MIME 类型映射。
-const IMAGE_TYPES: [(&str, &str); 8] = [
+const IMAGE_TYPES: [(&str, &str); 9] = [
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
     ("jpeg", "image/jpeg"),
@@ -46,6 +48,25 @@ const IMAGE_TYPES: [(&str, &str); 8] = [
     ("bmp", "image/bmp"),
     ("ico", "image/x-icon"),
     ("svg", "image/svg+xml"),
+    ("avif", "image/avif"),
+];
+
+/// 音频扩展名与 MIME 类型映射。
+const AUDIO_TYPES: [(&str, &str); 6] = [
+    ("mp3", "audio/mpeg"),
+    ("wav", "audio/wav"),
+    ("ogg", "audio/ogg"),
+    ("m4a", "audio/mp4"),
+    ("flac", "audio/flac"),
+    ("aac", "audio/aac"),
+];
+
+/// 视频扩展名与 MIME 类型映射。
+const VIDEO_TYPES: [(&str, &str); 4] = [
+    ("mp4", "video/mp4"),
+    ("webm", "video/webm"),
+    ("ogv", "video/ogg"),
+    ("mov", "video/quicktime"),
 ];
 
 /// 列出工作区单层目录：不隐藏 `.` 开头条目，跳过符号链接，目录在前按名称升序，超过上限截断。
@@ -134,13 +155,19 @@ pub fn unsupported_workspace_preview(
     })
 }
 
-/// 读取工作区文件预览：文本按 UTF-8 纯文本返回，图片转 data URL，其余或超大文件返回占位类型。
+/// 读取工作区文件预览：图片与音视频转 data URL，文本按 UTF-8 返回，其余或超大文件返回占位类型。
 pub fn read_workspace_preview(
     root: &Path,
     relative: &str,
 ) -> anyhow::Result<WorkspaceFilePreviewResult> {
     let (resolved, validated, size) = resolve_workspace_file(root, relative)?;
-    if size > MAX_PREVIEW_FILE_BYTES {
+    let media = media_type_for_path(&validated);
+    let limit = if media.is_some() {
+        MAX_PREVIEW_MEDIA_BYTES
+    } else {
+        MAX_PREVIEW_FILE_BYTES
+    };
+    if size > limit {
         return Ok(WorkspaceFilePreviewResult {
             kind: WorkspaceFilePreviewKind::Unsupported,
             content: String::new(),
@@ -157,10 +184,10 @@ pub fn read_workspace_preview(
             )))
         }
     })?;
-    if let Some((_, mime)) = image_type_for_path(&validated) {
+    if let Some((kind, mime)) = media {
         let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
         return Ok(WorkspaceFilePreviewResult {
-            kind: WorkspaceFilePreviewKind::Image,
+            kind,
             content: format!("data:{mime};base64,{encoded}"),
             size,
             openers: Vec::new(),
@@ -362,13 +389,23 @@ fn is_html_path(path: &str) -> bool {
     matches!(extension.to_ascii_lowercase().as_str(), "html" | "htm")
 }
 
-// 按扩展名判断图片类型；非图片返回 None。
-fn image_type_for_path(path: &str) -> Option<(&'static str, &'static str)> {
+// 按扩展名判断图片、音频或视频类型；非媒体返回 None。
+fn media_type_for_path(path: &str) -> Option<(WorkspaceFilePreviewKind, &'static str)> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
     for (ext, mime) in IMAGE_TYPES {
         if ext == extension {
-            return Some((ext, mime));
+            return Some((WorkspaceFilePreviewKind::Image, mime));
+        }
+    }
+    for (ext, mime) in AUDIO_TYPES {
+        if ext == extension {
+            return Some((WorkspaceFilePreviewKind::Audio, mime));
+        }
+    }
+    for (ext, mime) in VIDEO_TYPES {
+        if ext == extension {
+            return Some((WorkspaceFilePreviewKind::Video, mime));
         }
     }
     None

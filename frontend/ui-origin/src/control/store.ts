@@ -125,6 +125,10 @@ export function createControlStore(client: HostClient): ControlStore {
 
   // 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
   function applySettingsOpen(data: HostEventMap["settings-open"]): void {
+    if (data.panel === "workshop-home") {
+      switchDomain("workshop", null, "home");
+      return;
+    }
     const workspaceId = data.workspace_id;
     if (workspaceId.length === 0) {
       return;

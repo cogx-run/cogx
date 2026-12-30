@@ -118,6 +118,18 @@ onMounted(() => {
     :title="t('globalStartup.title')"
     :description="t('globalStartup.desc')"
   >
+    <SettingRow
+      :title="t('globalStartup.autostartLabel')"
+      :description="t('globalStartup.autostartDesc')"
+    >
+      <Checkbox
+        id="cogx-global-autostart"
+        :model-value="autostart"
+        :disabled="loading || togglingAutostart"
+        @update:model-value="toggleAutostart($event === true)"
+      />
+    </SettingRow>
+
     <SectionCard
       block="cogx-page-global-startup__control-card"
       :title="t('globalStartup.controlSectionTitle')"
@@ -172,17 +184,5 @@ onMounted(() => {
         />
       </div>
     </SectionCard>
-
-    <SettingRow
-      :title="t('globalStartup.autostartLabel')"
-      :description="t('globalStartup.autostartDesc')"
-    >
-      <Checkbox
-        id="cogx-global-autostart"
-        :model-value="autostart"
-        :disabled="loading || togglingAutostart"
-        @update:model-value="toggleAutostart($event === true)"
-      />
-    </SettingRow>
   </PageShell>
 </template>

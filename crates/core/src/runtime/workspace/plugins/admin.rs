@@ -37,8 +37,14 @@ impl CoreRuntime {
         } else {
             patch.default_mode.map(Some)
         };
+        // 添加到工作区时默认启用；显式传入 enabled 时以显式值为准。
+        let enabled_update = match patch.enabled {
+            Some(value) => Some(value),
+            None if patch.added == Some(true) => Some(true),
+            None => None,
+        };
         let has_patch = patch.added.is_some()
-            || patch.enabled.is_some()
+            || enabled_update.is_some()
             || patch.auto_reload.is_some()
             || patch.navbar.is_some()
             || default_mode_update.is_some();
@@ -65,7 +71,7 @@ impl CoreRuntime {
                 );
             }
         }
-        if patch.enabled.is_some() {
+        if enabled_update.is_some() {
             let source = plugin_id.source()?;
             if source.is_built_in() {
                 if runtime.scanned_plugin(plugin_id).is_none() {
@@ -92,7 +98,7 @@ impl CoreRuntime {
         }
         let store_patch = PluginPatch {
             added: patch.added,
-            enabled: patch.enabled,
+            enabled: enabled_update,
             auto_reload: patch.auto_reload,
             navbar: patch.navbar,
             default_mode: default_mode_update,
@@ -128,7 +134,7 @@ impl CoreRuntime {
                 Some(format!("added={added}").as_str()),
             );
         }
-        if let Some(enabled) = patch.enabled {
+        if let Some(enabled) = enabled_update {
             self.logger.log_system(
                 "info",
                 Some(workspace_id),

@@ -41,6 +41,7 @@ const adding = ref(false);
 const deletingId = ref<string | null>(null);
 const editing = ref<LauncherView | null>(null);
 const savingEdit = ref(false);
+const autoScanned = ref(false);
 
 const sortedLaunchers = computed(() => {
   const items = [...launchers.value];
@@ -60,6 +61,10 @@ async function load(): Promise<void> {
   try {
     const result = await api.launcher.list();
     launchers.value = result.launchers;
+    if (!result.scanned && !autoScanned.value) {
+      autoScanned.value = true;
+      void rescan(true);
+    }
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
@@ -67,18 +72,24 @@ async function load(): Promise<void> {
   }
 }
 
-async function rescan(): Promise<void> {
+async function rescan(silent = false): Promise<void> {
   if (scanning.value) {
     return;
   }
   scanning.value = true;
-  notice.value = null;
+  if (!silent) {
+    notice.value = null;
+  }
   try {
     const result = await api.launcher.scan();
     launchers.value = result.launchers;
-    notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
+    if (!silent) {
+      notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
+    }
   } catch (error) {
-    notice.value = errorMessage(error);
+    if (!silent) {
+      notice.value = errorMessage(error);
+    }
   } finally {
     scanning.value = false;
   }
@@ -215,7 +226,7 @@ useActivePage({
         bem="cogx-page-global-launchers__scan-button"
         :loading="scanning"
         :disabled="adding"
-        @click="rescan"
+        @click="rescan()"
       >
         <PhArrowsClockwise class="cogx-page-global-launchers__scan-icon size-4" />
         {{ t("globalLaunchers.scan") }}

@@ -17,6 +17,11 @@ impl CoreRuntime {
         lock_recover(&self.launchers).sync_scanned(scanned)
     }
 
+    /// 是否已完成过至少一次系统扫描。
+    pub fn launcher_has_scanned(&self) -> bool {
+        lock_recover(&self.launchers).has_scanned()
+    }
+
     /// 按标识查找单个启动器；只查内置、手动与已缓存扫描项。
     pub fn launcher_find(&self, launcher_id: &str) -> Option<LauncherView> {
         lock_recover(&self.launchers).find(launcher_id)

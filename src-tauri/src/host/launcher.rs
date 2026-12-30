@@ -37,8 +37,11 @@ pub(super) async fn resolve_launchers(
 
 /// `launcher.list`：返回内置、已缓存扫描与手动添加合并后的启动器列表，不触发扫描。
 pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let launchers = state.core.call(|core| core.launcher_list()).await?;
-    result_value(LauncherListResult { launchers })
+    let (launchers, scanned) = state
+        .core
+        .call(|core| (core.launcher_list(), core.launcher_has_scanned()))
+        .await?;
+    result_value(LauncherListResult { launchers, scanned })
 }
 
 /// `launcher.scan`：强制重新扫描系统已安装应用并写入 Core 缓存后返回最新列表。
@@ -62,7 +65,10 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
         "SCANNED",
         Some(format!("count={}", launchers.len()).as_str()),
     );
-    result_value(LauncherListResult { launchers })
+    result_value(LauncherListResult {
+        launchers,
+        scanned: true,
+    })
 }
 
 /// `launcher.add`：解析手动路径后交给 Core 落盘并返回解析后的记录。

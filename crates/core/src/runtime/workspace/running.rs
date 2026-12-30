@@ -234,6 +234,52 @@ impl CoreRuntime {
         self.restart_plugin_with_options(workspace_id, plugin_id, options)
     }
 
+    /// 按目标形态彻底重启插件：同形态保留令牌重载磁盘数据，异形态原子切换，未运行直接启动。
+    ///
+    /// 重启时先关闭旧展示面，再从磁盘重新读取授权、配额与配置写入令牌表，最后按目标形态展示。
+    pub fn restart_plugin_mode(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+        mode: Option<PluginMode>,
+        monitors: &[WallpaperMonitor],
+    ) -> anyhow::Result<PluginView> {
+        let Some(target_mode) = mode else {
+            return self.restart_plugin(workspace_id, plugin_id);
+        };
+        let current = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .find_plugin(workspace_id, plugin_id)
+                .map(|(_, entry)| (entry.plugin_mode(), entry.display_id().map(str::to_string)))
+        };
+        let Some((Some(current_mode), current_display)) = current else {
+            return self.run_plugin_mode(workspace_id, plugin_id, Some(target_mode), monitors);
+        };
+        if current_mode == target_mode {
+            let options = WakeOptions {
+                force_mode: Some(target_mode),
+                notify_failure: true,
+                focus_when_running: true,
+                preserve_presentation: true,
+                wallpaper_display_id: current_display,
+                ..WakeOptions::default()
+            };
+            return self.restart_plugin_with_options(workspace_id, plugin_id, options);
+        }
+        if target_mode == PluginMode::Wallpaper {
+            self.terminate_plugin_instance(workspace_id, plugin_id);
+            self.start_wallpaper_target(
+                workspace_id,
+                WallpaperTargetKind::Plugin,
+                plugin_id.as_str(),
+                monitors,
+            )?;
+            return self.plugin_view(workspace_id, plugin_id);
+        }
+        self.switch_plugin_mode(workspace_id, plugin_id, target_mode)
+    }
+
     /// 存储用量达到配额 85% 时请求弹出提示窗；同一插件同一配额只提示一次。
     pub fn maybe_warn_storage_quota(
         &self,

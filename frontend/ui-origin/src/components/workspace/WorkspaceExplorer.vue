@@ -28,6 +28,7 @@ const emit = defineEmits<{
   "open-file": [path: string, name: string];
   "open-with": [path: string, launcherId: string];
   "open-system": [path: string];
+  reveal: [path: string];
   "open-window": [path: string];
 }>();
 const { t } = useI18n();
@@ -279,6 +280,7 @@ defineExpose({ refresh, rootLoading });
           @open-preview="emit('open-file', row.entry.path, row.entry.name)"
           @open-with="(launcherId: string) => emit('open-with', row.entry.path, launcherId)"
           @open-system="emit('open-system', row.entry.path)"
+          @reveal="emit('reveal', row.entry.path)"
           @open-window="emit('open-window', row.entry.path)"
         />
         <ContextMenuContent v-else bem="cogx-workspace-explorer__dir-menu">

@@ -24,6 +24,7 @@ import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
+  openWorkshop,
   openWorkspacePlugin,
   openWorkspacePreset,
   openWorkspaceSettings,
@@ -41,7 +42,6 @@ import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import SidebarSection from "@src/components/shell/SidebarSection.vue";
 import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
-import { Alert, AlertDescription } from "@src/components/ui/alert";
 import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 import WorkspaceRail from "@src/components/workspace/WorkspaceRail.vue";
@@ -286,10 +286,22 @@ function openFileWithSystem(path: string): void {
   void fileOpen.openWithSystem(path).catch(reportError);
 }
 
+// 在系统文件管理器中显示并选中文件。
+function revealFile(path: string): void {
+  notice.value = null;
+  void fileOpen.reveal(path).catch(reportError);
+}
+
 // 在独立预览窗口打开文件。
 function openFileInWindow(path: string): void {
   notice.value = null;
   void fileOpen.openWindow(path).catch(reportError);
+}
+
+// 跳转到 CogX 工坊首页。
+function handleOpenWorkshop(): void {
+  notice.value = null;
+  void openWorkshop(props.client.api).catch(reportError);
 }
 
 function chooseDockPlugin(plugin: PluginViewModel, closeOverlay: () => void): void {
@@ -518,6 +530,7 @@ onBeforeUnmount(() => {
             :openers="fileOpen.openersFor(fileTabPath(tab.id) ?? '')"
             @open-with="(launcherId: string) => openFileWith(fileTabPath(tab.id) ?? '', launcherId)"
             @open-system="openFileWithSystem(fileTabPath(tab.id) ?? '')"
+            @reveal="revealFile(fileTabPath(tab.id) ?? '')"
             @open-window="openFileInWindow(fileTabPath(tab.id) ?? '')"
           />
           <DockContextMenu
@@ -566,7 +579,9 @@ onBeforeUnmount(() => {
           @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
           @open-with="openFileWith"
           @open-system="openFileWithSystem"
+          @reveal="revealFile"
           @open-window="openFileInWindow"
+          @discover="handleOpenWorkshop"
         />
         <!-- 展开态：插件坞与文件列表按自身高度纵向展开，整个侧栏共用一个滚动条。 -->
         <div
@@ -608,6 +623,7 @@ onBeforeUnmount(() => {
               @open-preset-detail="handleOpenPresetDetail"
               @run-preset-mode="handleRunPresetMode"
               @stop-preset="handleStopPreset"
+              @discover="handleOpenWorkshop"
             />
           </SidebarSection>
           <SidebarSection
@@ -639,6 +655,7 @@ onBeforeUnmount(() => {
               @open-file="(path: string, name: string) => chooseFile(path, name, closeOverlay)"
               @open-with="openFileWith"
               @open-system="openFileWithSystem"
+              @reveal="revealFile"
               @open-window="openFileInWindow"
             />
           </SidebarSection>
@@ -698,13 +715,12 @@ onBeforeUnmount(() => {
       class="cogx-workspace-app__content relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
       data-cogx-workspace-content
     >
-      <Alert
+      <div
         v-if="notice !== null"
-        variant="destructive"
-        class="shrink-0 rounded-none border-x-0 border-t-0 px-4 py-2"
+        class="cogx-workspace-app__toast fixed bottom-4 right-4 z-[200] max-w-sm rounded-md border border-destructive/40 bg-destructive px-3 py-2 text-xs text-destructive-foreground shadow-lg"
       >
-        <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
-      </Alert>
+        {{ notice }}
+      </div>
       <WorkspaceTabsContent
         :client="client"
         :workspace-id="workspaceId"
@@ -715,6 +731,7 @@ onBeforeUnmount(() => {
         :presets="presets"
         @open-plugin="openPluginForReason"
         @reopen-slot="(presetId: string, pluginId: string) => reopenSlot(presetId, pluginId)"
+        @error="reportError"
       />
     </div>
   </HostShell>

@@ -193,6 +193,27 @@ pub(super) async fn handle_workspace_files_open_window(
     result_value(OkResult { ok: true })
 }
 
+/// `workspace.files.reveal`：在系统文件管理器中显示并选中工作区文件。
+pub(super) async fn handle_workspace_files_reveal(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.reveal")?;
+    let workspace_id = parsed.workspace_id.clone();
+    let (resolved, _name) =
+        resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
+    crate::platform::opener::reveal_in_file_manager(state.app_handle.as_ref(), &resolved)?;
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        None,
+        "workspace.files",
+        "REVEALED",
+        Some(format!("path={}", parsed.path).as_str()),
+    );
+    result_value(OkResult { ok: true })
+}
+
 /// `workspace.tabs.list`：读取工作区标签页列表与当前激活项。
 pub(super) async fn handle_workspace_tabs_list(
     state: &Arc<ServerState>,

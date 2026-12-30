@@ -12,6 +12,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
   closeWorkspacePlugin,
   closeWorkspacePreset,
+  openWorkshop,
   openWorkspacePlugin,
   openWorkspacePreset,
   runWorkspacePluginMode,
@@ -207,6 +208,16 @@ async function handleStopPreset(preset: PresetView): Promise<void> {
   }
 }
 
+// 插件坞空态按钮：跳转到 CogX 工坊首页。
+async function handleDiscover(): Promise<void> {
+  try {
+    notice.value = null;
+    await openWorkshop(props.client.api);
+  } catch (error) {
+    notice.value = errorMessage(error);
+  }
+}
+
 async function saveOrder(items: DockItem[]): Promise<void> {
   if (reordering.value) {
     return;
@@ -325,11 +336,12 @@ onBeforeUnmount(() => {
           @open-preset-detail="handleOpenPresetDetail"
           @run-preset-mode="handleRunPresetMode"
           @stop-preset="handleStopPreset"
+          @discover="handleDiscover"
         />
         <Alert
           v-if="notice !== null"
           variant="destructive"
-          class="absolute bottom-2 left-2 right-2 z-50 w-auto rounded-md px-2 py-1"
+          class="cogx-dock-window-app__toast absolute bottom-3 right-3 z-50 w-auto max-w-xs rounded-md px-2 py-1"
         >
           <AlertDescription class="text-xs text-destructive">{{ notice }}</AlertDescription>
         </Alert>

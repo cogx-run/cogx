@@ -1,10 +1,8 @@
 //! 工作区文件打开规则：后缀规范化、固定预览后缀与规则查询。
 
+use crate::contract::FIXED_PREVIEW_EXTENSIONS;
 use crate::contract::FileOpenPreferences;
 use crate::contract::FileOpenRule;
-
-/// 固定预览后缀：始终使用 CogX 内置预览（HTML 以禁用脚本的沙箱渲染）。
-pub const FIXED_PREVIEW_EXTENSIONS: [&str; 2] = [".html", ".htm"];
 
 /// 判断后缀是否为固定预览后缀。
 pub fn is_fixed_preview_extension(extension: &str) -> bool {
@@ -35,23 +33,44 @@ pub fn rule_for_extension(
     None
 }
 
-/// 规范化文件打开规则：后缀小写带点、去重，固定预览后缀强制可预览并排在最前。
+/// 计算指定后缀实际生效的打开方式：通用打开方式在前，后缀规则在后，去重保序。
+pub fn effective_openers(
+    preferences: &FileOpenPreferences,
+    extension: Option<&str>,
+) -> Vec<String> {
+    let mut result: Vec<String> = Vec::new();
+    for id in &preferences.default_launchers {
+        if !result.iter().any(|item| item == id) {
+            result.push(id.clone());
+        }
+    }
+    if let Some(rule) = rule_for_extension(preferences, extension) {
+        for id in &rule.launchers {
+            if !result.iter().any(|item| item == id) {
+                result.push(id.clone());
+            }
+        }
+    }
+    result
+}
+
+/// 规范化文件打开规则：固定预览后缀强制存在并排在最前，自定义后缀去重规范化。
 pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> FileOpenPreferences {
     let mut rules: Vec<FileOpenRule> = Vec::new();
     for fixed in FIXED_PREVIEW_EXTENSIONS {
-        let mut rule = FileOpenRule {
-            extension: fixed.to_string(),
-            fixed: true,
-            preview: true,
-            launchers: Vec::new(),
-        };
+        let mut launchers = Vec::new();
         for item in &preferences.rules {
-            if normalize_extension(&item.extension).as_deref() == Some(fixed) {
-                rule.launchers = normalize_launchers(&item.launchers);
+            if normalize_extension(&item.extension).as_deref() == Some(*fixed) {
+                launchers = normalize_launchers(&item.launchers);
                 break;
             }
         }
-        rules.push(rule);
+        rules.push(FileOpenRule {
+            extension: (*fixed).to_string(),
+            fixed: true,
+            preview: true,
+            launchers,
+        });
     }
     for item in &preferences.rules {
         let Some(extension) = normalize_extension(&item.extension) else {
@@ -70,7 +89,10 @@ pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> Fil
             launchers: normalize_launchers(&item.launchers),
         });
     }
-    FileOpenPreferences { rules }
+    FileOpenPreferences {
+        default_launchers: normalize_launchers(&preferences.default_launchers),
+        rules,
+    }
 }
 
 // 规范化单个后缀：去空白、小写、补前导点，拒绝路径分隔符与通配符。
@@ -114,6 +136,7 @@ fn normalize_launchers(values: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::effective_openers;
     use super::extension_of_path;
     use super::is_fixed_preview_extension;
     use super::normalize_file_open_preferences;
@@ -132,10 +155,11 @@ mod tests {
         assert_eq!(extension_of_path(".gitignore").as_deref(), None);
     }
 
-    // 覆盖：规范化保留固定 HTML 规则并置顶，自定义后缀去重且保留启动器配置。
+    // 覆盖：规范化保留全部固定预览规则并置顶，自定义后缀去重且保留启动器配置。
     #[test]
-    fn normalizes_rules_with_fixed_html_first() {
+    fn normalizes_rules_with_fixed_html_first() -> anyhow::Result<()> {
         let input = FileOpenPreferences {
+            default_launchers: vec!["explorer".to_string(), " explorer ".to_string()],
             rules: vec![
                 FileOpenRule {
                     extension: "PDF".to_string(),
@@ -164,24 +188,61 @@ mod tests {
             ],
         };
         let normalized = normalize_file_open_preferences(&input);
-        assert_eq!(normalized.rules.len(), 3);
+        let fixed_count = crate::contract::FIXED_PREVIEW_EXTENSIONS.len();
+        assert_eq!(normalized.rules.len(), fixed_count + 1);
+        assert_eq!(normalized.default_launchers, vec!["explorer".to_string()]);
         assert_eq!(normalized.rules[0].extension, ".html");
         assert!(normalized.rules[0].fixed);
         assert!(normalized.rules[0].preview);
         assert_eq!(normalized.rules[0].launchers, vec!["browser".to_string()]);
-        assert_eq!(normalized.rules[1].extension, ".htm");
-        assert!(normalized.rules[1].fixed);
-        assert!(normalized.rules[1].preview);
-        assert_eq!(normalized.rules[2].extension, ".pdf");
-        assert!(!normalized.rules[2].fixed);
-        assert!(!normalized.rules[2].preview);
-        assert_eq!(normalized.rules[2].launchers, vec!["a".to_string()]);
-        assert!(is_fixed_preview_extension(".html"));
+        let htm = normalized
+            .rules
+            .iter()
+            .find(|rule| rule.extension == ".htm")
+            .ok_or_else(|| anyhow::anyhow!(".htm missing"))?;
+        assert!(htm.fixed);
+        assert!(htm.preview);
+        let pdf = normalized
+            .rules
+            .iter()
+            .find(|rule| rule.extension == ".pdf")
+            .ok_or_else(|| anyhow::anyhow!(".pdf missing"))?;
+        assert!(!pdf.fixed);
+        assert!(!pdf.preview);
+        assert_eq!(pdf.launchers, vec!["a".to_string()]);
+        assert!(is_fixed_preview_extension(".png"));
         assert!(!is_fixed_preview_extension(".pdf"));
         assert_eq!(
             rule_for_extension(&normalized, Some(".pdf")).map(|rule| rule.extension),
             Some(".pdf".to_string())
         );
-        assert!(rule_for_extension(&normalized, Some(".txt")).is_none());
+        assert!(rule_for_extension(&normalized, Some(".txt")).is_some());
+        Ok(())
+    }
+
+    // 覆盖：生效打开方式合并通用打开方式与后缀规则并去重。
+    #[test]
+    fn merges_default_and_rule_openers() {
+        let preferences = FileOpenPreferences {
+            default_launchers: vec!["explorer".to_string(), "code".to_string()],
+            rules: vec![FileOpenRule {
+                extension: ".md".to_string(),
+                fixed: true,
+                preview: true,
+                launchers: vec!["code".to_string(), "obsidian".to_string()],
+            }],
+        };
+        assert_eq!(
+            effective_openers(&preferences, Some(".md")),
+            vec![
+                "explorer".to_string(),
+                "code".to_string(),
+                "obsidian".to_string()
+            ]
+        );
+        assert_eq!(
+            effective_openers(&preferences, Some(".bin")),
+            vec!["explorer".to_string(), "code".to_string()]
+        );
     }
 }

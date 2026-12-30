@@ -70,15 +70,15 @@
     "plugins": "Plugins",
     "presets": "Split Presets",
     "dock": "Plugin Dock",
-    "import": "Import Plugins",
+    "import": "Source import",
     "data": "Data",
     "trash": "Workspace Trash",
     "workshopHome": "Home",
     "aiHelper": "AI Assistant",
     "wallpaperMode": "Wallpaper Mode",
-    "launchers": "Launcher Management",
+    "launchers": "Launchers",
     "proxy": "Network Proxy",
-    "files": "File Management"
+    "files": "File open with"
   },
   "switcher": {
     "global": "Global Management",
@@ -176,8 +176,8 @@
     "entryEmpty": "No startup entries yet.",
     "noWorkspace": "No workspaces available. Register a workspace first.",
     "loadingTargets": "Loading targets…",
-    "autostartLabel": "Launch CogX at system login",
-    "autostartDesc": "Application-level autostart; independent from the startup entries above.",
+    "autostartLabel": "Launch CogX at system startup",
+    "autostartDesc": "Launch CogX automatically when signing in; independent from the startup entries above.",
     "autostartOnNotice": "Autostart enabled",
     "autostartOffNotice": "Autostart disabled"
   },
@@ -196,8 +196,8 @@
     "hint": "Only applies to Rust-side requests such as plugin fetch and future online source downloads; WebView still follows the system proxy."
   },
   "globalLaunchers": {
-    "title": "Launcher Management",
-    "desc": "Manage external apps that can open workspace folders and files. Built-in apps are included; scan installed system apps or add one manually.",
+    "title": "Launchers",
+    "desc": "Manage installed applications and manually added software; once marked as able to open directories or files, they appear in the workspace and file open-with dropdowns.",
     "scan": "Scan System Apps",
     "add": "Add Launcher",
     "addFile": "Choose Program File",
@@ -357,16 +357,15 @@
   },
   "globalCache": {
     "title": "Cache",
-    "desc": "View and clean import cache sessions; deleting cache does not affect imported plugins or themes.",
-    "total": "Cache total {size} · {sessions} import sessions",
-    "unread": "Cache usage not loaded yet",
-    "noOpenWorkspace": "No open workspaces",
+    "desc": "Manage the CogX cache area: view cached files left by plugin and theme imports, re-import a cache entry into a workspace or delete it; deleting a cache does not affect imported plugins or themes.",
+    "total": "Cache total {size} · {count} import cache entries",
+    "unread": "Cache usage not loaded",
     "importTo": "Import to {name} ({id})",
-    "reimportTarget": "Re-import to",
+    "reimportTarget": "Target workspace",
     "refresh": "Refresh cache",
-    "empty": "No matching import cache sessions.",
+    "empty": "No matching import cache.",
     "statusAll": "All statuses",
-    "searchPlaceholder": "Search source name, staging ID or type",
+    "searchPlaceholder": "Search source name, cache id or type",
     "colSource": "Source",
     "colType": "Type",
     "colStatus": "Status",
@@ -375,8 +374,8 @@
     "colActions": "Actions",
     "reimport": "Import again",
     "delete": "Delete",
-    "deletedNotice": "Cache session {name} deleted",
-    "pickWorkspace": "Open a target workspace before importing again",
+    "deletedNotice": "Deleted cache {name}",
+    "pickWorkspace": "Select a target workspace to import",
     "importFailed": "Import failed",
     "statusUploading": "Uploading",
     "statusUploaded": "Awaiting extraction",
@@ -386,10 +385,19 @@
     "statusFailed": "Preparation failed",
     "statusImported": "Imported",
     "statusImportFailed": "Import failed",
-    "statusCorrupted": "Corrupted session",
+    "statusCorrupted": "Cache record corrupted",
     "prevPage": "Previous",
     "nextPage": "Next",
-    "pageSummary": "Page {page} / {pages} · {total} entries"
+    "pageSummary": "Page {page} / {pages} · {total} entries",
+    "pickWorkspacePlaceholder": "Select workspace",
+    "reimportDialogTitle": "Re-import cache",
+    "reimportDialogDesc": "Select a target workspace to import this cache as plugins or themes again.",
+    "infoSource": "Source: {name}",
+    "infoType": "Type: {kind}",
+    "infoSize": "Size: {size}",
+    "infoStatus": "Status: {status}",
+    "cancel": "Cancel",
+    "reimportConfirm": "Re-import"
   },
   "workshopMount": {
     "title": "Register Mount Source",
@@ -602,7 +610,7 @@
     "attachAction": "Dock into Workspace Sidebar",
     "appearanceTitle": "Form Settings",
     "formLabel": "Window Form",
-    "entriesTitle": "Plugins & Presets",
+    "entriesTitle": "Dock entries",
     "transparentLabel": "Transparent Background",
     "transparentDesc": "When enabled, the standalone plugin dock window uses a transparent background with frosted glass; otherwise it uses an opaque background.",
     "titlebarLabel": "System Title Bar",
@@ -621,8 +629,8 @@
     "detach": "Open as Standalone Window"
   },
   "workspaceImport": {
-    "title": "Import Plugins",
-    "desc": "{name} · Drop or select zip, html, and folders for batch import, or read from system clipboard"
+    "title": "Source import",
+    "desc": "{name} · Drag or pick .zip, .html and folders for batch import, or read the clipboard"
   },
   "workspaceData": {
     "title": "Data",
@@ -676,13 +684,13 @@
     "loadMore": "Load more"
   },
   "importPanel": {
-    "title": "Import Plugins",
+    "title": "Source import",
     "importButton": "Import",
     "importButtonCount": "Import ({count})",
     "dropLine": "Drop .zip, .html, or folders",
     "dropSub": "Files are staged locally first, then imported into the workspace",
-    "pickZip": "Zip",
-    "pickHtml": "HTML",
+    "pickZip": ".zip",
+    "pickHtml": ".html",
     "pickFolder": "Folder",
     "titlePlaceholder": "Plugin title (auto)",
     "namePlaceholder": "Plugin directory name (optional)",
@@ -749,12 +757,15 @@
     "openWorkspaceDir": "Open Workspace",
     "search": "Search Plugins and Files",
     "presetFallback": "Split Preset",
-    "emptyTitle": "No plugins open yet",
-    "emptyDesc": "Click a plugin or split preset icon in the left dock to open it; adding to workspace, start/stop and split preset settings are managed in CogX Control Center.",
+    "emptyTitle": "No open files or plugins",
+    "emptyDesc": "Click a plugin or split preset in the dock on the left, or click a file in the file list.",
     "missingWorkspace": "Missing workspace parameter; unable to open the main window.",
     "bootMissingBootstrap": "CogX workspace failed to initialize: host bootstrap data is missing.",
     "bootFailed": "CogX workspace failed to start: {message}",
-    "closeAllTabs": "Close All Tabs"
+    "closeAllTabs": "Close All Tabs",
+    "emptyPluginsAction": "Plugin manager",
+    "emptyDiscoverAction": "Discover plugins",
+    "emptyOpenDirAction": "Open workspace"
   },
   "workspaceSearch": {
     "title": "Search Plugins and Workspace Files",
@@ -787,9 +798,9 @@
     "restart": "Restart",
     "openSourceDir": "Open Source Folder",
     "runModeTitle": "Run Mode",
-    "runDock": "Run in Dock Mode",
-    "runSolo": "Run in Solo Mode",
-    "runWallpaper": "Run in Wallpaper Mode",
+    "runDock": "Start in Dock mode",
+    "runSolo": "Start in Solo mode",
+    "runWallpaper": "Start in wallpaper mode",
     "preferencesTitle": "Behavior & Appearance",
     "permissionsTitle": "Permissions & Quota",
     "dataTitle": "Data Management",
@@ -806,7 +817,10 @@
     "readmeTitle": "Readme",
     "readmeEmpty": "This plugin does not provide a readme.",
     "showInTaskbarHint": "Solo and Weblet windows are hidden from the taskbar by default; enable as needed.",
-    "webletFixedHint": "Weblet always uses the system title bar and opaque background; toggle taskbar visibility below."
+    "webletFixedHint": "Weblet always uses the system title bar and opaque background; toggle taskbar visibility below.",
+    "runDockRestart": "Restart in Dock mode",
+    "runSoloRestart": "Restart in Solo mode",
+    "runWallpaperRestart": "Restart in wallpaper mode"
   },
   "presetDetail": {
     "newTitle": "New Split Preset",
@@ -820,17 +834,17 @@
   },
   "workspacePreview": {
     "unsupportedTitle": "Preview is not supported for this file",
-    "unsupportedDesc": "File size {size}, format {ext}; only text, code, Markdown, HTML and image previews are supported for now.",
+    "unsupportedDesc": "File size {size}, format {ext}; CogX cannot preview this format directly, use the openers below.",
     "noExtension": "No extension",
-    "noOpenersHint": "No opener is configured for this extension yet. Add one in Workspace Settings → File Management."
+    "noOpenersHint": "No openers configured for this extension yet; use system default or configure it in File open with.",
+    "fileManagerAction": "File settings"
   },
   "fileMenu": {
     "openPreview": "Open in Tab",
     "openWith": "Open with {name}",
-    "openFolder": "Show in File Manager",
-    "openSystem": "Open with System Default",
-    "openWindow": "Open in Separate Window",
-    "noOpeners": "No opener configured"
+    "openFolder": "Reveal in file manager",
+    "openSystem": "Open with system default",
+    "openWindow": "Open in a separate window"
   },
   "filePage": {
     "missingParams": "Missing workspace or file path parameters; unable to open the file preview window.",
@@ -838,25 +852,29 @@
     "bootFailed": "CogX file preview failed to start: {message}"
   },
   "workspaceFiles": {
-    "title": "File Management",
-    "desc": "Configure which file extensions use CogX built-in preview and which launchers open them. Right-click files or open a separate window to choose an opener.",
-    "fixedTitle": "Fixed Preview Extensions",
-    "fixedDesc": "HTML files are always previewed in a sandboxed iframe with scripts disabled; extra external openers can be added.",
-    "fixedPreviewBadge": "Built-in preview · Scripts disabled",
-    "customTitle": "Custom Extensions",
-    "customDesc": "Configure preview toggles and openers for other extensions; text and images still use the default preview without a rule.",
-    "empty": "No custom extensions yet. Enter an extension below to add one.",
+    "title": "File open with",
+    "desc": "Configure default open-with launchers and per-extension openers; the context menu lists all configured openers, while system default, reveal in file manager and open in window are always available.",
+    "fixedTitle": "Default preview extensions",
+    "fixedDesc": "Image, audio, video and text/code formats natively supported by HTML; CogX preview is enabled by default and extra openers can be configured.",
+    "fixedPreviewBadge": "Built-in preview",
+    "customTitle": "Custom extensions",
+    "customDesc": "Configure CogX preview and openers for other extensions; unsupported formats list the configured openers.",
+    "empty": "No custom extensions yet; add one below.",
     "openersLabel": "Openers",
-    "openersNone": "No opener configured",
+    "openersNone": "None selected",
     "openersEmpty": "No launcher matches this extension",
     "previewLabel": "CogX Preview",
-    "addPlaceholder": "e.g. .pdf",
+    "addPlaceholder": "e.g. .pdf,.docx or .jpg,.jpeg,png",
     "addAction": "Add Extension",
     "delete": "Delete",
-    "invalidExtension": "Enter a valid extension, e.g. .pdf",
+    "invalidExtension": "Enter valid extensions, e.g. .pdf,.docx",
     "duplicateExtension": "This extension already exists",
-    "hint": "Preview: text, code, Markdown, HTML and images are read-only previewed in CogX. When CogX Preview is off or the format is unsupported, the preview shows configured openers and system default open. Maintain launcher capabilities in Global Management → Launcher Management.",
-    "pickWorkspace": "Select a workspace from the title bar first."
+    "hint": "Default openers apply to every file; each extension can configure its own openers, all listed in the file context menu. System default, reveal in file manager and open in window are always available.",
+    "pickWorkspace": "Select a workspace from the title bar first.",
+    "defaultTitle": "Default open-with",
+    "defaultDesc": "Openers that apply to every file and appear in all file context menus.",
+    "defaultBadge": "Default",
+    "defaultLabel": "Applies to all files"
   },
   "dockPage": {
     "missingWorkspace": "Missing workspace parameter; unable to open the plugin dock.",
@@ -870,7 +888,6 @@
     "bootFailed": "CogX split preset failed to start: {message}"
   },
   "dockUi": {
-    "empty": "No entries",
     "more": "More",
     "allPlugins": "All entries",
     "close": "Close",
@@ -884,15 +901,19 @@
     "tagWeblet": "Weblet",
     "tagPreset": "Split Preset",
     "tagInPreset": "Preset: {name}",
-    "tagModeWallpaper": "Wallpaper"
+    "tagModeWallpaper": "Wallpaper",
+    "discover": "Discover plugins"
   },
   "dockMenu": {
     "viewDetail": "View Details",
-    "runDock": "Run / Restart in Dock mode",
-    "runSolo": "Run / Restart in Solo mode",
-    "runWallpaper": "Run / Restart in wallpaper mode",
+    "runDock": "Start in Dock mode",
+    "runSolo": "Start in Solo mode",
+    "runWallpaper": "Start in wallpaper mode",
     "stop": "Stop",
-    "notRunning": "Not running"
+    "notRunning": "Not running",
+    "runDockRestart": "Restart in Dock mode",
+    "runSoloRestart": "Restart in Solo mode",
+    "runWallpaperRestart": "Restart in wallpaper mode"
   },
   "presetView": {
     "emptySlot": "Empty slot",

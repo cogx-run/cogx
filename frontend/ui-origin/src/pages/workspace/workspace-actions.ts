@@ -86,13 +86,21 @@ export async function openWorkspaceSettings(api: HostApi, workspaceId: string): 
   await api.ui.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
 }
 
-// 以指定形态运行插件：启动、聚焦、模式切换与壁纸轮转统一由 Rust 处理。
+// 以指定形态运行插件：已运行走彻底重启（保留令牌重载磁盘数据），未运行直接启动。
 export async function runWorkspacePluginMode(
   api: HostApi,
   workspaceId: string,
   plugin: PluginViewModel,
   mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
+  if (plugin.running) {
+    await api.plugin.restart({
+      workspace_id: workspaceId,
+      plugin_id: plugin.plugin_id,
+      mode,
+    });
+    return;
+  }
   await api.plugin.run({
     workspace_id: workspaceId,
     plugin_id: plugin.plugin_id,
@@ -100,16 +108,24 @@ export async function runWorkspacePluginMode(
   });
 }
 
-// 以指定临时模式运行分屏预设：wallpaper 走全局槽位轮转，其余走临时承载模式。
+// 以指定临时模式运行分屏预设：已运行时先关闭再按目标模式重启；wallpaper 走全局槽位轮转。
 export async function runWorkspacePresetMode(
   api: HostApi,
   workspaceId: string,
   preset: PresetView,
   mode: "dock" | "solo" | "wallpaper",
 ): Promise<void> {
+  if (preset.running) {
+    await api.preset.close({ workspace_id: workspaceId, preset_id: preset.preset_id });
+  }
   await api.preset.run({
     workspace_id: workspaceId,
     preset_id: preset.preset_id,
     mode,
   });
+}
+
+// 打开控制中心并定位到 CogX 工坊首页。
+export async function openWorkshop(api: HostApi): Promise<void> {
+  await api.ui.open_workshop();
 }

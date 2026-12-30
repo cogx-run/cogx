@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 全局管理 → 缓存管理：表格展示导入缓存会话，支持状态/关键字筛选、再次导入与删除。
+// 全局管理 → 缓存管理：表格展示导入缓存，支持状态/关键字筛选、再次导入（内嵌弹窗选工作区）与删除。
 
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { ImportHistoryView } from "@cogx/shared/types/ImportHistoryView";
@@ -14,6 +14,14 @@ import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
 import { Input } from "@src/components/ui/input";
 import {
   Select,
@@ -26,7 +34,6 @@ import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
-const NO_WORKSPACE_VALUE = "__none__";
 const PAGE_SIZE = 30;
 const STATUS_OPTIONS = [
   "all",
@@ -51,15 +58,15 @@ const loading = ref(false);
 const reimportingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 const notice = useToastNotice();
-const targetWorkspaceId = useDraft("cache.targetWorkspaceId", "");
 const statusFilter = ref("all");
 const searchText = useDraft("cache.searchText", "");
 const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
+const reimportTarget = ref<ImportSessionView | null>(null);
+const reimportWorkspaceId = ref("");
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-const openWorkspaces = computed(() => workspaces.value.filter((item) => item.open));
 const totalBytes = computed(() => report.value?.total_bytes ?? 0);
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
 
@@ -132,11 +139,30 @@ async function refresh(): Promise<void> {
   await loadCache(page.value);
 }
 
-async function reimport(session: ImportSessionView): Promise<void> {
+// 打开再次导入弹窗：默认选中当前工作区或列表第一个工作区。
+function openReimport(session: ImportSessionView): void {
+  reimportTarget.value = session;
+  const preferred = store.selectedWorkspaceId.value;
+  const hasPreferred = workspaces.value.some((item) => item.workspace_id === preferred);
+  reimportWorkspaceId.value = hasPreferred
+    ? (preferred ?? "")
+    : (workspaces.value[0]?.workspace_id ?? "");
+}
+
+function closeReimport(): void {
   if (reimportingId.value !== null) {
     return;
   }
-  if (targetWorkspaceId.value.length === 0) {
+  reimportTarget.value = null;
+}
+
+// 确认再次导入：准备暂存源码并提交到所选工作区。
+async function confirmReimport(): Promise<void> {
+  const session = reimportTarget.value;
+  if (session === null || reimportingId.value !== null) {
+    return;
+  }
+  if (reimportWorkspaceId.value.length === 0) {
     notice.value = t("globalCache.pickWorkspace");
     return;
   }
@@ -144,7 +170,7 @@ async function reimport(session: ImportSessionView): Promise<void> {
   try {
     await api.import.prepare({ staging_id: session.staging_id });
     const result = await api.import.commit({
-      workspace_id: targetWorkspaceId.value,
+      workspace_id: reimportWorkspaceId.value,
       staging_ids: [session.staging_id],
     });
     const outcome = result.outcomes[0];
@@ -152,6 +178,7 @@ async function reimport(session: ImportSessionView): Promise<void> {
       notice.value = outcome?.error_message ?? t("globalCache.importFailed");
       return;
     }
+    reimportTarget.value = null;
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     await loadCache(page.value);
   } catch (error) {
@@ -205,16 +232,6 @@ watch(searchText, () => {
   }, 250);
 });
 
-watch(openWorkspaces, (list) => {
-  if (!list.some((item) => item.workspace_id === targetWorkspaceId.value)) {
-    targetWorkspaceId.value = list[0]?.workspace_id ?? "";
-  }
-});
-
-onMounted(() => {
-  targetWorkspaceId.value = openWorkspaces.value[0]?.workspace_id ?? "";
-});
-
 useActivePage({ domain: "global", menu: "cache", refresh });
 </script>
 
@@ -243,7 +260,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
             v-if="report !== null"
             class="cogx-page-global-cache__total text-sm font-medium text-foreground"
           >
-            {{ t("globalCache.total", { size: formatBytes(totalBytes), sessions: report.total }) }}
+            {{ t("globalCache.total", { size: formatBytes(totalBytes), count: report.total }) }}
           </span>
           <span v-else class="cogx-page-global-cache__unread text-sm text-muted-foreground">
             {{ t("globalCache.unread") }}
@@ -254,34 +271,6 @@ useActivePage({ domain: "global", menu: "cache", refresh });
           >
             {{ report.cache_root }}
           </span>
-        </div>
-        <div class="cogx-page-global-cache__target flex items-center gap-2">
-          <span class="text-xs text-muted-foreground">{{ t("globalCache.reimportTarget") }}</span>
-          <Select
-            :model-value="targetWorkspaceId.length > 0 ? targetWorkspaceId : NO_WORKSPACE_VALUE"
-            @update:model-value="
-              (value) => {
-                const next = String(value);
-                targetWorkspaceId = next === NO_WORKSPACE_VALUE ? '' : next;
-              }
-            "
-          >
-            <SelectTrigger size="sm" class="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-if="openWorkspaces.length === 0" :value="NO_WORKSPACE_VALUE">
-                {{ t("globalCache.noOpenWorkspace") }}
-              </SelectItem>
-              <SelectItem
-                v-for="item in openWorkspaces"
-                :key="item.workspace_id"
-                :value="item.workspace_id"
-              >
-                {{ t("globalCache.importTo", { name: item.name, id: item.workspace_id }) }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
         </div>
       </div>
     </SectionCard>
@@ -355,9 +344,8 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                     variant="outline"
                     size="sm"
                     bem="cogx-page-global-cache__reimport-button"
-                    :loading="reimportingId === session.staging_id"
                     :disabled="deletingId !== null"
-                    @click="reimport(session)"
+                    @click="openReimport(session)"
                   >
                     {{ t("globalCache.reimport") }}
                   </Button>
@@ -406,5 +394,74 @@ useActivePage({ domain: "global", menu: "cache", refresh });
         </div>
       </div>
     </SectionCard>
+    <Dialog
+      :open="reimportTarget !== null"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            closeReimport();
+          }
+        }
+      "
+    >
+      <DialogContent class="cogx-page-global-cache__reimport-dialog max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t("globalCache.reimportDialogTitle") }}</DialogTitle>
+          <DialogDescription>{{ t("globalCache.reimportDialogDesc") }}</DialogDescription>
+        </DialogHeader>
+        <div
+          v-if="reimportTarget !== null"
+          class="cogx-page-global-cache__reimport-info flex flex-col gap-1 rounded-md border border-border/70 bg-muted/20 p-3 text-xs"
+        >
+          <span class="text-foreground">{{
+            t("globalCache.infoSource", { name: reimportTarget.source_name })
+          }}</span>
+          <span class="text-muted-foreground">{{
+            t("globalCache.infoType", { kind: reimportTarget.kind })
+          }}</span>
+          <span class="text-muted-foreground">{{
+            t("globalCache.infoSize", { size: formatBytes(reimportTarget.dir_bytes) })
+          }}</span>
+          <span class="text-muted-foreground">{{
+            t("globalCache.infoStatus", { status: sessionStatusText(reimportTarget.status) })
+          }}</span>
+        </div>
+        <div class="cogx-page-global-cache__reimport-field flex flex-col gap-1.5">
+          <span class="text-xs text-muted-foreground">{{ t("globalCache.reimportTarget") }}</span>
+          <Select v-model="reimportWorkspaceId">
+            <SelectTrigger class="cogx-page-global-cache__reimport-workspace w-full">
+              <SelectValue :placeholder="t('globalCache.pickWorkspacePlaceholder')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="item in workspaces"
+                :key="item.workspace_id"
+                :value="item.workspace_id"
+              >
+                {{ t("globalCache.importTo", { name: item.name, id: item.workspace_id }) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            bem="cogx-page-global-cache__reimport-cancel-button"
+            :disabled="reimportingId !== null"
+            @click="closeReimport"
+          >
+            {{ t("globalCache.cancel") }}
+          </Button>
+          <Button
+            bem="cogx-page-global-cache__reimport-confirm-button"
+            :loading="reimportingId !== null"
+            :disabled="workspaces.length === 0"
+            @click="confirmReimport"
+          >
+            {{ t("globalCache.reimportConfirm") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </PageShell>
 </template>

@@ -95,6 +95,11 @@ impl LauncherStore {
         self.list()
     }
 
+    /// 是否已经完成过至少一次系统扫描；供前端首次进入页面时决定是否自动扫描。
+    pub fn has_scanned(&self) -> bool {
+        self.scanned.is_some()
+    }
+
     /// 按标识查找单个启动器；只查内置、手动与已缓存扫描项，不触发系统扫描。
     pub fn find(&self, launcher_id: &str) -> Option<LauncherView> {
         let scanned = self.scanned.as_deref().unwrap_or(&[]);
@@ -220,31 +225,17 @@ impl LauncherStore {
     }
 }
 
-/// 内置启动器列表：文件管理器、终端与常见编辑器，跨平台统一标识。
+/// 内置启动器列表：只保留系统自带能力（文件管理器、终端），其余软件依赖系统扫描或手动添加。
 pub fn builtin_launchers() -> Vec<LauncherView> {
     vec![
-        builtin("explorer", "文件管理器", "explorer", true, Vec::new()),
         builtin(
-            "vscode",
-            "Visual Studio Code",
-            "code",
+            "explorer",
+            "文件管理器",
+            "explorer",
             true,
             vec!["*".to_string()],
         ),
-        builtin("cursor", "Cursor", "cursor", true, vec!["*".to_string()]),
-        builtin(
-            "obsidian",
-            "Obsidian",
-            "obsidian",
-            true,
-            vec![
-                ".md".to_string(),
-                ".markdown".to_string(),
-                ".txt".to_string(),
-                ".canvas".to_string(),
-            ],
-        ),
-        builtin("terminal", "终端", "terminal", true, Vec::new()),
+        builtin("terminal", "终端", "terminal", true, vec!["*".to_string()]),
     ]
 }
 

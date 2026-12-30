@@ -73,9 +73,9 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：校验目录可用性并初始化 `.cogx/`，登记到全局索引；路径不可用等错误返回 `NOT_FOUND` / `INVALID_ARGUMENT`，失败不落盘。
 - `workspace.update({ workspace_id, name?, clear_auth_on_update?, open_with?, keep_tabs_on_close?, auto_start?, file_open? })`
-  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选启动器标识列表（来自 `launcher.list`，至少一项，不再限制固定五种程序）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照，默认 `true`；`auto_start` 为随工作区主窗启动的 `StartupTarget[]`（`kind` 取 `plugin` / `preset`）；`file_open` 为文件打开规则 `FileOpenPreferences`（固定 `.html` / `.htm` 可预览并置顶，后端规范化后带 `fixed: true`，其余后缀可配置预览开关与打开方式启动器列表）。
+  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选启动器标识列表（来自 `launcher.list`，至少一项，不再限制固定五种程序）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照，默认 `true`；`auto_start` 为随工作区主窗启动的 `StartupTarget[]`（`kind` 取 `plugin` / `preset`）；`file_open` 为文件打开配置 `FileOpenPreferences`（`default_launchers` 通用打开方式 + `rules` 后缀规则；固定预览后缀为 HTML 原生支持的图片、音视频与文本/代码格式，后端规范化后强制存在并带 `fixed: true`、`preview: true`，其余后缀可配置预览开关与打开方式启动器列表）。
   - 返回：`{ workspace: WorkspaceView }`。
-  - 行为：只更新传入字段，未传字段保持不变；`open_with` 去空白去重后落盘，`file_open` 由 Rust 规范化后缀并强制固定 HTML 规则；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，随后执行 `auto_start` 列表（重复启动由调度器按令牌表合并）；返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
+  - 行为：只更新传入字段，未传字段保持不变；`open_with` 去空白去重后落盘，`file_open` 由 Rust 规范化后缀与通用打开方式并补齐全部固定预览规则；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，随后执行 `auto_start` 列表（重复启动由调度器按令牌表合并）；返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
 - `workspace.delete({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ ok: true }`。
@@ -110,8 +110,8 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
 - `workspace.files.read({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
-  - 返回：`{ kind: "text" | "image" | "html" | "unsupported", content, size, openers }`；`openers` 为该后缀在 `preferences.file_open` 中配置的启动器标识列表。
-  - 行为：只读预览；文本按 UTF-8 返回原文，图片转 data URL，HTML 返回原文由前端沙箱 iframe（`sandbox=""`，禁用脚本）渲染，二进制或超过 2 MB 的文件返回 `unsupported` 占位；规则中关闭预览的非固定后缀也返回 `unsupported` 并携带 `openers`；目录、越界路径与不存在返回对应错误。
+  - 返回：`{ kind: "text" | "image" | "html" | "audio" | "video" | "unsupported", content, size, openers }`；`openers` 为该后缀实际生效的启动器标识列表（通用打开方式在前，后缀规则在后，去重保序）。
+  - 行为：只读预览；文本按 UTF-8 返回原文，图片与音视频转 data URL，HTML 返回原文由前端沙箱 iframe（`sandbox=""`，禁用脚本）渲染，二进制或超过上限（文本/图片 2 MB，音视频 16 MB）的文件返回 `unsupported` 占位；规则中关闭预览的非固定后缀也返回 `unsupported` 并携带 `openers`；目录、越界路径与不存在返回对应错误。
 - `workspace.files.search({ workspace_id, query, limit? })`
   - 入参：`workspace_id` 与 `query` 必填；`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200。
   - 返回：`{ hits: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
@@ -123,7 +123,11 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
 - `workspace.files.open_with({ workspace_id, path, launcher_id? })`
   - 入参：`workspace_id` 与 `path` 必填；`launcher_id` 可选，省略表示用系统默认程序打开。
   - 返回：`{ ok: true }`。
-  - 行为：校验文件存在后按启动器配置打开（内置 `explorer` 对文件改为打开其所在目录），或调用系统默认程序打开；启动器不存在返回 `NOT_FOUND`。
+  - 行为：校验文件存在后按启动器配置打开（内置 `explorer` 对文件在系统文件管理器中选中该文件，内置 `terminal` 定位到文件所在目录），或调用系统默认程序打开；启动器不存在返回 `NOT_FOUND`。
+- `workspace.files.reveal({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填。
+  - 返回：`{ ok: true }`。
+  - 行为：校验文件存在后在系统文件管理器中显示并选中该文件（Windows `explorer /select`、macOS `open -R`、其它平台打开所在目录）；无窗口层的测试环境静默成功。
 - `workspace.files.open_window({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填。
   - 返回：`{ ok: true }`。
@@ -190,10 +194,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：结束运行实例但保留登记与启用状态，推送 `plugins-changed`；关闭 Solo / Weblet 前先把窗口最新状态落盘，再吊销令牌并请求关闭窗口。
-- `plugin.restart({ workspace_id, plugin_id })`
-  - 入参：`workspace_id`、`plugin_id` 必填。
+- `plugin.restart({ workspace_id, plugin_id, mode? })`
+  - 入参：`workspace_id`、`plugin_id` 必填；`mode` 可选，取 `dock` / `solo` / `wallpaper`，缺省沿用当前形态。
   - 返回：`{ plugin: PluginView }`。
-  - 行为：按当前运行形态保留令牌重启插件并重新加载页面；未运行时按默认形态启动。
+  - 行为：彻底重启插件：保留令牌，先关闭旧展示面，再从磁盘重新读取授权、配额与配置写入令牌表并按目标形态重新展示；同形态原地重启，异形态原子切换；未运行时按目标或默认形态启动；`wallpaper` 走全局壁纸槽位轮转。
 - `plugin.delete({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ removed: boolean }`。
@@ -318,6 +322,10 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 入参：`workspace_id` 必填；`plugin_id` 可选，用于定位插件；`preset_id` 可选，用于定位分屏预设；`panel` 可选，取工作区菜单标识（`prefs`、`theme`、`files`、`running`、`plugins`、`presets`、`dock`、`import`、`data`、`trash`），缺省 `prefs`；定位插件配置或授权时传 `panel = "config"` / `"permissions"` 并带 `plugin_id`。
   - 返回：`{ ok: true }`。
   - 行为：Rust 先把控制中心主题上下文切到目标工作区（首次 HTML 直接注入该工作区主题；控制中心已打开时同步推送 `theme-links`），再向控制中心推送 `settings-open` 定位数据并请求打开控制中心窗口；控制中心未打开时先暂存，待控制中心连接后补发。前端跳转表按 `panel` 切到对应工作区页面，带 `plugin_id` 时切到插件管理页并在插件列表刷新后打开该插件的独立详情窗口（不再展开卡片或高亮），带 `preset_id` 时切到分屏预设页并高亮定位目标预设。
+- `ui.open_workshop()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：打开控制中心并定位到 CogX 工坊首页；把控制中心主题上下文切回全局，推送 `settings-open`（`panel = "workshop-home"`）与 `theme-links` 后请求打开控制中心窗口。
 
 宿主托盘菜单、窗口标题与系统原生提示文案由 Rust 从 `@cogx/i18n` 共享字典读取，不再通过宿主 API 由前端推送。
 
@@ -526,8 +534,8 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：校验工作区与目标后向窗口层发送 `OpenDetail` 请求并记录 `detail.open` 系统日志，按工作区、类型与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
 - `launcher.list()` / `launcher.scan()`
   - 入参：无。
-  - 返回：`{ launchers: LauncherView[] }`。
-  - 行为：`list` 直接读取 Core 缓存（内置启动器、已缓存扫描项与手动添加项并叠加用户覆盖/隐藏），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口）并写入 Core 缓存后返回最新列表；无窗口层的测试环境只返回内置与手动项。工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
+  - 返回：`{ launchers: LauncherView[], scanned: boolean }`；`scanned` 表示是否已完成过至少一次系统扫描。
+  - 行为：`list` 直接读取 Core 缓存（内置启动器仅文件管理器与终端、已缓存扫描项与手动添加项并叠加用户覆盖/隐藏），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口）并写入 Core 缓存后返回最新列表；无窗口层的测试环境只返回内置与手动项。前端首次进入启动器页且 `scanned = false` 时自动触发一次扫描；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
 - `launcher.add({ path, name? })`
   - 入参：`path` 为 `.lnk` / `.exe` / `.app` / `.desktop` 或目录；`name` 可选自定义名称。
   - 返回：`{ launcher: LauncherView }`。
@@ -635,7 +643,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - `theme-links`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区分别投递：控制中心使用 Rust 维护的主题上下文（`ui.open_control_settings` 会先把上下文切到目标工作区，控制中心初始 HTML 与推送都按该上下文取主题，`theme.context.update` 即使上下文未变也会补推一次），其它窗口使用自身工作区；前端只替换 `link[name="cogx-theme"]`，不刷新页面。
 - `developer-mode-changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import-progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
-- `settings-open`：控制中心设置面板定位请求，`data` 为 `{ workspace_id, plugin_id, preset_id, panel }`；由控制中心 `store` 在启动时直接订阅处理：按跳转表切到目标工作区并打开对应设置页，带 `plugin_id` 时切到插件管理页并在列表刷新后打开该插件的独立详情窗口，带 `preset_id` 时打开分屏预设页并高亮定位，避免页面尚未挂载时丢失早期推送。
+- `settings-open`：控制中心设置面板定位请求，`data` 为 `{ workspace_id, plugin_id, preset_id, panel }`；由控制中心 `store` 在启动时直接订阅处理：`panel = "workshop-home"` 时切到 CogX 工坊首页；否则按跳转表切到目标工作区并打开对应设置页，带 `plugin_id` 时切到插件管理页并在列表刷新后打开该插件的独立详情窗口，带 `preset_id` 时打开分屏预设页并高亮定位，避免页面尚未挂载时丢失早期推送。
 - `plugin-rate-limit`：插件调用超限提示，由控制中心页面监听处理。
 - 广播按 `data.workspace_id` 过滤：控制中心与弹窗接收全部事件，工作区类窗口只接收本工作区事件；弹窗只处理 `language-changed`，其余事件忽略。
 - TS 侧统一用 `client.onPush(event, handler)` 按事件名订阅推送并返回取消订阅函数；同一事件可注册多个处理器，载荷类型由 `HostEventMap` 收窄。数据仓库、语言模块、开发者工具栏与页面各自订阅所需事件，不再设共享事件中心。运行期按生成的 `HOST_PUSH_EVENTS` 白名单过滤未知事件；某个处理器抛错只记录日志，不影响同事件的其他处理器。
@@ -663,10 +671,10 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`SettingsResult`、`AutostartResult`、`SystemProxyResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult`、`WorkspaceCollectionResult`、`PluginWindowResult`、`PluginInstanceListResult`、`PluginInstanceResult`、`LauncherListResult`、`LauncherResult`、`BackupDeleteResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`LogFilterOptionsResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`WallpaperListResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionEntriesResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
-- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`、`FileOpenRule`（`extension`、`fixed`、`preview`、`launchers`；固定预览后缀由后端规范化并带 `fixed` 标记）、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
+- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`（`default_launchers` 通用打开方式与 `rules`）、`FileOpenRule`（`extension`、`fixed`、`preview`、`launchers`；固定预览后缀由后端规范化并带 `fixed` 标记）、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`（`text` / `image` / `html` / `audio` / `video` / `unsupported`）、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
 - 启动与详情：`StartupPreferences`、`StartupEntry`、`StartupTarget`、`StartupTargetKind`、`DetailKind`、`DetailOpenParams`。
 - 启动器：`LauncherView`、`LauncherSource`、`LauncherKind`、`LauncherAddParams`、`LauncherUpdateParams`、`LauncherIdParams`、`LauncherListResult`、`LauncherResult`。
-- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginRunParams`、`PluginScopedParams`、`PluginConfigResult`、`PluginConfigSaveParams`、`PluginCloneParams`、`PluginInstanceListParams`、`PluginInstanceListResult`、`PluginInstanceResult`、`PluginWindowResult`、`PluginWindowUpdateParams`、`PluginWindowDevtoolsParams`、`ImportPrepareParams`、`ImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`ImportFromPathsParams`、`ImportPathOutcomeView`。
+- 插件：`PluginView`、`PluginDetailView`、`PluginEntry`、`PluginMeta`、`PluginUpdateParams`、`PluginRunParams`、`PluginRestartParams`、`PluginScopedParams`、`PluginConfigResult`、`PluginConfigSaveParams`、`PluginCloneParams`、`PluginInstanceListParams`、`PluginInstanceListResult`、`PluginInstanceResult`、`PluginWindowResult`、`PluginWindowUpdateParams`、`PluginWindowDevtoolsParams`、`ImportPrepareParams`、`ImportCommitParams`、`ImportStagingOverride`、`ImportCandidateView`、`ImportResourceKind`、`ImportOutcomeView`、`ImportedPluginView`、`ImportedThemeView`、`ImportFromPathsParams`、`ImportPathOutcomeView`。
 - 权限与数据：`PermissionRecordView`、`PermissionSaveParams`、`PermissionPathParams`、`PermissionEntriesResult`、`PluginUsageView`、`WorkspaceDataView`、`ResidualReportView`。
 - 外观：`ThemeView`、`ThemeDetailView`、`ThemeScheduleConfig`、`ThemeScheduleRule`、`ThemeSelectParams`、`ThemeDetailParams`、`ThemeContextUpdateParams`、`ThemeCloneParams`、`ThemeDeleteParams`、`ThemeScheduleSaveParams`、`UiView`、`UiDetailView`、`UiDetailParams`、`UiSelectParams`、`ControlSettingsOpenParams`。
 - 其他资源：`RunningPluginView`、`PresetView`、`PresetInput`、`PresetSaveParams`、`PresetTargetParams`、`PresetRunParams`、`PresetSlotParams`、`DockConfig`、`DockSaveParams`、`BackupView`、`BackupKind`、`BackupListParams`、`BackupCleanupResult`、`ThemeBackupResidualView`、`ThemePreviewView`、`TrashEntryView`、`TrashListParams`、`TrashListView`、`LogEntryView`、`LogFilter`、`LogDirTarget`、`LogListParams`、`LogExportParams`、`LogCleanupParams`、`LogOpenDirParams`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListParams`、`CacheListView`、`CacheCleanResult`、`GlobalSettings`、`SettingsUpdateParams`、`MountSourceView`、`SourceListParams`、`SourceRegisterParams`、`SourceRenameParams`、`SourceIdParams`、`WallpaperSlotView`、`WallpaperListParams`、`WallpaperUpdateParams`、`WallpaperDisplayParams`、`ImportSessionView`、`ImportHistoryPluginView`、`ImportHistoryThemeView`、`UiLanguage`、`DialogResolveParams`、`WindowDevtoolsOpenParams`。

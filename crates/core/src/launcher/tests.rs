@@ -61,7 +61,7 @@ fn infers_capabilities_and_normalizes_keys() {
     let (directory, files) = infer_capabilities("Google Chrome", "chrome.exe");
     assert!(!directory);
     assert_eq!(files, vec!["*".to_string()]);
-    assert_eq!(builtin_launchers().len(), 5);
+    assert_eq!(builtin_launchers().len(), 2);
     assert_eq!(
         normalize_target_key("C:\\Program Files\\App\\"),
         "c:/program files/app"
@@ -75,11 +75,11 @@ fn launcher_store_persists_add_update_delete() -> anyhow::Result<()> {
     let path = root.join("launchers.json");
     let (mut store, warning) = LauncherStore::load(path.clone());
     assert!(warning.is_none());
-    assert_eq!(store.list().len(), 5);
+    assert_eq!(store.list().len(), 2);
 
     let added = store.add(demo_launcher())?;
     assert_eq!(added.launcher_id, "manual.demo");
-    assert_eq!(store.list().len(), 6);
+    assert_eq!(store.list().len(), 3);
     let raw: serde_json::Value = serde_json::from_str(&cogx_fs::read_to_string(&path)?)?;
     assert_eq!(raw["custom"][0]["launcher_id"], "manual.demo");
 
@@ -119,7 +119,8 @@ fn launcher_store_merges_scanned_cache_and_hides_deleted() -> anyhow::Result<()>
     let path = root.join("launchers.json");
     let (mut store, warning) = LauncherStore::load(path);
     assert!(warning.is_none());
-    assert_eq!(store.list().len(), 5);
+    assert_eq!(store.list().len(), 2);
+    assert!(!store.has_scanned());
     let scanned = LauncherView {
         launcher_id: "scan.demo".to_string(),
         name: "扫描应用".to_string(),
@@ -135,11 +136,12 @@ fn launcher_store_merges_scanned_cache_and_hides_deleted() -> anyhow::Result<()>
         install_dir: None,
     };
     let merged = store.sync_scanned(vec![scanned]);
-    assert_eq!(merged.len(), 6);
+    assert_eq!(merged.len(), 3);
+    assert!(store.has_scanned());
     assert!(store.find("scan.demo").is_some());
     assert!(store.delete("scan.demo")?);
     assert!(store.find("scan.demo").is_none());
-    assert_eq!(store.list().len(), 5);
+    assert_eq!(store.list().len(), 2);
     let _ = cogx_fs::remove_dir_all(&root);
     Ok(())
 }

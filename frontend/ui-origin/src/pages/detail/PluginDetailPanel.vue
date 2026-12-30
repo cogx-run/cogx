@@ -241,12 +241,40 @@ function runDefault(): void {
 function runMode(mode: PluginMode): void {
   void runAction(`run-${mode}`, async () => {
     await ensureReady();
+    if (model.value?.running === true) {
+      await api.plugin.restart({
+        workspace_id: props.workspaceId,
+        plugin_id: props.pluginId,
+        mode,
+      });
+      return;
+    }
     await api.plugin.run({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
       mode,
     });
   });
+}
+
+// 形态按钮文案：已运行时显示“重启”，未运行时显示“启动”。
+function modeActionLabel(mode: PluginMode): string {
+  if (model.value?.running === true) {
+    if (mode === "dock") {
+      return t("pluginDetail.runDockRestart");
+    }
+    if (mode === "solo") {
+      return t("pluginDetail.runSoloRestart");
+    }
+    return t("pluginDetail.runWallpaperRestart");
+  }
+  if (mode === "dock") {
+    return t("pluginDetail.runDock");
+  }
+  if (mode === "solo") {
+    return t("pluginDetail.runSolo");
+  }
+  return t("pluginDetail.runWallpaper");
 }
 
 function stop(): void {
@@ -553,7 +581,7 @@ onBeforeUnmount(() => {
             :disabled="pendingAction !== null"
             @click="runMode('dock')"
           >
-            {{ t("pluginDetail.runDock") }}
+            {{ modeActionLabel("dock") }}
           </Button>
           <Button
             variant="outline"
@@ -563,7 +591,7 @@ onBeforeUnmount(() => {
             :disabled="pendingAction !== null"
             @click="runMode('solo')"
           >
-            {{ t("pluginDetail.runSolo") }}
+            {{ modeActionLabel("solo") }}
           </Button>
           <Button
             v-if="!model.is_weblet"
@@ -571,10 +599,10 @@ onBeforeUnmount(() => {
             size="sm"
             bem="cogx-plugin-detail__run-wallpaper-button"
             :loading="pendingAction === 'run-wallpaper'"
-            :disabled="pendingAction !== null || model.running_mode === 'wallpaper'"
+            :disabled="pendingAction !== null"
             @click="runMode('wallpaper')"
           >
-            {{ t("pluginDetail.runWallpaper") }}
+            {{ modeActionLabel("wallpaper") }}
           </Button>
           <span v-if="model.running_mode === 'wallpaper'" class="text-xs text-muted-foreground">
             {{ t("workspacePlugins.runningWallpaper") }}

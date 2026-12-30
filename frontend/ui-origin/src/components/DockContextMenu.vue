@@ -1,7 +1,16 @@
 <script setup lang="ts">
-// 插件坞插件右键菜单：查看详情、以 dock / solo / wallpaper 模式运行或重启、停止运行。
+// 插件坞插件右键菜单：查看详情、以 dock / solo / wallpaper 模式启动或重启、停止运行。
 
-import { PhEye, PhMonitor, PhPlay, PhPower, PhSquaresFour, PhAppWindow } from "@phosphor-icons/vue";
+import { computed } from "vue";
+import {
+  PhAppWindow,
+  PhArrowClockwise,
+  PhEye,
+  PhMonitor,
+  PhPlay,
+  PhPower,
+  PhSquaresFour,
+} from "@phosphor-icons/vue";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { t } from "@src/i18n";
 import {
@@ -10,13 +19,36 @@ import {
   ContextMenuSeparator,
 } from "@src/components/ui/context-menu";
 
-defineProps<{ plugin: PluginViewModel }>();
+const props = defineProps<{ plugin: PluginViewModel }>();
 
 const emit = defineEmits<{
   detail: [];
   "run-mode": [mode: "dock" | "solo" | "wallpaper"];
   "stop-plugin": [];
 }>();
+
+const running = computed(() => props.plugin.running);
+const modeIcon = computed(() => (running.value ? PhArrowClockwise : null));
+
+// 按运行状态取菜单文案：已运行显示“重启”，未运行显示“启动”。
+function modeLabel(mode: "dock" | "solo" | "wallpaper"): string {
+  if (running.value) {
+    if (mode === "dock") {
+      return t("dockMenu.runDockRestart");
+    }
+    if (mode === "solo") {
+      return t("dockMenu.runSoloRestart");
+    }
+    return t("dockMenu.runWallpaperRestart");
+  }
+  if (mode === "dock") {
+    return t("dockMenu.runDock");
+  }
+  if (mode === "solo") {
+    return t("dockMenu.runSolo");
+  }
+  return t("dockMenu.runWallpaper");
+}
 </script>
 
 <template>
@@ -27,19 +59,19 @@ const emit = defineEmits<{
     </ContextMenuItem>
     <ContextMenuSeparator />
     <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('run-mode', 'dock')">
-      <PhSquaresFour class="cogx-dock-context-menu__item-icon size-4" />
-      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runDock") }}</span>
+      <component :is="modeIcon ?? PhSquaresFour" class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ modeLabel("dock") }}</span>
     </ContextMenuItem>
     <ContextMenuItem @select="emit('run-mode', 'solo')">
-      <PhAppWindow class="cogx-dock-context-menu__item-icon size-4" />
-      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runSolo") }}</span>
+      <component :is="modeIcon ?? PhAppWindow" class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ modeLabel("solo") }}</span>
     </ContextMenuItem>
     <ContextMenuItem v-if="!plugin.is_weblet" @select="emit('run-mode', 'wallpaper')">
-      <PhMonitor class="cogx-dock-context-menu__item-icon size-4" />
-      <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.runWallpaper") }}</span>
+      <component :is="modeIcon ?? PhMonitor" class="cogx-dock-context-menu__item-icon size-4" />
+      <span class="cogx-dock-context-menu__item-label">{{ modeLabel("wallpaper") }}</span>
     </ContextMenuItem>
     <ContextMenuSeparator />
-    <ContextMenuItem v-if="plugin.running" @select="emit('stop-plugin')">
+    <ContextMenuItem v-if="running" @select="emit('stop-plugin')">
       <PhPower class="cogx-dock-context-menu__item-icon size-4" />
       <span class="cogx-dock-context-menu__item-label">{{ t("dockMenu.stop") }}</span>
     </ContextMenuItem>

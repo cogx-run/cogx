@@ -133,7 +133,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     assert_eq!(rejected["ok"], false);
     assert_eq!(rejected["error"]["code"], "NOT_SUPPORTED");
 
-    // 添加到工作区保留禁用状态，启用后继续保留，再取消工作区添加时清理条目
+    // 添加到工作区默认启用，可显式禁用再启用，取消工作区添加时清理条目
     let added = request(
         &mut host,
         7,
@@ -144,10 +144,23 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     .await?;
     assert_eq!(added["ok"], true);
     assert_eq!(added["result"]["plugin"]["record"]["added"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["enabled"], false);
-    let enabled = request(
+    assert_eq!(added["result"]["plugin"]["record"]["enabled"], true);
+    let disabled_again = request(
         &mut host,
         8,
+        &host_token,
+        "plugin.update",
+        json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": false }),
+    )
+    .await?;
+    assert_eq!(disabled_again["ok"], true);
+    assert_eq!(
+        disabled_again["result"]["plugin"]["record"]["enabled"],
+        false
+    );
+    let enabled = request(
+        &mut host,
+        9,
         &host_token,
         "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "enabled": true }),
@@ -157,7 +170,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
     let unadded = request(
         &mut host,
-        9,
+        10,
         &host_token,
         "plugin.update",
         json!({ "workspace_id": "w-00", "plugin_id": "built-in.clock", "added": false }),

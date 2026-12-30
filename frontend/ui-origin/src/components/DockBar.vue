@@ -47,6 +47,7 @@ const emit = defineEmits<{
   "open-preset-detail": [preset: PresetView];
   "run-preset-mode": [preset: PresetView, mode: "dock" | "solo" | "wallpaper"];
   "stop-preset": [preset: PresetView];
+  discover: [];
 }>();
 
 const container = ref<HTMLElement | null>(null);
@@ -180,12 +181,16 @@ onUpdated(() => {
           />
         </ContextMenu>
       </template>
-      <p
+      <Button
         v-if="props.ready && entries.length === 0"
-        class="cogx-dock-bar__empty px-2 py-2 text-center text-xs text-muted-foreground"
+        variant="outline"
+        size="sm"
+        bem="cogx-dock-bar__discover-button"
+        class="shrink-0"
+        @click="emit('discover')"
       >
-        {{ t("dockUi.empty") }}
-      </p>
+        {{ t("dockUi.discover") }}
+      </Button>
     </div>
     <Button
       v-if="isColumn && overflowMore && overflowing"

@@ -98,13 +98,26 @@ async function openSystem(): Promise<void> {
   }
 }
 
-// 在独立预览窗口打开当前文件。
-async function openWindow(): Promise<void> {
+// 在系统文件管理器中显示并选中当前文件。
+async function openReveal(): Promise<void> {
   actionError.value = null;
   try {
-    await props.client.api.workspace.files.open_window({
+    await props.client.api.workspace.files.reveal({
       workspace_id: props.workspaceId,
       path: props.path,
+    });
+  } catch (cause) {
+    actionError.value = errorMessage(cause);
+  }
+}
+
+// 打开控制中心 → 文件打开方式页，配置该后缀的打开方式。
+async function openFileManager(): Promise<void> {
+  actionError.value = null;
+  try {
+    await props.client.api.ui.open_control_settings({
+      workspace_id: props.workspaceId,
+      panel: "files",
     });
   } catch (cause) {
     actionError.value = errorMessage(cause);
@@ -140,6 +153,26 @@ onMounted(() => {
         :alt="title"
         class="cogx-file-preview__image-content max-h-full max-w-full object-contain"
       />
+    </div>
+    <div
+      v-else-if="preview !== null && preview.kind === 'audio'"
+      class="cogx-file-preview__audio flex h-full w-full items-center justify-center overflow-auto p-4"
+    >
+      <audio
+        :src="preview.content"
+        controls
+        class="cogx-file-preview__audio-player w-full max-w-xl"
+      ></audio>
+    </div>
+    <div
+      v-else-if="preview !== null && preview.kind === 'video'"
+      class="cogx-file-preview__video flex h-full w-full items-center justify-center overflow-auto bg-black p-4"
+    >
+      <video
+        :src="preview.content"
+        controls
+        class="cogx-file-preview__video-player max-h-full max-w-full"
+      ></video>
     </div>
     <!-- HTML 预览：sandbox 留空表示禁用脚本、表单、同源访问与弹窗，只渲染静态结构与样式。 -->
     <iframe
@@ -195,21 +228,29 @@ onMounted(() => {
           {{ t("fileMenu.openSystem") }}
         </Button>
         <Button
+          variant="outline"
+          size="sm"
+          bem="cogx-file-preview__reveal-button"
+          @click="openReveal"
+        >
+          {{ t("fileMenu.openFolder") }}
+        </Button>
+        <Button
           v-if="!standalone"
           variant="outline"
           size="sm"
-          bem="cogx-file-preview__window-button"
-          @click="openWindow"
+          bem="cogx-file-preview__files-button"
+          @click="openFileManager"
         >
-          {{ t("fileMenu.openWindow") }}
+          {{ t("workspacePreview.fileManagerAction") }}
         </Button>
       </div>
-      <p
-        v-if="actionError !== null"
-        class="cogx-file-preview__action-error text-xs text-destructive"
-      >
-        {{ actionError }}
-      </p>
+    </div>
+    <div
+      v-if="actionError !== null"
+      class="cogx-file-preview__action-error fixed bottom-4 right-4 z-[200] max-w-sm rounded-md border border-destructive/40 bg-destructive px-3 py-2 text-xs text-destructive-foreground shadow-lg"
+    >
+      {{ actionError }}
     </div>
   </div>
 </template>
