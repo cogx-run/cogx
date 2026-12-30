@@ -18,9 +18,9 @@ import {
   buildAllDockEntries,
   buildDockItemsAfterReorder,
   dockCategoryOrder,
+  dockEntryCustomCategory,
   dockEntryDefaultCategory,
   dockEntryIconUrl,
-  dockEntryUserTag,
   filterDockEntriesByCategory,
   isDockEntryHidden,
   moveDockEntry,
@@ -139,16 +139,25 @@ function entryMeta(entry: DockEntry): string {
   return t("workspaceDock.kindLauncher", { id: entry.id });
 }
 
-// 条目分类下拉框当前值：未设置用户标签时为 none。
-function userTagOf(entry: DockEntry): string {
-  return dockEntryUserTag(dock.value, entry) ?? "none";
+// 条目自定义分类下拉框当前值：未归属自定义分类时为 none（隐藏由独立按钮控制）。
+function customTagOf(entry: DockEntry): string {
+  return dockEntryCustomCategory(dock.value, entry) ?? "none";
 }
 
-function setEntryTag(entry: DockEntry, value: string): void {
+function setCustomTag(entry: DockEntry, value: string): void {
   if (busy.value) {
     return;
   }
   const tag = value === "none" ? null : value;
+  void saveDock(withDockEntryTag(dock.value, entry, tag));
+}
+
+// 隐藏/显示独立按钮：隐藏后条目只在「隐藏」筛选标签下出现，显示则清除隐藏标签。
+function toggleHidden(entry: DockEntry): void {
+  if (busy.value) {
+    return;
+  }
+  const tag = isDockEntryHidden(dock.value, entry) ? null : HIDDEN_CATEGORY_ID;
   void saveDock(withDockEntryTag(dock.value, entry, tag));
 }
 
@@ -471,31 +480,33 @@ useActivePage({
           class="justify-between gap-2"
           :class="isDockEntryHidden(dock, entry) ? 'opacity-60' : ''"
         >
-          <div class="cogx-page-workspace-dock__entry-main flex min-w-0 items-center gap-3">
+          <div class="cogx-page-workspace-dock__entry-main flex min-w-0 flex-1 items-center gap-3">
             <PluginAvatar
               :icon-url="dockEntryIconUrl(entry)"
               :title="entry.title"
               :seed="entry.id"
               size="sm"
             />
-            <div class="cogx-page-workspace-dock__entry-body min-w-0">
+            <div class="cogx-page-workspace-dock__entry-body min-w-0 flex-1">
               <p
-                class="cogx-page-workspace-dock__entry-title-row flex items-center gap-1.5 truncate text-sm font-medium text-foreground"
+                class="cogx-page-workspace-dock__entry-title-row flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground"
               >
-                <span class="cogx-page-workspace-dock__entry-title truncate">
+                <span
+                  class="cogx-page-workspace-dock__entry-title min-w-0 flex-1 truncate"
+                  :title="entry.title"
+                >
                   {{ entry.title }}
                 </span>
-                <Badge variant="outline">{{ defaultCategoryLabel(entry) }}</Badge>
                 <Badge
-                  v-if="isDockEntryHidden(dock, entry)"
-                  variant="secondary"
-                  class="cogx-page-workspace-dock__entry-hidden-badge"
+                  variant="outline"
+                  class="cogx-page-workspace-dock__entry-default-tag shrink-0"
                 >
-                  {{ t("workspaceDock.entryTagHidden") }}
+                  {{ defaultCategoryLabel(entry) }}
                 </Badge>
               </p>
               <p
                 class="cogx-page-workspace-dock__entry-meta truncate text-xs text-muted-foreground"
+                :title="entryMeta(entry)"
               >
                 {{ entryMeta(entry) }}
               </p>
@@ -520,19 +531,29 @@ useActivePage({
             >
               {{ t("workspaceDock.moveDown") }}
             </Button>
-            <Select
-              :model-value="userTagOf(entry)"
+            <Button
+              variant="outline"
+              size="xs"
+              bem="cogx-page-workspace-dock__visibility-button"
               :disabled="busy"
-              @update:model-value="(value) => setEntryTag(entry, String(value))"
+              @click="toggleHidden(entry)"
             >
-              <SelectTrigger size="sm" class="cogx-page-workspace-dock__entry-tag-select w-36">
+              {{
+                isDockEntryHidden(dock, entry)
+                  ? t("workspaceDock.showAction")
+                  : t("workspaceDock.hideAction")
+              }}
+            </Button>
+            <Select
+              :model-value="customTagOf(entry)"
+              :disabled="busy"
+              @update:model-value="(value) => setCustomTag(entry, String(value))"
+            >
+              <SelectTrigger size="sm" class="cogx-page-workspace-dock__entry-tag-select w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">{{ t("workspaceDock.entryTagNone") }}</SelectItem>
-                <SelectItem :value="HIDDEN_CATEGORY_ID">
-                  {{ t("workspaceDock.entryTagHidden") }}
-                </SelectItem>
                 <SelectItem
                   v-for="category in dock.categories"
                   :key="category.category_id"

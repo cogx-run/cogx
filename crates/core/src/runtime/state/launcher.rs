@@ -17,6 +17,16 @@ impl CoreRuntime {
         lock_recover(&self.launchers).sync_scanned(scanned)
     }
 
+    /// 列出被隐藏的程序启动器。
+    pub fn launcher_hidden_list(&self) -> Vec<LauncherView> {
+        lock_recover(&self.launchers).hidden_list()
+    }
+
+    /// 取消隐藏程序启动器；原本不在隐藏列表返回 false。
+    pub fn launcher_unhide(&self, launcher_id: &str) -> anyhow::Result<bool> {
+        lock_recover(&self.launchers).unhide(launcher_id)
+    }
+
     /// 是否已完成过至少一次系统扫描。
     pub fn launcher_has_scanned(&self) -> bool {
         lock_recover(&self.launchers).has_scanned()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 程序启动器：扫描系统应用（结果与图标缓存在缓存目录）、手动添加、搜索筛选、编辑能力与删除。
+// 全局管理 → 程序启动器：扫描系统应用（结果与图标缓存在缓存目录）、手动添加、搜索筛选、编辑能力、隐藏与取消隐藏。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -8,6 +8,7 @@ import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { errorMessage } from "@cogx/ui-api";
 import {
   PhArrowsClockwise,
+  PhEyeSlash,
   PhPencilSimple,
   PhPlus,
   PhRocketLaunch,
@@ -20,6 +21,14 @@ import { launcherIconUrl } from "@src/ui/launcher-icon";
 import { formatTime } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,17 +46,10 @@ import {
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
+import PluginAvatar from "@src/components/PluginAvatar.vue";
 import LauncherEditDialog from "@src/control/pages/global/LauncherEditDialog.vue";
 
-const SOURCE_OPTIONS = [
-  "all",
-  "builtin",
-  "start_menu",
-  "registry",
-  "steam",
-  "applications",
-  "manual",
-];
+const SOURCE_OPTIONS = ["all", "start_menu", "registry", "steam", "applications", "manual"];
 const CAPABILITY_OPTIONS = ["all", "directory", "files"];
 
 const { t } = useI18n();
@@ -56,29 +58,34 @@ const { api } = store.client;
 const notice = useToastNotice();
 
 const launchers = ref<LauncherView[]>([]);
+const hiddenLaunchers = ref<LauncherView[]>([]);
 const scannedAt = ref<number | null>(null);
 const loading = ref(false);
 const scanning = ref(false);
 const adding = ref(false);
-const deletingId = ref<string | null>(null);
+const hidingId = ref<string | null>(null);
+const unhidingId = ref<string | null>(null);
 const editing = ref<LauncherView | null>(null);
 const savingEdit = ref(false);
 const autoScanned = ref(false);
 const searchText = ref("");
 const sourceFilter = ref("all");
 const capabilityFilter = ref("all");
+const hiddenDialogOpen = ref(false);
 const failedIcons = ref<{ [launcherId: string]: boolean }>({});
 
+// 内置资源管理器与终端永远存在且不落盘，管理页不罗列，仅保留在打开方式下拉中可选。
+const visibleLaunchers = computed(() =>
+  launchers.value.filter((launcher) => launcher.source !== "builtin"),
+);
+
 const scannedCount = computed(
-  () =>
-    launchers.value.filter(
-      (launcher) => launcher.source !== "builtin" && launcher.source !== "manual",
-    ).length,
+  () => visibleLaunchers.value.filter((launcher) => launcher.source !== "manual").length,
 );
 
 const sortedLaunchers = computed(() => {
   const keyword = searchText.value.trim().toLowerCase();
-  const items = launchers.value.filter((launcher) => {
+  const items = visibleLaunchers.value.filter((launcher) => {
     if (sourceFilter.value !== "all" && launcher.source !== sourceFilter.value) {
       return false;
     }
@@ -102,14 +109,7 @@ const sortedLaunchers = computed(() => {
       .toLowerCase();
     return haystack.includes(keyword);
   });
-  items.sort((left, right) => {
-    const leftBuiltin = left.source === "builtin" ? 0 : 1;
-    const rightBuiltin = right.source === "builtin" ? 0 : 1;
-    if (leftBuiltin !== rightBuiltin) {
-      return leftBuiltin - rightBuiltin;
-    }
-    return left.name.localeCompare(right.name);
-  });
+  items.sort((left, right) => left.name.localeCompare(right.name));
   return items;
 });
 
@@ -118,6 +118,7 @@ async function load(): Promise<void> {
   try {
     const result = await api.launcher.list();
     launchers.value = result.launchers;
+    hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
     if (!result.scanned && !autoScanned.value) {
       autoScanned.value = true;
@@ -141,6 +142,7 @@ async function rescan(silent = false): Promise<void> {
   try {
     const result = await api.launcher.scan();
     launchers.value = result.launchers;
+    hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
     if (!silent) {
       notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
@@ -203,20 +205,42 @@ async function pickLauncherDirectory(): Promise<void> {
   }
 }
 
+// 扫描项点「隐藏」：写入隐藏列表并从所有列表与下拉框中移除；手动添加项点「删除」：真正删除记录。
 async function removeLauncher(launcher: LauncherView): Promise<void> {
-  if (deletingId.value !== null || launcher.source === "builtin") {
+  if (hidingId.value !== null || launcher.source === "builtin") {
     return;
   }
-  deletingId.value = launcher.launcher_id;
+  hidingId.value = launcher.launcher_id;
   notice.value = null;
   try {
     await api.launcher.delete({ launcher_id: launcher.launcher_id });
     await load();
-    notice.value = t("globalLaunchers.deleted");
+    notice.value =
+      launcher.source === "manual"
+        ? t("globalLaunchers.deleted")
+        : t("globalLaunchers.hiddenNotice", { name: launcher.name });
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {
-    deletingId.value = null;
+    hidingId.value = null;
+  }
+}
+
+// 取消隐藏：从隐藏列表移出并恢复出现在列表与打开方式下拉框中。
+async function unhideLauncher(launcher: LauncherView): Promise<void> {
+  if (unhidingId.value !== null) {
+    return;
+  }
+  unhidingId.value = launcher.launcher_id;
+  notice.value = null;
+  try {
+    await api.launcher.unhide({ launcher_id: launcher.launcher_id });
+    await load();
+    notice.value = t("globalLaunchers.unhiddenNotice", { name: launcher.name });
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    unhidingId.value = null;
   }
 }
 
@@ -303,6 +327,15 @@ useActivePage({
     <template #actions>
       <Button
         variant="outline"
+        bem="cogx-page-global-launchers__hidden-button"
+        :disabled="loading || hiddenLaunchers.length === 0"
+        @click="hiddenDialogOpen = true"
+      >
+        <PhEyeSlash class="cogx-page-global-launchers__hidden-icon size-4" />
+        {{ t("globalLaunchers.hiddenButton", { count: hiddenLaunchers.length }) }}
+      </Button>
+      <Button
+        variant="outline"
         bem="cogx-page-global-launchers__scan-button"
         :loading="scanning"
         :disabled="adding"
@@ -373,7 +406,10 @@ useActivePage({
       </div>
     </SectionCard>
     <SectionCard block="cogx-page-global-launchers__list-card">
-      <div v-if="!loading && launchers.length === 0" class="cogx-page-global-launchers__empty">
+      <div
+        v-if="!loading && visibleLaunchers.length === 0"
+        class="cogx-page-global-launchers__empty"
+      >
         <EmptyState :title="t('globalLaunchers.empty')" />
       </div>
       <div v-else-if="sortedLaunchers.length === 0" class="cogx-page-global-launchers__empty">
@@ -419,23 +455,35 @@ useActivePage({
                   variant="outline"
                   size="xs"
                   bem="cogx-page-global-launchers__edit-button"
-                  :disabled="deletingId !== null"
+                  :disabled="hidingId !== null"
                   @click="openEdit(launcher)"
                 >
                   <PhPencilSimple class="cogx-page-global-launchers__edit-icon size-3.5" />
                   {{ t("globalLaunchers.edit") }}
                 </Button>
                 <Button
-                  v-if="launcher.source !== 'builtin'"
+                  v-if="launcher.source === 'manual'"
                   variant="destructive"
                   size="xs"
                   bem="cogx-page-global-launchers__delete-button"
-                  :loading="deletingId === launcher.launcher_id"
-                  :disabled="deletingId !== null && deletingId !== launcher.launcher_id"
+                  :loading="hidingId === launcher.launcher_id"
+                  :disabled="hidingId !== null && hidingId !== launcher.launcher_id"
                   @click="removeLauncher(launcher)"
                 >
                   <PhTrash class="cogx-page-global-launchers__delete-icon size-3.5" />
                   {{ t("globalLaunchers.delete") }}
+                </Button>
+                <Button
+                  v-else
+                  variant="outline"
+                  size="xs"
+                  bem="cogx-page-global-launchers__hide-button"
+                  :loading="hidingId === launcher.launcher_id"
+                  :disabled="hidingId !== null && hidingId !== launcher.launcher_id"
+                  @click="removeLauncher(launcher)"
+                >
+                  <PhEyeSlash class="cogx-page-global-launchers__hide-icon size-3.5" />
+                  {{ t("globalLaunchers.hide") }}
                 </Button>
               </div>
             </div>
@@ -457,24 +505,81 @@ useActivePage({
                 {{ t("globalLaunchers.capNone") }}
               </span>
             </div>
-            <div
-              class="cogx-page-global-launchers__location flex flex-col gap-0.5 text-xs text-muted-foreground"
-            >
-              <span class="cogx-selectable break-all" :title="launcher.target">
-                {{ t("globalLaunchers.locationTarget") }}{{ launcher.target }}
-              </span>
-              <span
-                v-if="launcher.install_dir !== null && launcher.install_dir.length > 0"
-                class="cogx-selectable break-all"
-                :title="launcher.install_dir"
-              >
-                {{ t("globalLaunchers.locationInstallDir") }}{{ launcher.install_dir }}
-              </span>
-            </div>
           </div>
         </article>
       </div>
     </SectionCard>
+    <Dialog
+      :open="hiddenDialogOpen"
+      @update:open="
+        (open: boolean) => {
+          hiddenDialogOpen = open;
+        }
+      "
+    >
+      <DialogContent class="cogx-page-global-launchers__hidden-dialog sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ t("globalLaunchers.hiddenDialogTitle") }}</DialogTitle>
+          <DialogDescription>{{ t("globalLaunchers.hiddenDialogDesc") }}</DialogDescription>
+        </DialogHeader>
+        <div
+          v-if="hiddenLaunchers.length === 0"
+          class="cogx-page-global-launchers__hidden-empty py-6 text-center text-xs text-muted-foreground"
+        >
+          {{ t("globalLaunchers.hiddenEmpty") }}
+        </div>
+        <div
+          v-else
+          class="cogx-page-global-launchers__hidden-list flex max-h-96 flex-col gap-2 overflow-y-auto"
+        >
+          <article
+            v-for="launcher in hiddenLaunchers"
+            :key="`hidden-${launcher.launcher_id}`"
+            class="cogx-page-global-launchers__hidden-card flex min-w-0 items-center gap-3 rounded-lg border border-border/70 bg-card/60 p-2.5"
+          >
+            <PluginAvatar
+              :icon-url="iconUrlFor(launcher)"
+              :title="launcher.name"
+              :seed="launcher.launcher_id"
+              size="sm"
+            />
+            <div class="cogx-page-global-launchers__hidden-body min-w-0 flex-1">
+              <p
+                class="cogx-page-global-launchers__hidden-name truncate text-sm font-medium text-foreground"
+                :title="launcher.name"
+              >
+                {{ launcher.name }}
+              </p>
+              <p
+                class="cogx-page-global-launchers__hidden-meta flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
+              >
+                <Badge variant="outline">{{ sourceLabel(launcher.source) }}</Badge>
+                <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="xs"
+              bem="cogx-page-global-launchers__unhide-button"
+              :loading="unhidingId === launcher.launcher_id"
+              :disabled="unhidingId !== null && unhidingId !== launcher.launcher_id"
+              @click="unhideLauncher(launcher)"
+            >
+              {{ t("globalLaunchers.unhide") }}
+            </Button>
+          </article>
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            bem="cogx-page-global-launchers__hidden-close-button"
+            @click="hiddenDialogOpen = false"
+          >
+            {{ t("globalLaunchers.close") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <LauncherEditDialog
       :launcher="editing"
       :saving="savingEdit"

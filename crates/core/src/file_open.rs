@@ -1,8 +1,9 @@
-//! 工作区文件打开规则：后缀规范化、固定预览后缀与规则查询。
+//! 工作区文件打开规则：后缀规范化、固定预览后缀、规则查询与按程序能力过滤的生效打开方式。
 
 use crate::contract::FIXED_PREVIEW_EXTENSIONS;
 use crate::contract::FileOpenPreferences;
 use crate::contract::FileOpenRule;
+use crate::contract::LauncherView;
 
 /// 判断后缀是否为固定预览后缀。
 pub fn is_fixed_preview_extension(extension: &str) -> bool {
@@ -33,23 +34,84 @@ pub fn rule_for_extension(
     None
 }
 
-/// 计算指定后缀实际生效的打开方式：通用打开方式在前，后缀规则在后，去重保序。
+/// 判断启动器是否支持打开指定后缀的文件：`*` 表示任意文件；无后缀只接受 `*`。
+pub fn launcher_opens_file(launcher: &LauncherView, extension: Option<&str>) -> bool {
+    if launcher.open_files.is_empty() {
+        return false;
+    }
+    if launcher.open_files.iter().any(|item| item == "*") {
+        return true;
+    }
+    match extension {
+        Some(value) => launcher.open_files.iter().any(|item| item == value),
+        None => false,
+    }
+}
+
+// 按标识在启动器列表里查找。
+fn find_launcher<'list>(
+    launchers: &'list [LauncherView],
+    launcher_id: &str,
+) -> Option<&'list LauncherView> {
+    launchers
+        .iter()
+        .find(|launcher| launcher.launcher_id == launcher_id)
+}
+
+/// 计算指定文件后缀实际生效的打开方式：通用打开方式在前，后缀规则在后，去重保序，并按启动器能力过滤。
 pub fn effective_openers(
     preferences: &FileOpenPreferences,
     extension: Option<&str>,
+    launchers: &[LauncherView],
 ) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
-    for id in &preferences.default_launchers {
-        if !result.iter().any(|item| item == id) {
-            result.push(id.clone());
+    let mut push_supported = |launcher_id: &String| {
+        let Some(launcher) = find_launcher(launchers, launcher_id) else {
+            return;
+        };
+        if !launcher_opens_file(launcher, extension) {
+            return;
         }
+        if !result.iter().any(|item| item == launcher_id) {
+            result.push(launcher_id.clone());
+        }
+    };
+    for id in &preferences.default_launchers {
+        push_supported(id);
     }
     if let Some(rule) = rule_for_extension(preferences, extension) {
         for id in &rule.launchers {
-            if !result.iter().any(|item| item == id) {
-                result.push(id.clone());
-            }
+            push_supported(id);
         }
+    }
+    result
+}
+
+/// 计算目录实际生效的打开方式：通用打开方式中可同时打开目录与文件的程序在前，目录打开方式在后，去重保序。
+pub fn effective_directory_openers(
+    preferences: &FileOpenPreferences,
+    launchers: &[LauncherView],
+) -> Vec<String> {
+    let mut result: Vec<String> = Vec::new();
+    let mut push_directory = |launcher_id: &String, require_files: bool| {
+        let Some(launcher) = find_launcher(launchers, launcher_id) else {
+            return;
+        };
+        if !launcher.open_directory {
+            return;
+        }
+        if require_files && launcher.open_files.is_empty() {
+            return;
+        }
+        if !result.iter().any(|item| item == launcher_id) {
+            result.push(launcher_id.clone());
+        }
+    };
+    for id in &preferences.default_launchers {
+        push_directory(id, true);
+    }
+    for id in &preferences.directory_launchers {
+        push_directory(id, false);
     }
     result
 }
@@ -91,6 +153,7 @@ pub fn normalize_file_open_preferences(preferences: &FileOpenPreferences) -> Fil
     }
     FileOpenPreferences {
         default_launchers: normalize_launchers(&preferences.default_launchers),
+        directory_launchers: normalize_launchers(&preferences.directory_launchers),
         rules,
     }
 }
@@ -136,6 +199,7 @@ fn normalize_launchers(values: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::effective_directory_openers;
     use super::effective_openers;
     use super::extension_of_path;
     use super::is_fixed_preview_extension;
@@ -143,6 +207,27 @@ mod tests {
     use super::rule_for_extension;
     use crate::contract::FileOpenPreferences;
     use crate::contract::FileOpenRule;
+    use crate::contract::LauncherKind;
+    use crate::contract::LauncherSource;
+    use crate::contract::LauncherView;
+
+    // 构造测试启动器：指定可打开目录与文件后缀能力。
+    fn make_launcher(id: &str, open_directory: bool, open_files: &[&str]) -> LauncherView {
+        LauncherView {
+            launcher_id: id.to_string(),
+            name: id.to_string(),
+            icon: None,
+            target: format!("/tmp/{id}"),
+            args: String::new(),
+            source: LauncherSource::Manual,
+            kind: LauncherKind::Exe,
+            open_directory,
+            open_files: open_files.iter().map(|item| (*item).to_string()).collect(),
+            publisher: None,
+            version: None,
+            install_dir: None,
+        }
+    }
 
     // 覆盖：从路径提取小写后缀，无后缀或隐藏文件名返回 None。
     #[test]
@@ -160,6 +245,7 @@ mod tests {
     fn normalizes_rules_with_fixed_html_first() -> anyhow::Result<()> {
         let input = FileOpenPreferences {
             default_launchers: vec!["explorer".to_string(), " explorer ".to_string()],
+            directory_launchers: vec!["nautilus".to_string(), " nautilus ".to_string()],
             rules: vec![
                 FileOpenRule {
                     extension: "PDF".to_string(),
@@ -191,6 +277,7 @@ mod tests {
         let fixed_count = crate::contract::FIXED_PREVIEW_EXTENSIONS.len();
         assert_eq!(normalized.rules.len(), fixed_count + 1);
         assert_eq!(normalized.default_launchers, vec!["explorer".to_string()]);
+        assert_eq!(normalized.directory_launchers, vec!["nautilus".to_string()]);
         assert_eq!(normalized.rules[0].extension, ".html");
         assert!(normalized.rules[0].fixed);
         assert!(normalized.rules[0].preview);
@@ -220,11 +307,23 @@ mod tests {
         Ok(())
     }
 
-    // 覆盖：生效打开方式合并通用打开方式与后缀规则并去重。
+    // 覆盖：生效打开方式合并通用打开方式与后缀规则、去重，并按启动器能力过滤。
     #[test]
     fn merges_default_and_rule_openers() {
+        let launchers = vec![
+            make_launcher("explorer", true, &["*"]),
+            make_launcher("code", true, &["*"]),
+            make_launcher("obsidian", false, &[".md"]),
+            make_launcher("dironly", true, &[]),
+        ];
         let preferences = FileOpenPreferences {
-            default_launchers: vec!["explorer".to_string(), "code".to_string()],
+            default_launchers: vec![
+                "explorer".to_string(),
+                "code".to_string(),
+                "obsidian".to_string(),
+                "dironly".to_string(),
+            ],
+            directory_launchers: Vec::new(),
             rules: vec![FileOpenRule {
                 extension: ".md".to_string(),
                 fixed: true,
@@ -233,16 +332,47 @@ mod tests {
             }],
         };
         assert_eq!(
-            effective_openers(&preferences, Some(".md")),
+            effective_openers(&preferences, Some(".md"), &launchers),
             vec![
                 "explorer".to_string(),
                 "code".to_string(),
                 "obsidian".to_string()
             ]
         );
+        // obsidian 只支持 .md，不出现在 .bin 的菜单里；dironly 不支持文件被过滤。
         assert_eq!(
-            effective_openers(&preferences, Some(".bin")),
+            effective_openers(&preferences, Some(".bin"), &launchers),
             vec!["explorer".to_string(), "code".to_string()]
+        );
+        // 无后缀只接受通配程序。
+        assert_eq!(
+            effective_openers(&preferences, None, &launchers),
+            vec!["explorer".to_string(), "code".to_string()]
+        );
+    }
+
+    // 覆盖：目录生效打开方式 = 通用里可同时打开目录与文件的程序 + 目录打开方式，去重保序。
+    #[test]
+    fn merges_general_and_directory_openers() {
+        let launchers = vec![
+            make_launcher("explorer", true, &["*"]),
+            make_launcher("code", true, &["*"]),
+            make_launcher("dironly", true, &[]),
+            make_launcher("fileonly", false, &["*"]),
+            make_launcher("nautilus", true, &[]),
+        ];
+        let preferences = FileOpenPreferences {
+            default_launchers: vec![
+                "explorer".to_string(),
+                "dironly".to_string(),
+                "fileonly".to_string(),
+            ],
+            directory_launchers: vec!["explorer".to_string(), "nautilus".to_string()],
+            rules: Vec::new(),
+        };
+        assert_eq!(
+            effective_directory_openers(&preferences, &launchers),
+            vec!["explorer".to_string(), "nautilus".to_string()]
         );
     }
 }

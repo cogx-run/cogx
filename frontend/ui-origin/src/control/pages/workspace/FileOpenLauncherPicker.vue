@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 单后缀打开方式多选下拉框：列出能打开该后缀的启动器，已选中的始终保留展示。
+// 打开方式多选下拉框：列出候选程序启动器，已选中的始终保留展示。
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
@@ -13,12 +13,16 @@ import {
   DropdownMenuTrigger,
 } from "@src/components/ui/dropdown-menu";
 
-const props = defineProps<{
-  launchers: LauncherView[];
-  extension: string;
-  modelValue: string[];
-  disabled?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    launchers: LauncherView[];
+    extension?: string;
+    candidates?: LauncherView[];
+    modelValue: string[];
+    disabled?: boolean;
+  }>(),
+  { extension: "", candidates: undefined },
+);
 
 const emit = defineEmits<{
   "update:modelValue": [value: string[]];
@@ -27,13 +31,28 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const options = computed<LauncherView[]>(() => {
+  const base = props.candidates ?? [];
+  const filtered =
+    props.candidates !== undefined
+      ? base
+      : props.launchers.filter((launcher) => launcherOpensExtension(launcher, props.extension));
   const result: LauncherView[] = [];
-  for (const launcher of props.launchers) {
-    if (
-      launcherOpensExtension(launcher, props.extension) ||
-      props.modelValue.includes(launcher.launcher_id)
-    ) {
-      result.push(launcher);
+  const seen = new Set<string>();
+  for (const launcher of filtered) {
+    if (seen.has(launcher.launcher_id)) {
+      continue;
+    }
+    seen.add(launcher.launcher_id);
+    result.push(launcher);
+  }
+  for (const id of props.modelValue) {
+    if (seen.has(id)) {
+      continue;
+    }
+    const found = props.launchers.find((launcher) => launcher.launcher_id === id);
+    if (found !== undefined) {
+      seen.add(id);
+      result.push(found);
     }
   }
   return result;

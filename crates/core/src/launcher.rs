@@ -183,6 +183,39 @@ impl LauncherStore {
         self.list()
     }
 
+    /// 列出被用户隐藏的启动器：只包含仍存在于内置、扫描或手动记录中的条目，并叠加覆盖配置。
+    pub fn hidden_list(&self) -> Vec<LauncherView> {
+        let scanned = self.scanned.as_deref().unwrap_or(&[]);
+        let bases = builtin_launchers()
+            .into_iter()
+            .chain(scanned.iter().cloned())
+            .chain(self.data.custom.iter().cloned());
+        let mut result: Vec<LauncherView> = Vec::new();
+        for base in bases {
+            if !self.data.hidden.contains(&base.launcher_id) {
+                continue;
+            }
+            let mut view = base;
+            if let Some(patch) = self.data.overrides.get(&view.launcher_id) {
+                apply_override(&mut view, patch);
+            }
+            result.push(view);
+        }
+        result
+    }
+
+    /// 取消隐藏启动器：从隐藏列表移除并落盘；原本不在隐藏列表时返回 false。
+    pub fn unhide(&mut self, launcher_id: &str) -> anyhow::Result<bool> {
+        if !self.data.hidden.iter().any(|item| item == launcher_id) {
+            return Ok(false);
+        }
+        let mut next = self.data.clone();
+        next.hidden.retain(|item| item != launcher_id);
+        self.persist(&next)?;
+        self.data = next;
+        Ok(true)
+    }
+
     /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描返回 None。
     pub fn scanned_at(&self) -> Option<i64> {
         self.scanned_at
@@ -354,18 +387,36 @@ impl LauncherStore {
     }
 }
 
-/// 内置启动器列表：只保留系统自带能力（文件管理器、终端），其余软件依赖系统扫描或手动添加。
+/// 内置启动器列表：只保留系统自带能力（资源管理器/访达、终端），其余软件依赖系统扫描或手动添加。
+///
+/// 两项都可打开目录与任意文件；界面按平台显示名称，不落盘。
 pub fn builtin_launchers() -> Vec<LauncherView> {
     vec![
         builtin(
             "explorer",
-            "文件管理器",
+            explorer_display_name(),
             "explorer",
             true,
             vec!["*".to_string()],
         ),
         builtin("terminal", "终端", "terminal", true, vec!["*".to_string()]),
     ]
+}
+
+// 内置文件管理器显示名称：Windows 为资源管理器，macOS 为访达，其它平台为文件管理器。
+fn explorer_display_name() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "资源管理器"
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "访达"
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        "文件管理器"
+    }
 }
 
 // 构造一条内置启动器记录。

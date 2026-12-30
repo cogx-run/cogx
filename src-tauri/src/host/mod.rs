@@ -131,6 +131,7 @@ host_methods! {
     "launcher.list" => launcher::handle_launcher_list(state),
     "launcher.scan" => launcher::handle_launcher_scan(state),
     "launcher.launch" => launcher::handle_launcher_launch(state, params),
+    "launcher.unhide" => launcher::handle_launcher_unhide(state, params),
     "launcher.add" => launcher::handle_launcher_add(state, params),
     "launcher.update" => launcher::handle_launcher_update(state, params),
     "launcher.delete" => launcher::handle_launcher_delete(state, params),

@@ -93,6 +93,7 @@ export function makeWorkspace(id: string): WorkspaceView {
       auto_start: [],
       file_open: {
         default_launchers: [],
+        directory_launchers: [],
         rules: [
           { extension: ".html", fixed: true, preview: true, launchers: [] },
           { extension: ".htm", fixed: true, preview: true, launchers: [] },

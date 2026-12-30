@@ -268,6 +268,7 @@ export interface HostMethodMap {
   "launcher.list": HostMethodContract<void, LauncherListResult>;
   "launcher.scan": HostMethodContract<void, LauncherListResult>;
   "launcher.launch": HostMethodContract<LauncherLaunchParams, OkResult>;
+  "launcher.unhide": HostMethodContract<LauncherIdParams, RemovedResult>;
   "launcher.add": HostMethodContract<LauncherAddParams, LauncherResult>;
   "launcher.update": HostMethodContract<LauncherUpdateParams, LauncherResult>;
   "launcher.delete": HostMethodContract<LauncherIdParams, RemovedResult>;

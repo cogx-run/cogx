@@ -46,11 +46,12 @@ pub(super) async fn resolve_launchers(
 
 /// `launcher.list`：返回内置、已缓存扫描与手动添加合并后的启动器列表，不触发扫描。
 pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let (launchers, scanned, scanned_at) = state
+    let (launchers, hidden, scanned, scanned_at) = state
         .core
         .call(|core| {
             (
                 core.launcher_list(),
+                core.launcher_hidden_list(),
                 core.launcher_has_scanned(),
                 core.launcher_scanned_at(),
             )
@@ -58,6 +59,7 @@ pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Re
         .await?;
     result_value(LauncherListResult {
         launchers,
+        hidden,
         scanned,
         scanned_at,
     })
@@ -73,11 +75,15 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
     } else {
         Vec::new()
     };
-    let (launchers, scanned_at) = state
+    let (launchers, hidden, scanned_at) = state
         .core
         .call(|core| {
             let launchers = core.launcher_sync_scanned(scanned);
-            (launchers, core.launcher_scanned_at())
+            (
+                launchers,
+                core.launcher_hidden_list(),
+                core.launcher_scanned_at(),
+            )
         })
         .await?;
     state.logger().log_system(
@@ -90,9 +96,32 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
     );
     result_value(LauncherListResult {
         launchers,
+        hidden,
         scanned: true,
         scanned_at,
     })
+}
+
+/// `launcher.unhide`：把指定程序启动器从隐藏列表移出，恢复出现在列表与下拉框中。
+pub(super) async fn handle_launcher_unhide(
+    state: &Arc<ServerState>,
+    params: Value,
+) -> anyhow::Result<Value> {
+    let parsed: LauncherIdParams = parse_params(params, "launcher.unhide")?;
+    let launcher_id = parsed.launcher_id.clone();
+    let removed = state
+        .core
+        .call(move |core| core.launcher_unhide(&launcher_id))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "launcher.manage",
+        "UNHIDDEN",
+        Some(format!("id={} removed={removed}", parsed.launcher_id).as_str()),
+    );
+    result_value(RemovedResult { removed })
 }
 
 /// `launcher.launch`：直接启动指定程序启动器（不附带文件或目录路径）。

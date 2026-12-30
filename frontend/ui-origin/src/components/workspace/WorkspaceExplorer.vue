@@ -9,12 +9,7 @@ import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { Spinner } from "@src/components/ui/spinner";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@src/components/ui/context-menu";
+import { ContextMenu, ContextMenuTrigger } from "@src/components/ui/context-menu";
 import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
 import type { ExplorerRow } from "@src/components/workspace/explorer-rows";
@@ -23,6 +18,7 @@ const props = defineProps<{
   client: HostClient;
   workspaceId: string;
   openersFor?: (path: string) => LauncherView[];
+  directoryOpeners?: LauncherView[];
 }>();
 const emit = defineEmits<{
   "open-file": [path: string, name: string];
@@ -283,14 +279,13 @@ defineExpose({ refresh, rootLoading });
           @reveal="emit('reveal', row.entry.path)"
           @open-window="emit('open-window', row.entry.path)"
         />
-        <ContextMenuContent v-else bem="cogx-workspace-explorer__dir-menu">
-          <ContextMenuItem @select="emit('open-system', row.entry.path)">
-            {{ t("fileMenu.openSystem") }}
-          </ContextMenuItem>
-          <ContextMenuItem @select="emit('reveal', row.entry.path)">
-            {{ t("fileMenu.openFolder") }}
-          </ContextMenuItem>
-        </ContextMenuContent>
+        <FileContextMenu
+          v-else
+          :openers="props.directoryOpeners ?? []"
+          directory
+          @open-system="emit('open-system', row.entry.path)"
+          @reveal="emit('reveal', row.entry.path)"
+        />
       </ContextMenu>
     </div>
     <p

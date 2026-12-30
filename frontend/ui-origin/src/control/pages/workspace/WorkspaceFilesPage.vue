@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 文件打开方式：配置通用打开方式、固定预览后缀与自定义后缀的预览开关和打开方式。
+// 工作区 → 打开方式：配置通用打开方式、目录打开方式、固定预览后缀与自定义后缀的预览开关和打开方式。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -11,7 +11,7 @@ import { PhPlus, PhTrash } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
-import { normalizeExtensionInput } from "@src/ui/file-open";
+import { launcherOpensExtension, normalizeExtensionInput } from "@src/ui/file-open";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -31,13 +31,32 @@ const launchers = ref<LauncherView[]>([]);
 const pendingAction = ref<string | null>(null);
 const newExtension = ref("");
 
-// 文件打开配置：通用打开方式 + 固定/自定义后缀规则。
+// 打开方式配置：通用打开方式 + 目录打开方式 + 固定/自定义后缀规则。
 const fileOpen = computed<FileOpenPreferences>(
-  () => selectedWorkspace.value?.preferences.file_open ?? { default_launchers: [], rules: [] },
+  () =>
+    selectedWorkspace.value?.preferences.file_open ?? {
+      default_launchers: [],
+      directory_launchers: [],
+      rules: [],
+    },
 );
 const allRules = computed<FileOpenRule[]>(() => fileOpen.value.rules);
 const fixedRules = computed(() => allRules.value.filter((rule) => rule.fixed));
 const customRules = computed(() => allRules.value.filter((rule) => !rule.fixed));
+
+// 通用打开方式候选：可同时打开文件与目录的程序。
+const generalCandidates = computed(() =>
+  launchers.value.filter((launcher) => launcher.open_directory && launcher.open_files.length > 0),
+);
+// 目录打开方式候选：可打开目录的程序。
+const directoryCandidates = computed(() =>
+  launchers.value.filter((launcher) => launcher.open_directory),
+);
+
+// 指定后缀的打开方式候选：声明支持该后缀或通配的程序。
+function suffixCandidates(extension: string): LauncherView[] {
+  return launchers.value.filter((launcher) => launcherOpensExtension(launcher, extension));
+}
 
 async function loadLaunchers(): Promise<void> {
   try {
@@ -54,7 +73,7 @@ useActivePage({
   refresh: loadLaunchers,
 });
 
-// 保存完整文件打开配置并刷新工作区视图；成功返回 true。
+// 保存完整打开方式配置并刷新工作区视图；成功返回 true。
 async function savePreferences(next: FileOpenPreferences): Promise<boolean> {
   const workspace = selectedWorkspace.value;
   if (workspace === null || pendingAction.value !== null) {
@@ -94,6 +113,10 @@ function setLaunchers(rule: FileOpenRule, launcherIds: string[]): void {
 
 function setDefaultLaunchers(launcherIds: string[]): void {
   void savePreferences({ ...fileOpen.value, default_launchers: launcherIds });
+}
+
+function setDirectoryLaunchers(launcherIds: string[]): void {
+  void savePreferences({ ...fileOpen.value, directory_launchers: launcherIds });
 }
 
 function togglePreview(rule: FileOpenRule, next: boolean): void {
@@ -185,10 +208,36 @@ async function addRules(): Promise<void> {
           </div>
           <FileOpenLauncherPicker
             :launchers="launchers"
-            extension="*"
+            :candidates="generalCandidates"
             :model-value="fileOpen.default_launchers"
             :disabled="pendingAction !== null"
             @update:model-value="setDefaultLaunchers"
+          />
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        block="cogx-page-workspace-files__directory-card"
+        :title="t('workspaceFiles.directoryTitle')"
+        :description="t('workspaceFiles.directoryDesc')"
+      >
+        <div
+          class="cogx-page-workspace-files__row flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted/20 px-3 py-2"
+        >
+          <div
+            class="cogx-page-workspace-files__row-main flex min-w-0 flex-wrap items-center gap-2"
+          >
+            <Badge variant="secondary">{{ t("workspaceFiles.directoryBadge") }}</Badge>
+            <span class="text-xs text-muted-foreground">{{
+              t("workspaceFiles.directoryLabel")
+            }}</span>
+          </div>
+          <FileOpenLauncherPicker
+            :launchers="launchers"
+            :candidates="directoryCandidates"
+            :model-value="fileOpen.directory_launchers"
+            :disabled="pendingAction !== null"
+            @update:model-value="setDirectoryLaunchers"
           />
         </div>
       </SectionCard>
@@ -218,7 +267,7 @@ async function addRules(): Promise<void> {
               }}</span>
               <FileOpenLauncherPicker
                 :launchers="launchers"
-                :extension="rule.extension"
+                :candidates="suffixCandidates(rule.extension)"
                 :model-value="rule.launchers"
                 :disabled="pendingAction !== null"
                 @update:model-value="(ids: string[]) => setLaunchers(rule, ids)"
@@ -269,7 +318,7 @@ async function addRules(): Promise<void> {
               }}</span>
               <FileOpenLauncherPicker
                 :launchers="launchers"
-                :extension="rule.extension"
+                :candidates="suffixCandidates(rule.extension)"
                 :model-value="rule.launchers"
                 :disabled="pendingAction !== null"
                 @update:model-value="(ids: string[]) => setLaunchers(rule, ids)"

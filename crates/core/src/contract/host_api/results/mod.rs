@@ -234,8 +234,10 @@ pub struct PermissionEntriesResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct LauncherListResult {
-    /// 合并内置、系统扫描与手动添加后的启动器列表。
+    /// 合并内置、系统扫描与手动添加后的启动器列表（不含隐藏项）。
     pub launchers: Vec<LauncherView>,
+    /// 被用户隐藏的扫描启动器列表，供「已隐藏」弹窗展示与取消隐藏。
+    pub hidden: Vec<LauncherView>,
     /// 是否已经执行过系统扫描；为 false 时界面可自动触发一次扫描。
     pub scanned: bool,
     /// 最近一次系统扫描时间（Unix 毫秒）；从未扫描为空。

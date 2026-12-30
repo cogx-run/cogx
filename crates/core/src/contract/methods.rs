@@ -217,6 +217,7 @@ pub const HOST_METHODS: &[MethodSpec] = &[
     MethodSpec::host("launcher.list", "列出内置、系统扫描与手动添加的启动器"),
     MethodSpec::host("launcher.scan", "重新扫描系统已安装应用"),
     MethodSpec::host("launcher.launch", "直接启动程序启动器"),
+    MethodSpec::host("launcher.unhide", "取消隐藏程序启动器"),
     MethodSpec::host("launcher.add", "手动添加启动器"),
     MethodSpec::host("launcher.update", "更新启动器名称、图标、参数与能力"),
     MethodSpec::host("launcher.delete", "删除手动或扫描到的启动器"),

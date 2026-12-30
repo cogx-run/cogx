@@ -169,6 +169,48 @@ fn launcher_store_persists_scan_cache_and_clears() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：扫描项删除即隐藏并进入隐藏列表，取消隐藏后重新出现在列表与查找结果中。
+#[test]
+fn hides_and_unhides_scanned_launcher() -> anyhow::Result<()> {
+    let root = create_temp_root("launcher-hide")?;
+    let path = root.join("launchers.json");
+    let cache_dir = root.join("cache").join("launchers");
+    let (mut store, warning) = LauncherStore::load(path.clone(), cache_dir);
+    assert!(warning.is_none());
+    let scanned = LauncherView {
+        launcher_id: "scan.demo".to_string(),
+        name: "扫描应用".to_string(),
+        icon: None,
+        target: "/tmp/scan-demo".to_string(),
+        args: String::new(),
+        source: LauncherSource::StartMenu,
+        kind: LauncherKind::Exe,
+        open_directory: false,
+        open_files: Vec::new(),
+        publisher: None,
+        version: None,
+        install_dir: None,
+    };
+    store.sync_scanned(vec![scanned]);
+    assert!(store.delete("scan.demo")?);
+    assert!(store.find("scan.demo").is_none());
+    assert!(
+        store
+            .list()
+            .iter()
+            .all(|item| item.launcher_id != "scan.demo")
+    );
+    let hidden = store.hidden_list();
+    assert_eq!(hidden.len(), 1);
+    assert_eq!(hidden[0].launcher_id, "scan.demo");
+    assert!(store.unhide("scan.demo")?);
+    assert!(store.hidden_list().is_empty());
+    assert!(store.find("scan.demo").is_some());
+    assert!(!store.unhide("scan.demo")?);
+    let _ = cogx_fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：图标路由解析只接受合法标识的 PNG 路径。
 #[test]
 fn parses_launcher_icon_route() {

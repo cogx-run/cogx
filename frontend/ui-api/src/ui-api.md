@@ -73,7 +73,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：校验目录可用性并初始化 `.cogx/`，登记到全局索引；路径不可用等错误返回 `NOT_FOUND` / `INVALID_ARGUMENT`，失败不落盘。
 - `workspace.update({ workspace_id, name?, clear_auth_on_update?, open_with?, keep_tabs_on_close?, auto_start?, file_open? })`
-  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选启动器标识列表（来自 `launcher.list`，至少一项，不再限制固定五种程序）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照，默认 `true`；`auto_start` 为随工作区主窗启动的 `StartupTarget[]`（`kind` 取 `plugin` / `preset`）；`file_open` 为文件打开配置 `FileOpenPreferences`（`default_launchers` 通用打开方式 + `rules` 后缀规则；固定预览后缀为 HTML 原生支持的图片、音视频与文本/代码格式，后端规范化后强制存在并带 `fixed: true`、`preview: true`，其余后缀可配置预览开关与打开方式启动器列表）。
+  - 入参：除 `workspace_id` 外至少传一个可选字段；`open_with` 为多选启动器标识列表（来自 `launcher.list`，至少一项，不再限制固定五种程序）；`keep_tabs_on_close` 控制关闭工作区主窗时是否保留标签栏快照，默认 `true`；`auto_start` 为随工作区主窗启动的 `StartupTarget[]`（`kind` 取 `plugin` / `preset`）；`file_open` 为打开方式配置 `FileOpenPreferences`（`default_launchers` 通用打开方式 + `directory_launchers` 目录打开方式 + `rules` 后缀规则；固定预览后缀为 HTML 原生支持的图片、音视频与文本/代码格式，后端规范化后强制存在并带 `fixed: true`、`preview: true`，其余后缀可配置预览开关与打开方式启动器列表）。
   - 返回：`{ workspace: WorkspaceView }`。
   - 行为：只更新传入字段，未传字段保持不变；`open_with` 去空白去重后落盘，`file_open` 由 Rust 规范化后缀与通用打开方式并补齐全部固定预览规则；关闭工作区主窗或调用 `workspace.close` 时只结束主窗内嵌的 Dock 标签实例，Solo、独立分屏预设与独立 Dock 窗口继续运行；主窗关闭时按 `keep_tabs_on_close` 保存或清空 `workspace.json` 中的标签快照；再次 `workspace.open` 时若开启保留标签则按原顺序恢复标签并唤醒对应插件与预设，随后执行 `auto_start` 列表（重复启动由调度器按令牌表合并）；返回最新资源并推送 `workspaces-changed`；没有可更新字段返回 `INVALID_ARGUMENT`。
 - `workspace.delete({ workspace_id })`
@@ -110,7 +110,7 @@ TS 命名空间对象与 wire 方法一一对应，方法名不做驼峰改写�
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
 - `workspace.files.read({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
-  - 返回：`{ kind: "text" | "image" | "html" | "audio" | "video" | "unsupported", content, size, openers }`；`openers` 为该后缀实际生效的启动器标识列表（通用打开方式在前，后缀规则在后，去重保序）。
+  - 返回：`{ kind: "text" | "image" | "html" | "audio" | "video" | "unsupported", content, size, openers }`；`openers` 为该后缀实际生效的启动器标识列表（通用打开方式在前，后缀规则在后，去重保序，并按启动器能力过滤：只保留声明支持该后缀或 `*` 的程序）。
   - 行为：只读预览；文本按 UTF-8 返回原文，图片与音视频转 data URL，HTML 返回原文由前端沙箱 iframe（`sandbox=""`，禁用脚本）渲染，二进制或超过上限（文本/图片 2 MB，音视频 16 MB）的文件返回 `unsupported` 占位；规则中关闭预览的非固定后缀也返回 `unsupported` 并携带 `openers`；目录、越界路径与不存在返回对应错误。
 - `workspace.files.search({ workspace_id, query, limit? })`
   - 入参：`workspace_id` 与 `query` 必填；`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200。
@@ -534,12 +534,12 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：校验工作区与目标后向窗口层发送 `OpenDetail` 请求并记录 `detail.open` 系统日志，按工作区、类型与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
 - `launcher.list()` / `launcher.scan()`
   - 入参：无。
-  - 返回：`{ launchers: LauncherView[], scanned: boolean, scanned_at: number | null }`；`scanned` 表示是否已完成过至少一次系统扫描（可从磁盘缓存恢复），`scanned_at` 为最近扫描时间（Unix 毫秒）。
-  - 行为：`list` 直接读取 Core 缓存（内置启动器仅文件管理器与终端、已缓存扫描项与手动添加项并叠加用户覆盖/隐藏），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），同时把应用图标提取为 PNG 缓存到 `~/.cogx_global/cache/launchers/icons/` 并把扫描结果落盘到 `~/.cogx_global/cache/launchers/launchers.json`（重启后直接复用），成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
+  - 返回：`{ launchers: LauncherView[], hidden: LauncherView[], scanned: boolean, scanned_at: number | null }`；`launchers` 不含隐藏项，`hidden` 为被隐藏的扫描项（叠加覆盖后），`scanned` 表示是否已完成过至少一次系统扫描（可从磁盘缓存恢复），`scanned_at` 为最近扫描时间（Unix 毫秒）。
+  - 行为：`list` 直接读取 Core 缓存（内置启动器按平台命名为资源管理器/访达与终端、已缓存扫描项与手动添加项并叠加用户覆盖，过滤隐藏项），不触发系统扫描；`scan` 显式重新扫描系统应用（Windows 开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库，过滤与内置资源管理器重复的 `explorer.exe`；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），同时把应用图标提取为 PNG 缓存到 `~/.cogx_global/cache/launchers/icons/` 并把扫描结果落盘到 `~/.cogx_global/cache/launchers/launchers.json`（重启后直接复用），成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区插件坞在 `scanned = false` 时也会自动扫描一次；工作区打开目录与文件打开方式在命中 `scan.` 标识且缓存缺失时才触发一次按需扫描。
 - `launcher.launch({ launcher_id })`
   - 入参：`launcher_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：按标识解析启动器（扫描项缓存缺失时按需扫描），直接启动对应软件（不附带文件或目录路径）：UWP 走 `shell:AppsFolder`，目录项交给系统文件管理器打开，`.app` / 可执行文件 / 快捷方式直接启动；内置启动器需要目标路径，返回 `INVALID_ARGUMENT`；启动器不存在返回 `NOT_FOUND`；供插件坞的程序启动器条目点击使用。
+  - 行为：按标识解析启动器（扫描项缓存缺失时按需扫描），直接启动对应软件（不附带文件或目录路径）：UWP 走 `shell:AppsFolder`，目录项交给系统文件管理器打开，`.app` / 可执行文件 / 快捷方式直接启动；内置启动器需要目标路径，返回 `INVALID_ARGUMENT`；启动器不存在或已隐藏返回 `NOT_FOUND`；供插件坞的程序启动器条目点击使用。
 - `launcher.add({ path, name? })`
   - 入参：`path` 为 `.lnk` / `.exe` / `.app` / `.desktop` 或目录；`name` 可选自定义名称。
   - 返回：`{ launcher: LauncherView }`。
@@ -551,7 +551,11 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - `launcher.delete({ launcher_id })`
   - 入参：`launcher_id` 必填。
   - 返回：`{ removed: boolean }`。
-  - 行为：手动项从 `custom` 移除，扫描项写入 `hidden` 不再出现；内置项拒绝删除并返回 `INVALID_ARGUMENT`。
+  - 行为：手动项从 `custom` 移除（真正删除），扫描项写入 `hidden`（界面称「隐藏」，之后不出现在列表与任何打开方式下拉框中）；内置项拒绝删除并返回 `INVALID_ARGUMENT`。
+- `launcher.unhide({ launcher_id })`
+  - 入参：`launcher_id` 必填。
+  - 返回：`{ removed: boolean }`；原本不在隐藏列表返回 `removed: false`。
+  - 行为：从 `hidden` 移除并落盘，恢复出现在程序启动器列表与打开方式下拉框中（若扫描缓存仍在则立即可见，否则下次扫描出现）。
 - `source.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
   - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。
@@ -675,7 +679,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`SettingsResult`、`AutostartResult`、`SystemProxyResult`、`CacheCleanResult`、`DataCleanupResult`、`WindowStateResult`、`WorkspaceCollectionResult`、`PluginWindowResult`、`PluginInstanceListResult`、`PluginInstanceResult`、`LauncherListResult`、`LauncherResult`、`BackupDeleteResult` 等。
 - 资源响应：`WorkspaceListResult`、`WorkspaceResult`、`DataReportResult`、`DataResidualsResult`、`DataClearSiteDataResult`、`PluginListResult`、`PluginResult`、`PluginConfigResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`LogFilterOptionsResult`、`BackupListResult`、`BackupRestoreResult`、`PresetListResult`、`PresetResult`、`DockResult`、`WallpaperListResult`、`PermissionListResult`、`PermissionRecordResult`、`PermissionEntriesResult`、`TrashEntryResult`、`TrashEmptyResult`、`MountSourceListResult`、`MountSourceResult`、`ThemeListResult`、`ThemeResult`、`ThemeScheduleResult`、`UiListResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。
-- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`（`default_launchers` 通用打开方式与 `rules`）、`FileOpenRule`（`extension`、`fixed`、`preview`、`launchers`；固定预览后缀由后端规范化并带 `fixed` 标记）、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`（`text` / `image` / `html` / `audio` / `video` / `unsupported`）、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
+- 工作区：`WorkspaceView`（登记记录、运行时状态与 `preferences`）、`WorkspacePreferences`、`FileOpenPreferences`（`default_launchers` 通用打开方式、`directory_launchers` 目录打开方式与 `rules`）、`FileOpenRule`（`extension`、`fixed`、`preview`、`launchers`；固定预览后缀由后端规范化并带 `fixed` 标记）、`WorkspaceCreateParams`、`WorkspaceUpdateParams`、`WorkspacePathParams`、`WorkspaceIdParams`、`WorkspaceReorderParams`、`WorkspaceFileEntry`、`WorkspaceFileListResult`、`WorkspaceFilePreviewResult`、`WorkspaceFilePreviewKind`（`text` / `image` / `html` / `audio` / `video` / `unsupported`）、`WorkspaceFileListParams`、`WorkspaceFileReadParams`、`WorkspaceFileSearchParams`、`WorkspaceFileSearchResult`、`WorkspaceFileOpenParams`、`WorkspaceFileOpenWithParams`、`WorkspaceTabView`、`WorkspaceTabKind`、`WorkspaceTabsResult`、`WorkspaceTabTargetParams`、`WorkspaceTabsReorderParams`、`WorkspaceTabsCloseAllParams`。
 - 启动与详情：`StartupPreferences`、`StartupEntry`、`StartupTarget`、`StartupTargetKind`、`DetailKind`、`DetailOpenParams`。
 - 启动器：`LauncherView`、`LauncherSource`、`LauncherKind`、`LauncherAddParams`、`LauncherUpdateParams`、`LauncherIdParams`、`LauncherLaunchParams`、`LauncherListResult`、`LauncherResult`、`LauncherCacheView`。
 - 插件坞：`DockConfig`（含 `detached`、`edge`、`items`、`hidden`、`transparent`、`titlebar`、`categories`、`category_order`、`assignments`、`collapsed`）、`DockItem`、`DockItemKind`（`plugin` / `preset` / `launcher`）、`DockCategory`、`DockItemCategory`、`DockResult`、`DockSaveParams`。

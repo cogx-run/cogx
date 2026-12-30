@@ -108,13 +108,15 @@ pub const FIXED_PREVIEW_EXTENSIONS: &[&str] = &[
     ".vtt",
 ];
 
-/// 工作区文件打开方式配置。
+/// 工作区文件打开方式配置：通用打开方式、目录打开方式与按后缀配置的文件打开方式。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(default)]
 #[ts(export)]
 pub struct FileOpenPreferences {
-    /// 通用打开方式：任何文件都可用这些启动器打开。
+    /// 通用打开方式：可同时打开文件与目录的启动器标识；对具体文件按后缀能力过滤。
     pub default_launchers: Vec<String>,
+    /// 目录打开方式：目录右键菜单中列出的启动器标识。
+    pub directory_launchers: Vec<String>,
     /// 按后缀配置的规则列表；固定预览后缀始终存在且默认启用预览。
     pub rules: Vec<FileOpenRule>,
 }
@@ -132,6 +134,7 @@ impl Default for FileOpenPreferences {
         }
         Self {
             default_launchers: Vec::new(),
+            directory_launchers: Vec::new(),
             rules,
         }
     }

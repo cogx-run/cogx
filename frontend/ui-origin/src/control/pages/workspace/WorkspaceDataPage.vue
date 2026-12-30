@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 数据管理：占用指标、插件数据重置与残留数据清理。
+// 工作区 → 数据管理：数据表格（详情查看打开插件详情窗口）、占用汇总与残留数据清理。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -15,9 +15,11 @@ import { Card, CardContent } from "@src/components/ui/card";
 import { Item } from "@src/components/ui/item";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
-import DataUsageCard from "@src/control/pages/workspace/DataUsageCard.vue";
+import SectionCard from "@src/components/common/SectionCard.vue";
+import PluginAvatar from "@src/components/PluginAvatar.vue";
 import ResidualEntryCard from "@src/control/pages/workspace/ResidualEntryCard.vue";
-import { formatBytes } from "@src/ui/format";
+import { formatBytes, formatTime } from "@src/ui/format";
+import { pluginIconUrl } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
@@ -29,12 +31,12 @@ const dataReport = ref<WorkspaceDataView | null>(null);
 const residualReport = ref<ResidualReportView | null>(null);
 const loading = ref(false);
 
-// 数据卡片展示行：把占用指标与仓库里的插件标题、配额与 Weblet 判断拼在一起。
+// 数据表格行：占用指标与插件标题、图标、配额拼在一起。
 interface UsageRow {
   usage: PluginUsageView;
   title: string;
+  iconUrl: string | null;
   quotaBytes: number;
-  isWeblet: boolean;
 }
 
 const usageRows = computed<UsageRow[]>(() => {
@@ -51,8 +53,8 @@ const usageRows = computed<UsageRow[]>(() => {
     rows.push({
       usage,
       title: model?.title ?? usage.plugin_id,
+      iconUrl: model !== undefined ? pluginIconUrl(model) : null,
       quotaBytes: (model?.quota_mb ?? 1024) * 1024 * 1024,
-      isWeblet: model?.is_weblet ?? false,
     });
   }
   return rows;
@@ -127,26 +129,6 @@ function confirmPending(): void {
   }
 }
 
-function clearSiteData(pluginId: string, title: string): void {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  askConfirm(
-    t("workspaceData.clearSiteData"),
-    t("workspaceData.confirmClearSiteData", { title }),
-    async () => {
-      const result = await api.data.clear_site_data({
-        workspace_id: workspaceId,
-        plugin_id: pluginId,
-      });
-      if (!result.cleared) {
-        notice.value = t("workspaceData.clearSiteDataUnavailable", { title });
-      }
-    },
-  );
-}
-
 async function refresh(recordUsage = false): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null || selectedWorkspace.value?.open !== true) {
@@ -174,23 +156,41 @@ async function refresh(recordUsage = false): Promise<void> {
 
 const { notice, run } = usePageNotice(refresh);
 
-function resetPluginData(row: UsageRow): void {
+// 详情查看：打开该插件的独立详情窗口，数据清理操作在详情窗口内完成。
+function openPluginDetail(row: UsageRow): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void api.detail
+    .open({
+      workspace_id: workspaceId,
+      kind: "plugin",
+      target_id: row.usage.plugin_id,
+      title: row.title,
+    })
+    .catch((error: unknown) => {
+      notice.value = errorMessage(error);
+    });
+}
+
+// 清除残留 Weblet 的站点数据：二次确认后调用站点数据清理接口。
+function clearSiteData(pluginId: string): void {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   askConfirm(
-    t("workspaceData.resetData"),
-    t("workspaceData.confirmResetData", {
-      title: row.title,
-      size: formatBytes(row.usage.data_bytes),
-    }),
+    t("workspaceData.clearSiteData"),
+    t("workspaceData.confirmClearSiteData", { title: pluginId }),
     async () => {
-      await api.data.cleanup({
+      const result = await api.data.clear_site_data({
         workspace_id: workspaceId,
-        target: "storage",
-        plugin_id: row.usage.plugin_id,
+        plugin_id: pluginId,
       });
+      if (!result.cleared) {
+        notice.value = t("workspaceData.clearSiteDataUnavailable", { title: pluginId });
+      }
     },
   );
 }
@@ -316,24 +316,86 @@ useActivePage({
       </CardContent>
     </Card>
 
-    <p
-      v-if="dataReport !== null && usageRows.length === 0"
-      class="cogx-page-workspace-data__empty text-xs text-muted-foreground"
+    <SectionCard
+      block="cogx-page-workspace-data__table-card"
+      :title="t('workspaceData.tableTitle')"
+      :description="t('workspaceData.tableDesc')"
     >
-      {{ t("workspaceData.empty") }}
-    </p>
-    <div class="cogx-page-workspace-data__usage-list flex flex-col gap-2">
-      <DataUsageCard
-        v-for="row in usageRows"
-        :key="row.usage.plugin_id"
-        :usage="row.usage"
-        :title="row.title"
-        :quota-bytes="row.quotaBytes"
-        :is-weblet="row.isWeblet"
-        @reset-data="resetPluginData(row)"
-        @clear-site-data="clearSiteData(row.usage.plugin_id, row.title)"
-      />
-    </div>
+      <p
+        v-if="dataReport !== null && usageRows.length === 0"
+        class="cogx-page-workspace-data__empty text-xs text-muted-foreground"
+      >
+        {{ t("workspaceData.empty") }}
+      </p>
+      <div v-else class="cogx-page-workspace-data__table-wrap overflow-x-auto">
+        <table class="cogx-page-workspace-data__table w-full min-w-[720px] border-collapse text-xs">
+          <thead class="cogx-page-workspace-data__table-head">
+            <tr class="border-b border-border text-left text-muted-foreground">
+              <th class="px-2 py-2 font-medium">{{ t("workspaceData.colPlugin") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("workspaceData.colCode") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("workspaceData.colData") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("workspaceData.colQuota") }}</th>
+              <th class="px-2 py-2 font-medium">{{ t("workspaceData.colLastWrite") }}</th>
+              <th class="px-2 py-2 text-right font-medium">{{ t("workspaceData.colActions") }}</th>
+            </tr>
+          </thead>
+          <tbody class="cogx-page-workspace-data__table-body">
+            <tr
+              v-for="row in usageRows"
+              :key="row.usage.plugin_id"
+              class="border-b border-border/50 last:border-b-0"
+            >
+              <td class="px-2 py-2 align-middle">
+                <div class="cogx-page-workspace-data__plugin flex min-w-0 items-center gap-2">
+                  <PluginAvatar
+                    :icon-url="row.iconUrl"
+                    :title="row.title"
+                    :seed="row.usage.plugin_id"
+                    size="sm"
+                  />
+                  <div class="cogx-page-workspace-data__plugin-body flex min-w-0 flex-col gap-0.5">
+                    <span
+                      class="cogx-page-workspace-data__plugin-title truncate font-medium text-foreground"
+                    >
+                      {{ row.title }}
+                    </span>
+                    <span
+                      class="cogx-page-workspace-data__plugin-id cogx-selectable truncate text-muted-foreground"
+                    >
+                      {{ row.usage.plugin_id }}
+                    </span>
+                  </div>
+                </div>
+              </td>
+              <td class="px-2 py-2 align-middle text-muted-foreground">
+                {{ formatBytes(row.usage.code_bytes) }}
+              </td>
+              <td class="px-2 py-2 align-middle text-muted-foreground">
+                {{ formatBytes(row.usage.data_bytes) }}
+              </td>
+              <td class="px-2 py-2 align-middle text-muted-foreground">
+                {{ formatBytes(row.quotaBytes) }}
+              </td>
+              <td class="px-2 py-2 align-middle text-muted-foreground">
+                {{ formatTime(row.usage.last_write_at) }}
+              </td>
+              <td class="px-2 py-2 align-middle">
+                <div class="cogx-page-workspace-data__actions flex justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    bem="cogx-page-workspace-data__detail-button"
+                    @click="openPluginDetail(row)"
+                  >
+                    {{ t("workspaceData.detailAction") }}
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </SectionCard>
 
     <div
       class="cogx-page-workspace-data__residual-header flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3"
@@ -372,6 +434,7 @@ useActivePage({
         @reset-config="resetConfig(entry.plugin_id)"
         @delete-storage="deleteStorage(entry.plugin_id)"
         @clear-auth="clearAuth(entry.plugin_id)"
+        @clear-site-data="clearSiteData(entry.plugin_id)"
       />
       <Item
         v-for="item in residualReport?.theme_backups ?? []"

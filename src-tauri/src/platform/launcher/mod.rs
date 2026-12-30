@@ -175,6 +175,8 @@ fn is_executable_file(_path: &Path) -> bool {
 
 /// 用指定启动器打开目录或文件；内置项走原有系统应用入口，其余按目标类型启动。
 pub fn launch(launcher: &LauncherView, path: &Path, app: Option<&AppHandle>) -> anyhow::Result<()> {
+    let cleaned = crate::platform::paths::strip_verbatim(path);
+    let path = cleaned.as_path();
     if !path.exists() {
         return Err(
             CogxError::not_found(format!("path is unavailable: {}", path.display())).into(),

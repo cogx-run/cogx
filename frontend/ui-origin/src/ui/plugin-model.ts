@@ -76,7 +76,7 @@ export function buildPluginModel(
 ): PluginViewModel {
   const meta = plugin.meta;
   const record = plugin.record;
-  const isWeblet = meta !== null && meta.weblet !== null;
+  const isWeblet = meta !== null && meta.weblet !== null && meta.weblet !== undefined;
   const config = meta?.config;
   const configurable =
     typeof config === "object" &&

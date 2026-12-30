@@ -15,6 +15,8 @@ pub fn launch_workspace_app(
     app_id: &str,
     path: &Path,
 ) -> anyhow::Result<()> {
+    let cleaned = super::paths::strip_verbatim(path);
+    let path = cleaned.as_path();
     if !path.exists() {
         return Err(
             CogxError::not_found(format!("path is unavailable: {}", path.display())).into(),

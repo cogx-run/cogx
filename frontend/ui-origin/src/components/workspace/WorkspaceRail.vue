@@ -25,6 +25,7 @@ const props = defineProps<{
   dockDetached: boolean;
   ready?: boolean;
   openersFor?: (path: string) => LauncherView[];
+  directoryOpeners?: LauncherView[];
 }>();
 
 const emit = defineEmits<{
@@ -221,6 +222,7 @@ onBeforeUnmount(() => {
           :client="props.client"
           :workspace-id="props.workspaceId"
           :openers-for="props.openersFor"
+          :directory-openers="props.directoryOpeners"
           @open-file="(path: string, name: string) => emit('open-file', path, name)"
           @open-with="(path: string, launcherId: string) => emit('open-with', path, launcherId)"
           @open-system="(path: string) => emit('open-system', path)"

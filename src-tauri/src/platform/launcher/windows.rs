@@ -153,9 +153,20 @@ pub(super) fn scan_system() -> Vec<LauncherView> {
             merged.insert(format!("uwp:{}", normalize_target_key(&view.target)), view);
         }
     }
+    // 开始菜单与注册表里的 explorer.exe 快捷方式与内置资源管理器重复，直接过滤。
+    merged.retain(|_, view| !is_builtin_duplicate(&view.target));
     launchers.extend(merged.into_values());
     launchers.extend(scan_steam(&output.steam_path));
     launchers
+}
+
+// 判断目标是否为系统自带的资源管理器，避免与内置启动器重复。
+fn is_builtin_duplicate(target: &str) -> bool {
+    Path::new(target)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .map(|name| name.eq_ignore_ascii_case("explorer.exe"))
+        .unwrap_or(false)
 }
 
 // 调用 PowerShell 执行扫描脚本；失败返回 None，由调用方降级为空结果。

@@ -41,8 +41,12 @@ impl CoreRuntime {
         let extension = crate::file_open::extension_of_path(path);
         let rule =
             crate::file_open::rule_for_extension(&meta.preferences.file_open, extension.as_deref());
-        let openers =
-            crate::file_open::effective_openers(&meta.preferences.file_open, extension.as_deref());
+        let launchers = crate::lock_recover(&self.launchers).list();
+        let openers = crate::file_open::effective_openers(
+            &meta.preferences.file_open,
+            extension.as_deref(),
+            &launchers,
+        );
         let fixed = extension
             .as_deref()
             .map(crate::file_open::is_fixed_preview_extension)
