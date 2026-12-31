@@ -61,9 +61,8 @@ frontend/plugin-api/src/public-types.ts    # 面向插件作者的公开类型�
 frontend/plugin-api/cogx.d.ts              # 供插件 tsconfig 引用的完整声明
 ```
 
-- `public-types.ts` 不再手写，只由生成器产出；需要补充说明的文字以 Rust 类型的文档注释为准（`ts-rs` 会带出注释）。
-- `cogx.d.ts` 与 `public-types.ts` 加入 `.gitignore` 的生成物清单，`bun run check` 重新生成后与已有产物比对，存在漂移直接失败。
-- `cogx.d.ts` 同时给出 `ERROR_CODES` 与限额常量的字面量类型，插件作者在编辑器里即可看到合法取值。
+- `public-types.ts` 仍是面向插件作者的手写公开类型入口（保持函数式外观与 `window.cogx` 契约稳定）；宿主保留事件的名称与载荷类型由 `crates/core/src/contract/plugin_events.rs` 生成到 `plugin-events.generated.d.ts`，`buildPluginApi` 把两者合并进 `cogx.d.ts`。
+- `cogx.d.ts` 与 `plugin-events.generated.d.ts` 在生成物清单中并由 `.gitignore` 忽略，`bun run precompile` 每次重新生成；`bun run check` 先执行预编译再跑类型检查。
 
 ## 参数校验归属
 
@@ -71,15 +70,15 @@ frontend/plugin-api/cogx.d.ts              # 供插件 tsconfig 引用的完整�
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Rust 分发层                               | 唯一校验者：事件名、参数字段类型与取值范围、权限、路径安全、配额、限流、审计                                                   |
 | `frontend/plugin-api`                     | 只做传输适配：把 `ArrayBuffer` 转为二进制载荷、把不可序列化值（函数、`Symbol`、循环引用）在发出去之前拦截为 `INVALID_ARGUMENT` |
-| `frontend/plugin-api/src/api/validate.ts` | 删除各域重复的字段规则校验，只保留上述"可序列化性"守卫，防止明显错误发出无意义的帧                                             |
+| `frontend/plugin-api/src/api/validate.ts` | 删除各域重复的字段规则校验，只保留本地结构守卫（回调必须是函数、本地订阅 id 为安全整数）与不可序列化内容拦截                   |
 
 这样字段规则只在 Rust 写一次；错误码与错误消息由 Rust 统一返回，插件侧不再出现两套校验结论不一致的情况。
 
 ## 分发与登记
 
 - `PLUGIN_METHODS` 仍是插件可调用面的唯一清单；每个方法登记名称、是否内部握手、是否写审计、是否允许二进制载荷、所需权限、限流规格与摘要。
-- `frontend/plugin-api` 的 facade 方法名与 `PLUGIN_METHODS` 的对应关系放进生成的 `PLUGIN_METHOD_NAMES`，`bun run check` 断言"facade 暴露的方法集合 = PLUGIN_METHODS 去掉 internal"。
-- 宿主事件名由 Rust `CogxHostEventMap` 导出，TS 侧 `cogx.on` 的重载类型、`plugin-api.md` 的事件列表都从它来。
+- `PluginTransport` 的请求方法名参数收窄为生成的 `PluginMethod` 联合类型，facade 调用点写错 wire 方法名在 `tsc` 阶段报错；`PLUGIN_METHODS` 与分发表的覆盖由 `src-tauri` 集成测试遍历校验。
+- 宿主事件名与载荷由 Rust `plugin_events.rs` 导出为 `PluginHostEventMap` 生成声明，TS 侧 `cogx.on` 的重载类型、`plugin-api.md` 的事件列表都以它为准。
 
 ---
 

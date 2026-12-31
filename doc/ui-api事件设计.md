@@ -4,7 +4,7 @@
 
 **范围**：ui-api 从"宿主方法表"改为"事件表"的设计约定、事件命名、信封格式、业务域与 UI 域划分、类型收紧方式与旧接口映射。
 
-**目的**：让 CogX 的所有能力都以事件表达——UI 通过事件操控 CogX，CLI、DeepLink 与 AI 也通过同一批事件在无 UI 的情况下完成同样的操作；同时借助 Rust 枚举与生成的 TypeScript 映射，把"拼错事件名只能运行时发现"的风险收回到编译期。当前尚未实现，落地后本文件内容并入 `frontend/ui-api/src/ui-api.md`，本文件只保留设计约定与映射表。
+**目的**：让 CogX 的所有能力都以事件表达——UI 通过事件操控 CogX，CLI、DeepLink 与 AI 也通过同一批事件在无 UI 的情况下完成同样的操作；同时借助 Rust 枚举与生成的 TypeScript 映射，把"拼错事件名只能运行时发现"的风险收回到编译期。本文已落地；实现约定与逐事件说明以 `frontend/ui-api/src/ui-api.md` 为准，本文件保留设计约定与旧接口映射表。
 
 ---
 
@@ -50,25 +50,25 @@ pub enum HostRequest {
 ```
 
 - 分发层对 `HostRequest` 做穷尽 `match`：漏掉任何一个事件变体，**编译不过**；每个处理器直接拿到强类型入参，不需要在处理器里再 `parse_params`。
-- 每个事件在 `HOST_EVENTS` 表里登记一次：`name`（由枚举导出）、`surface`（`business` / `ui`）、`summary`、是否需要宿主令牌、是否收二进制、限流与审计标记。枚举与表的一致性由单元测试断言。
-- 推送事件同样用枚举 `HostPushEvent` 定义，处理器只能从枚举取值发送，禁止裸写推送名。
+- 每个事件在 `HOST_EVENTS` 表里登记一次：`name`、`surface`（`business` / `ui`）、`summary`、`data_type`（入参类型名）与 `result_type`（返回类型名）；typegen 据此生成 TS 类型映射。事件名唯一性与表内字段非空由单元测试断言，未知事件与字段错误由分发层映射为标准错误。
+- 推送事件名由 Rust 常量表 `HOST_PUSH_EVENTS` 生成到 `frontend/shared/types/events.ts`，前端运行期按该白名单过滤；推送载荷类型集中在 `frontend/ui-api/src/host-events.ts` 的 `HostPushMap`，与 Rust 推送点保持同步。
 
 ## TypeScript 端：生成的映射 + 强类型入口
 
-- typegen 从 Rust 事件表生成 `frontend/shared/types/host_events.ts`：`HostEventMap`（事件名 → `{ data, result }`）与 `HostPushMap`（推送名 → 载荷类型）。
+- typegen 从 Rust 事件表生成 `frontend/shared/types/host_events.ts`：`HostEventMap`（事件名 → `{ data, result }`）、`HOST_EVENT_NAMES`、`UI_EVENT_NAMES` 与 `BUSINESS_EVENT_NAMES`；推送载荷类型 `HostPushMap` 在 `frontend/ui-api/src/host-events.ts` 维护，并用编译期断言与生成的 `HOST_PUSH_EVENTS` 对齐。
 - 客户端只暴露两个入口：
   - `emit<K extends keyof HostEventMap>(event: K, data: HostEventMap[K]["data"]): Promise<HostEventMap[K]["result"]>`
   - `on<K extends keyof HostPushMap>(event: K, handler: (data: HostPushMap[K]) => void): () => void`
-- 在其上再生成命名空间薄封装 `client.api.<域>.<动作>(…)`（例如 `client.api.workspace.create({...})`），实现只有一行 `emit("workspace.create", …)`。UI 业务代码只写函数调用，不写事件名字符串；`emit` 留给 CLI 桥、单测与通用调用方。
-- 生成物里同时导出 `HOST_EVENT_NAMES`（全部事件名）与 `UI_EVENT_NAMES`（`surface = ui` 的事件名），供测试与外部工具使用。
-- 校验：`bun run check` 内置两项——业务代码中除生成文件外不得出现 `"域.动作"` 形式的事件名字面量；`HostEventMap` 的键集合必须与 `HOST_EVENT_NAMES` 完全一致。
+- 在其上由 `routes.ts` 声明两段式路由表、`host.ts` 装配命名空间薄封装 `client.api.<域>.<动作>(…)`（例如 `client.api.workspace.create({...})`），实现只有一行 `emit("workspace.create", …)`；`coverage.test.ts` 校验路由覆盖 `HOST_EVENT_NAMES`。UI 业务代码只写函数调用，不写事件名字符串；`emit` 留给 CLI 桥、单测与通用调用方。
+- 生成物里同时导出 `HOST_EVENT_NAMES`（全部事件名）、`UI_EVENT_NAMES`（`surface = ui` 的事件名）与 `BUSINESS_EVENT_NAMES`，供测试与外部工具使用。
+- 校验：`bun run check` 跑前端单测时，`ui-api/src/coverage.test.ts` 校验路由表与 `HOST_EVENT_NAMES` 完全一致，并扫描 `ui-origin/src` 运行时代码不得出现宿主事件名字符串；`host_events.ts` 由 Rust 事件表生成，`HostEventMap` 的键集合天然与 `HOST_EVENT_NAMES` 一致。
 
 ---
 
 # 响应约定
 
-- **列表**：所有 `list` 事件返回统一结构 `{ items: T[], page, page_size, total, has_more }`；查询参数统一 `page`（从 1 开始，缺省 1）、`page_size`（缺省 30，上限 200）、`search`、`sort`、`order` 与各域筛选字段。不再用各域自己的复数资源键。
-- **单条**：`get`、`create`、`update`、`select`、`save` 等返回资源本体（对象或 `null` 视语义而定），不再包一层 `{ workspace: … }`。
+- **列表**：所有列表事件以 `items: T[]` 承载结果，不再用各域自己的复数资源键；分页列表同时返回 `page`、`page_size`、`total`、`has_more`，查询参数使用 `page`（从 1 开始，缺省 1）、`page_size`（缺省 30，上限 200）、`search`、`sort`、`order` 与各域筛选字段；域内必要元数据（如 `plugin.list` 的 `sources`、`category_counts`，`theme.list` 的 `base_preview`，`launcher.list` 的 `hidden`、`scanned`）保留为同级字段；不分页的列表（`file.list`、`file.search`、`launcher.list`、`wallpaper.*`、`tab.*`）只返回 `items` 与必要的域内字段。
+- **单条**：`get`、`create`、`update`、`save` 等返回资源本体（对象或 `null` 视语义而定），不再包一层 `{ workspace: … }`；带说明书的详情接口返回资源加 `readme` 的详情结构。
 - **动作**：没有返回值的动作返回 `{ ok: true }`；有最小结果的（如 `scan` 返回扫描条数）在事件条目里写明。
 - **错误**：统一 `{ code, message }`。
 - 列表、筛选、排序、分页仍完全由 Rust 执行；前端不做二次过滤。

@@ -37,13 +37,13 @@
 - 事件按 `surface` 分为 `business` 与 `ui`：业务事件不依赖任何窗口，CLI、DeepLink 与 AI 只允许调用业务事件；窗口、弹窗、导航与标签页等宿主界面动作归 `ui` 事件。新功能先定义业务事件与契约类型，再让 UI 调用，禁止把产品逻辑只写在 Vue 组件或窗口层。
 - 请求与推送共用同一信封 `{ event, data }`：请求头 `{ id, token, event, data }`，响应 `{ id, ok, data }` 或 `{ id, ok: false, error }`，推送头 `{ event, sender, data, binary }`。
 - Rust 请求入口用带标签枚举（如 `HostRequest`）一次解码，分发用穷尽 `match`；未知事件映射 `NOT_SUPPORTED`，字段错误映射 `INVALID_ARGUMENT`。
-- 业务代码禁止裸写事件名或方法名字符串；宿主 UI 使用生成的命名空间薄封装 `client.api.<域>.<动作>`，`emit` / `on` 只给桥接、测试与外部调用方。
+- 业务代码禁止裸写事件名或方法名字符串；宿主 UI 使用类型化的命名空间薄封装 `client.api.<域>.<动作>`（路由表由覆盖测试约束，方法签名由生成的事件映射约束），`emit` / `on` 只给桥接、测试与外部调用方。
 - 设计约定见 `doc/ui-api事件设计.md` 与 `doc/plugin-api设计.md`；落地后并入 `frontend/ui-api/src/ui-api.md` 与《4.1.API详细设计》。
 
 ### 边界校验只有一处
 
 - 外部调用方（插件、HTTP 上传）不可信：参数与权限的运行时校验只在 Rust 分发层做一次，前端只负责序列化适配与不可序列化值的早失败。
-- 插件对外保持 `window.cogx` 函数式外观，wire 层与 ui-api 同构；`cogx.d.ts` 与公开类型由 Rust 契约生成。
+- 插件对外保持 `window.cogx` 函数式外观，wire 层与 ui-api 同构；宿主保留事件声明由 Rust 契约生成并并入 `cogx.d.ts`，公开类型入口与 Rust 契约保持同步。
 
 ## 执行规范
 
