@@ -10,5 +10,6 @@ export const GENERATED_PATHS = [
   "assets/themes",
   "assets/ui",
   "frontend/plugin-api/cogx.d.ts",
+  "frontend/plugin-api/src/plugin-events.generated.d.ts",
   "frontend/shared/types",
 ];

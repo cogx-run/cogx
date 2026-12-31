@@ -151,17 +151,10 @@ describe("createWorkspaceApi", () => {
     expect("actionUrl" in apiError).toBe(false);
   });
 
-  // 覆盖：非法路径与不可序列化内容抛 INVALID_ARGUMENT
-  test("非法路径与不可序列化内容抛 INVALID_ARGUMENT", async () => {
+  // 覆盖：不可序列化内容在本地拦截；路径等字段规则由宿主判定
+  test("不可序列化内容抛 INVALID_ARGUMENT", async () => {
     const { transport } = createFakeTransport(async () => ({ ok: true }));
     const workspace = createWorkspaceApi(transport);
-    let code = "";
-    try {
-      await workspace.list({ path: 1 as unknown as string });
-    } catch (error) {
-      code = (error as CogxApiError).code;
-    }
-    expect(code).toBe("INVALID_ARGUMENT");
     let writeCode = "";
     try {
       await workspace.write({ path: "a", content: undefined as never });

@@ -1,7 +1,6 @@
 // 文件类 API 公共实现：storage 与 workspace 共用同一套读写列删协议与结果形状。
 
 import { createApiError } from "@src/api/error";
-import { requireString } from "@src/api/validate";
 import type {
   FileApi,
   FileDeleteOptions,
@@ -61,8 +60,9 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
   async function read(
     options: FileReadTextOptions | FileReadBinaryOptions,
   ): Promise<{ content: string } | { content: ArrayBuffer }> {
-    const path = requireString(options?.path, "path must be a string");
-    if (options.responseType === "binary") {
+    // 字段合法性由宿主统一判定；这里只负责二进制响应的读取方式切换。
+    const path = options?.path as string;
+    if (options?.responseType === "binary") {
       const response = await transport.requestWithPayload<{ byte_length: number }>(
         `${namespace}.read`,
         {
@@ -80,8 +80,8 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
   }
 
   async function write(options: FileWriteOptions): Promise<{ ok: true }> {
-    const path = requireString(options?.path, "path must be a string");
-    if (options.content instanceof ArrayBuffer) {
+    const path = options?.path as string;
+    if (options?.content instanceof ArrayBuffer) {
       const result = await transport.requestBinary<{ ok: boolean }>(
         `${namespace}.write`,
         { path, content_type: "binary" },
@@ -90,7 +90,7 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
       requireOk(result, `unexpected ${namespace}.write result`);
       return { ok: true };
     }
-    const serialized = serializeFileContent(options.content);
+    const serialized = serializeFileContent(options?.content);
     if (serialized === null) {
       throw createApiError("INVALID_ARGUMENT", `${namespace} content is not serializable`);
     }
@@ -106,7 +106,7 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
     entries: FileEntry[];
     truncated: boolean;
   }> {
-    const path = requireString(options?.path, "path must be a string");
+    const path = options?.path as string;
     const result = await transport.request<{
       entries: WireFileEntry[];
       truncated: boolean;
@@ -124,7 +124,7 @@ export function createFileApi(transport: PluginTransport, namespace: FileNamespa
   }
 
   async function remove(options: FileDeleteOptions): Promise<{ ok: true }> {
-    const path = requireString(options?.path, "path must be a string");
+    const path = options?.path as string;
     const result = await transport.request<{ ok: boolean }>(`${namespace}.delete`, { path });
     requireOk(result, `unexpected ${namespace}.delete result`);
     return { ok: true };

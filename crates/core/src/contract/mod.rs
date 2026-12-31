@@ -20,6 +20,7 @@ pub mod message;
 pub mod methods;
 pub mod paging;
 pub mod plugin;
+pub mod plugin_events;
 pub mod preset;
 pub mod source;
 pub mod state;
@@ -132,6 +133,10 @@ pub use plugin::{
     CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,
     PluginFaultKind, PluginMeta, PluginPermissions, PluginReadme, SoloMeta, WebletMeta,
     WorkspacePermission,
+};
+pub use plugin_events::{
+    PLUGIN_HOST_EVENTS, PluginConfigChangePayload, PluginHostEventSpec, PluginInstanceChangeField,
+    PluginInstanceChangePayload, PluginVisibilityChangePayload,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
 pub use source::{MountPluginView, MountSourceView, MountThemeView, MountUiView};

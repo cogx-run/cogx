@@ -4,7 +4,7 @@
 
 **范围**：`window.cogx` 的对外形态、类型生成方式、参数校验归属、事件命名收紧与 wire 协议约定。
 
-**目的**：在保持插件作者熟悉的函数式外观不变的前提下，把 plugin-api 的结构收紧到与 ui-api 同一套规则：单一真相在 Rust、类型与常量全部生成、运行时校验只存在一处；同时让 TypeScript 插件作者能在编译期发现事件名与参数错误。当前尚未实现，落地时同步改写《4.1.API详细设计》《2.插件规范》与 `assets/doc/plugin-api.md`。
+**目的**：在保持插件作者熟悉的函数式外观不变的前提下，把 plugin-api 的结构收紧到与 ui-api 同一套规则：单一真相在 Rust、类型与常量全部生成、运行时校验只存在一处；同时让 TypeScript 插件作者获得宿主事件的名称候选与载荷类型。本文已落地（见文末「落地记录」）。
 
 ---
 
@@ -35,7 +35,7 @@
 ## 收紧的部分
 
 - **wire 方法名统一 snake_case**：`openUrl` → `open_url`，`requestAuth` → `request_auth`；JS 外观仍保留 `cogx.openUrl()` 与 `cogx.requestAuth()`，camelCase 只存在于 `frontend/plugin-api` 的映射层。其余 wire 名（`storage.read`、`plugin.run`、`window.toggle_maximize` 等）已是 snake_case，保持不变。
-- **`cogx.on` 的事件名类型化**：内置宿主事件（`visibility-change`、`config-change`、`instance-change`、`notify-click`）在 `cogx.d.ts` 中给出载荷类型与事件名联合类型，写错事件名 TypeScript 直接报错；自定义事件仍接受 `string`，由重载签名区分。
+- **`cogx.on` 的事件名类型化**：内置宿主事件（`visibility-change`、`config-change`、`instance-change`、`notify-click`）在 `cogx.d.ts` 中给出载荷类型与事件名联合类型，订阅时回调 `data` 按事件名收窄；自定义事件名继续接受任意 `string`，由重载签名区分。由于自定义事件是开放的命名空间，拼错的自定义事件名仍只在宿主运行时被拒绝，这是保留开放性的代价，已在《4.1.API详细设计》写明。
 - **`cogx.meta` 类型收紧**：由 `CogxMeta` 固定字段类型，`permissions`、`solo`、`weblet`、`config` 的结构不再手写。
 
 ---
@@ -45,12 +45,20 @@
 ## 类型与常量生成
 
 ```text
-crates/core/src/contract/plugin_api/   # 唯一真相：各方法入参/出参类型、PLUGIN_METHODS、宿主事件名、错误码、限额常量
-        │  typegen（bun run precompile 阶段）
+crates/core/src/contract/methods.rs        # 唯一真相：PLUGIN_METHODS（方法名、权限、限流、二进制载荷）
+        │  export_bindings_methods（bun run precompile 阶段）
         ▼
-frontend/plugin-api/public-types.ts    # 生成的公开类型（原手写文件删除）
-frontend/plugin-api/cogx.d.ts          # 由公开类型 + 宿主事件映射生成，供插件 tsconfig 引用
-frontend/shared/types/plugin_events.ts # 生成的 PLUGIN_METHOD_NAMES 与 CogxHostEventMap
+frontend/shared/types/methods.ts           # 生成的 PLUGIN_METHODS / PLUGIN_PUBLIC_METHODS 常量与字面量类型
+
+crates/core/src/contract/plugin_events.rs  # 唯一真相：宿主保留事件名与载荷结构
+        │  export_bindings_plugin_events
+        ▼
+frontend/plugin-api/src/plugin-events.generated.d.ts  # 生成的宿主事件载荷与 PluginHostEventMap
+
+frontend/plugin-api/src/public-types.ts    # 面向插件作者的公开类型入口（自包含，`cogx.d.ts` 的来源之一）
+        │  buildPluginApi 合并
+        ▼
+frontend/plugin-api/cogx.d.ts              # 供插件 tsconfig 引用的完整声明
 ```
 
 - `public-types.ts` 不再手写，只由生成器产出；需要补充说明的文字以 Rust 类型的文档注释为准（`ts-rs` 会带出注释）。
@@ -86,10 +94,18 @@ frontend/shared/types/plugin_events.ts # 生成的 PLUGIN_METHOD_NAMES 与 CogxH
 
 # 验收与防漂移
 
-- 生成物漂移检查：`cogx.d.ts`、`public-types.ts`、`plugin_events.ts` 与 Rust 重新生成的结果逐字节一致。
-- 方法集合覆盖测试：facade 暴露的每个方法都能在 `PLUGIN_METHODS` 找到，反之除 `internal.*` 外每个方法都有 facade 入口。
-- 事件名类型测试：`cogx.on({ event: "not-a-real-host-event" })` 在 `vue-tsc` / `tsc` 下必须报错。
-- 运行时测试：未知事件、缺字段、字段类型错误的请求分别返回 `NOT_SUPPORTED` 与带字段路径的 `INVALID_ARGUMENT`。
+- 生成物一致性：`bun run precompile` 每次重新生成 `methods.ts`、`host_events.ts`、`plugin-events.generated.d.ts` 与 `cogx.d.ts`，`bun run check` 从 Rust 重新生成后再做类型检查。
+- 方法集合覆盖：`PluginTransport` 的方法参数类型收窄为生成的 `PluginMethod` 联合类型，业务代码写错 wire 方法名在 `tsc` 阶段报错；`PLUGIN_METHODS` 与分发表的覆盖由 `src-tauri` 的集成测试遍历校验。
+- 事件类型测试：`frontend/plugin-api/src/api/events.test.ts` 的「宿主事件类型」用例在 `tsc` 下验证 `visibility-change` 与 `config-change` 的回调 `data` 按事件名收窄。
+- 运行时测试：未知事件、缺字段、字段类型错误的请求由 Rust 返回 `NOT_SUPPORTED` 与 `INVALID_ARGUMENT`，含义见《4.1.API详细设计》。
+
+---
+
+# 落地记录
+
+- wire 方法名：`openUrl` → `open_url`、`requestAuth` → `request_auth`（Rust 方法表、限流键、分发、集成测试与插件侧调用点同步）；JS 外观不变。
+- 宿主事件类型：`crates/core/src/contract/plugin_events.rs` 定义载荷结构体，推送侧直接序列化这些结构体；导出测试生成 `plugin-events.generated.d.ts`，由构建脚本并入 `cogx.d.ts`。
+- 校验归属：删除插件侧各域的字段校验（路径、通知标题、网址、定时参数等），只保留本地结构守卫（回调必须是函数、本地订阅 id 为安全整数、不可序列化内容拦截）；字段规则与权限由 Rust 分发层判定。
 
 ---
 

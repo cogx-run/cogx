@@ -132,7 +132,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
     )
     .await?;
     assert_eq!(subscribed["ok"], true);
-    let requested = request(&mut plugin, 2, &plugin_token, "requestAuth", json!({})).await?;
+    let requested = request(&mut plugin, 2, &plugin_token, "request_auth", json!({})).await?;
     assert_eq!(requested["ok"], true);
     let prompt = windows.recv().await.context("auth prompt request")?;
     match prompt {
@@ -146,7 +146,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
         other => anyhow::bail!("unexpected window request: {other:?}"),
     }
     // 2 秒内再次调用返回成功但不重复弹窗
-    let throttled = request(&mut plugin, 3, &plugin_token, "requestAuth", json!({})).await?;
+    let throttled = request(&mut plugin, 3, &plugin_token, "request_auth", json!({})).await?;
     assert_eq!(throttled["ok"], true);
     tokio::time::sleep(Duration::from_millis(30)).await;
     while let Ok(extra) = windows.try_recv() {

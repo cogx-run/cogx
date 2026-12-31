@@ -63,10 +63,18 @@ export function checkThemes() {
 function buildDeclarationFile() {
   const tempDirectory = mkdtempSync(join(tmpdir(), "cogx-plugin-api-types-"));
   try {
+    // 宿主事件声明由 Rust 导出测试生成，先拼进声明输入，保证 `cogx.on` 能引用生成的事件映射。
+    const pluginEventsPath = join(pluginApiDirectory, "src", "plugin-events.generated.d.ts");
+    if (!existsSync(pluginEventsPath)) {
+      throw new Error(
+        `缺少插件宿主事件声明：${pluginEventsPath}；请先运行契约类型 typegen（cargo test -p cogx-core export_bindings）`,
+      );
+    }
     run(
       "bunx",
       [
         "tsc",
+        "src/plugin-events.generated.d.ts",
         "src/public-types.ts",
         "--ignoreConfig",
         "--declaration",
@@ -86,6 +94,7 @@ function buildDeclarationFile() {
       ],
       { cwd: pluginApiDirectory },
     );
+    const pluginEventsDeclaration = readFileSync(pluginEventsPath, "utf8");
     const declaration = readFileSync(join(tempDirectory, "public-types.d.ts"), "utf8");
     const globalDeclaration = [
       "",
@@ -99,10 +108,11 @@ function buildDeclarationFile() {
       "}",
       "",
     ].join("\n");
-    const header = "// 本文件由 script/lib/build.js 从 src/public-types.ts 生成，请勿手改。\n\n";
+    const header =
+      "// 本文件由 script/lib/build.js 从 src/public-types.ts 与 Rust 插件事件契约生成，请勿手改。\n\n";
     writeFileSync(
       join(pluginApiDirectory, "cogx.d.ts"),
-      `${header}${declaration}${globalDeclaration}`,
+      `${header}${pluginEventsDeclaration}\n${declaration}${globalDeclaration}`,
     );
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });

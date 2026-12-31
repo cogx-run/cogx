@@ -13,10 +13,10 @@
 
 ## 类型声明
 
-- 公开类型的唯一源码入口是 `frontend/plugin-api/src/public-types.ts`；`bun run precompile` 会据此生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
-- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、`WindowApi`、`WindowState`、各方法入参与返回值类型，并额外声明全局 `cogx` 与可选的 `window.cogx`。
+- 公开类型的源码入口是 `frontend/plugin-api/src/public-types.ts`；宿主保留事件的名称与载荷类型由 Rust 契约 `crates/core/src/contract/plugin_events.rs` 生成到 `frontend/plugin-api/src/plugin-events.generated.d.ts`；`bun run precompile` 会把两者合并生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
+- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、`WindowApi`、`WindowState`、各方法入参与返回值类型，以及宿主保留事件的载荷映射，并额外声明全局 `cogx` 与可选的 `window.cogx`。
 - TypeScript 插件可在自己的 `tsconfig.json` 里把 `cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
-- 修改公开类型时只改 `src/public-types.ts`，再运行构建，并同步本文件与《4.1.API详细设计》。
+- 修改公开类型时只改 `src/public-types.ts`，宿主事件载荷只改 `crates/core/src/contract/plugin_events.rs`，再运行构建，并同步本文件与《4.1.API详细设计》。
 
 ## 只读对象
 
@@ -36,14 +36,14 @@
 - `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
 - `cogx.window`：窗口控制，仅在一般插件 Solo 窗口可用；Dock 形态 iframe 与 Weblet 调用抛 `NOT_SUPPORTED`。方法：`minimize()`、`toggleMaximize()`、`toggleFullscreen()`、`close()`、`getState()`；`minimize` 与 `close` 返回 `{ ok: true }`，`toggleMaximize`、`toggleFullscreen` 与 `getState` 返回 `{ maximized: boolean, fullscreen: boolean }`。插件把 `meta.solo.titlebar` 设为 `false`（或用户关闭系统标题栏）时需要自己画标题栏，拖拽区给元素标 `data-cogx-drag-region`，注入脚本会把按下事件转成窗口拖动；拖拽区内的按钮、链接、输入控件等交互元素不触发窗口拖动，点击事件正常生效。
 - `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，取消不会抛错也不修改授权；弹窗保存后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗标题显示“来自 xxx 工作区 xxx 插件的授权申请”。
-- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。
+- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。宿主保留事件名与载荷在 TypeScript 声明中有类型收窄；其它字符串按自定义事件处理。
 - `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
 - `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `meta.weblet.openExternal` 时交系统浏览器，否则留在当前窗口内跳转）。不再接受 `cogx://` 深链。
 - `cogx.fetch({ url, method?, headers?, body?, timeout? })`：出网请求单实例并发 8、排队 32、全局并发 64，超限抛 `RATE_LIMITED`；拒绝日志按实例与 60 秒窗口聚合；响应体上限 32 MB。
 
 ## 宿主保留事件
 
-宿主发出的事件 `sender` 固定为 `"CogX"`，插件不能 `emit`，但可以 `on` 订阅；`_cogx_` 前缀仍是内部保留命名空间，既不能 `emit` 也不能订阅。
+宿主发出的事件 `sender` 固定为 `"CogX"`，插件不能 `emit`，但可以 `on` 订阅；`_cogx_` 前缀仍是内部保留命名空间，既不能 `emit` 也不能订阅。TypeScript 插件在 `cogx.on` 里传这些事件名时，回调的 `data` 会按事件名收窄为下列载荷类型。
 
 - `visibility-change`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 形态切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
 - `config-change`：负载 `{ changes: ["<key>", ...] }`；收到后以 `cogx.config` 为准。
@@ -64,7 +64,7 @@
 
 ## 错误结构
 
-所有异步 API 失败时抛结构化异常：`{ code, message }`。
+所有异步 API 失败时抛结构化异常：`{ code, message }`。字段类型、取值范围、权限、配额与限流只在宿主校验；插件侧只拦截无法离开页面的值（回调不是函数、内容不可序列化）与本地订阅编号。
 
 - `code`：十一个标准错误码之一：`PERMISSION_DENIED`、`NOT_FOUND`、`INVALID_ARGUMENT`、`NOT_SUPPORTED`、`TOO_LARGE`、`TOO_MANY`、`RATE_LIMITED`、`DISCONNECTED`、`TIMEOUT`、`NETWORK_ERROR`、`INTERNAL`。
 - `message`：面向插件/用户的说明。

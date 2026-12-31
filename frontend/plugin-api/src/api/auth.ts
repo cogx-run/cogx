@@ -10,7 +10,7 @@ export interface PluginAuthApi {
 // 创建授权申请 API；无入参，宿主从令牌识别插件。
 export function createPluginAuthApi(transport: PluginTransport): PluginAuthApi {
   async function requestAuth(): Promise<{ ok: true }> {
-    await transport.request("requestAuth", {});
+    await transport.request("request_auth", {});
     return { ok: true };
   }
   return { requestAuth };

@@ -49,7 +49,7 @@ describe("createPluginAuthApi", () => {
     const { transport, calls } = createFakeTransport();
     const api = createPluginAuthApi(transport);
     expect(await api.requestAuth()).toEqual({ ok: true });
-    expect(calls).toEqual([{ method: "requestAuth", params: {} }]);
+    expect(calls).toEqual([{ method: "request_auth", params: {} }]);
   });
 
   // 覆盖：宿主错误原样抛出，由调用方按错误码处理

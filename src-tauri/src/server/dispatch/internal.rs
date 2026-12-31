@@ -208,12 +208,11 @@ pub(super) async fn handle_page_state(
                 .record_page_state(connection_id, visible, now);
             if let Some(visible) = changed {
                 let event = EventName::parse("visibility-change")?;
-                let bytes = crate::server::push::encode_push(
-                    &event,
-                    json!({ "visible": visible }),
-                    false,
-                    &[],
-                )?;
+                let payload =
+                    serde_json::to_value(cogx_core::contract::PluginVisibilityChangePayload {
+                        visible,
+                    })?;
+                let bytes = crate::server::push::encode_push(&event, payload, false, &[])?;
                 core.send_frame(connection_id, bytes);
             }
             Ok(())

@@ -134,8 +134,8 @@ pub const PLUGIN_METHODS: &[MethodSpec] = &[
     // 通知、确认、外链、授权与实例控制
     MethodSpec::plugin("notify", "弹出宿主通知").rate_limit(&NOTIFY_LIMIT),
     MethodSpec::plugin("confirm", "弹出宿主确认窗").rate_limit(&CONFIRM_LIMIT),
-    MethodSpec::plugin("openUrl", "交给系统浏览器打开外部地址").rate_limit(&OPEN_URL_LIMIT),
-    MethodSpec::plugin("requestAuth", "请求弹出授权提示窗").rate_limit(&AUTH_REQUEST_LIMIT),
+    MethodSpec::plugin("open_url", "交给系统浏览器打开外部地址").rate_limit(&OPEN_URL_LIMIT),
+    MethodSpec::plugin("request_auth", "请求弹出授权提示窗").rate_limit(&AUTH_REQUEST_LIMIT),
     MethodSpec::plugin("plugin.run", "唤醒或启动指定插件").rate_limit(&PLUGIN_RUN_LIMIT),
     MethodSpec::plugin("plugin.exit", "结束自身实例"),
     // 出网

@@ -1,6 +1,7 @@
 //! 插件配置状态辅助：按工作区磁盘读取生效配置，并在配置变更后向运行中实例推送。
 
 use crate::contract::PluginConfig;
+use crate::contract::PluginConfigChangePayload;
 use crate::contract::PluginId;
 use crate::contract::WorkspaceId;
 use serde_json::Value;
@@ -44,12 +45,11 @@ impl CoreRuntime {
             crate::contract::PLUGIN_INTERNAL_CONFIG_EVENT,
             json!({ "config": snapshot }),
         );
-        self.push_plugin_event_to_instance(
-            workspace_id,
-            plugin_id,
-            "config-change",
-            json!({ "changes": changes }),
-        );
+        let payload = serde_json::to_value(PluginConfigChangePayload {
+            changes: changes.to_vec(),
+        })
+        .unwrap_or_else(|_| json!({}));
+        self.push_plugin_event_to_instance(workspace_id, plugin_id, "config-change", payload);
     }
 }
 

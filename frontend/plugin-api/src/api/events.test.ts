@@ -495,3 +495,32 @@ describe("events.dispatchPush", () => {
     expect(requests.length).toBe(0);
   });
 });
+
+// 宿主保留事件：事件名与载荷类型由 Rust 契约生成，回调 data 按事件名收窄。
+describe("宿主事件类型", () => {
+  // 覆盖：已知宿主事件命中带载荷类型的重载，未知字符串仍走自定义事件签名。
+  test("visibility-change 与 config-change 回调载荷带类型", async () => {
+    const { transport } = createFakeTransport();
+    const api = createEventsApi(transport);
+    const seen: { visible: boolean | null; changedKeys: string[] } = {
+      visible: null,
+      changedKeys: [],
+    };
+    await api.on({
+      event: "visibility-change",
+      handler: (context) => {
+        seen.visible = context.data.visible;
+      },
+    });
+    await api.on({
+      event: "config-change",
+      handler: (context) => {
+        seen.changedKeys = context.data.changes;
+      },
+    });
+    api.dispatchPush(pushFrame("visibility-change", "CogX", { visible: true }));
+    api.dispatchPush(pushFrame("config-change", "CogX", { changes: ["theme"] }));
+    expect(seen.visible).toBe(true);
+    expect(seen.changedKeys).toEqual(["theme"]);
+  });
+});

@@ -4,7 +4,7 @@ import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import { PLUGIN_INTERNAL_TIMER_EVENT } from "@cogx/shared/types/events";
 import { invokeHandler } from "@src/api/handler";
-import { requireFunction, requireInteger } from "@src/api/validate";
+import { requireFunction } from "@src/api/validate";
 import type {
   TimerAfterOptions,
   TimerApi,
@@ -97,8 +97,8 @@ export function createTimerApi(transport: PluginTransport): TimerRuntime {
       options?.handler,
       "timer handler must be a function",
     );
-    const ms = requireInteger(options?.ms, "timer ms must be a positive integer", 1);
-    return register("every", { ms }, handler);
+    // 回调保存在页面本地，必须校验是函数；间隔与时刻的取值规则由宿主判定。
+    return register("every", { ms: options?.ms as number }, handler);
   }
 
   async function after(options: TimerAfterOptions): Promise<{ id: number }> {
@@ -106,8 +106,7 @@ export function createTimerApi(transport: PluginTransport): TimerRuntime {
       options?.handler,
       "timer handler must be a function",
     );
-    const ms = requireInteger(options?.ms, "timer ms must be a positive integer", 1);
-    return register("after", { ms }, handler);
+    return register("after", { ms: options?.ms as number }, handler);
   }
 
   async function at(options: TimerAtOptions): Promise<{ id: number }> {
@@ -115,13 +114,12 @@ export function createTimerApi(transport: PluginTransport): TimerRuntime {
       options?.handler,
       "timer handler must be a function",
     );
-    const time = requireInteger(options?.time, "timer time must be a positive timestamp", 1);
-    return register("at", { time }, handler);
+    return register("at", { time: options?.time as number }, handler);
   }
 
   // 取消定时器：先请求宿主成功再删本地记录；不存在时宿主也返回 ok。
   async function clear(options: TimerClearOptions): Promise<{ ok: true }> {
-    const id = requireInteger(options?.id, "timer id must be a non-negative integer", 0);
+    const id = options?.id as number;
     await transport.request("timer.clear", { id });
     registrations.delete(id);
     return { ok: true };

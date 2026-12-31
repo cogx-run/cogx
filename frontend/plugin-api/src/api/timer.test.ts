@@ -85,22 +85,16 @@ describe("createTimerApi 注册与取消", () => {
     expect(calls[3]).toEqual({ method: "timer.clear", params: { id: 2 } });
   });
 
-  // 覆盖：非法定时参数在发请求前被拒绝，不登记本地记录。
-  test("非法参数在发请求前抛出 INVALID_ARGUMENT", async () => {
+  // 覆盖：回调保存在页面本地必须拦截；间隔与时刻等字段规则交给宿主判定。
+  test("非函数回调在本地被拒绝，其余参数原样交给宿主", async () => {
     const { transport, calls } = createFakeTransport();
     const api = createTimerApi(transport);
-    const handler = () => {};
-    const badCases: Array<() => Promise<unknown>> = [
-      () => api.every({ ms: 0, handler }),
-      () => api.every({ ms: -5, handler }),
-      () => api.every({ ms: 1.5, handler }),
-      () => api.after({ ms: Number.NaN, handler }),
-      () => api.at({ time: 0, handler }),
+    const invalidHandlers: Array<() => Promise<unknown>> = [
       () => api.every({ ms: 100, handler: "not-a-function" as never }),
-      () => api.clear({ id: -1 }),
-      () => api.clear({ id: 1.2 }),
+      () => api.after({ ms: 100, handler: null as never }),
+      () => api.at({ time: 100, handler: 1 as never }),
     ];
-    for (const invoke of badCases) {
+    for (const invoke of invalidHandlers) {
       let code = "";
       try {
         await invoke();
@@ -110,6 +104,9 @@ describe("createTimerApi 注册与取消", () => {
       expect(code).toBe("INVALID_ARGUMENT");
     }
     expect(calls.length).toBe(0);
+
+    await api.every({ ms: -5, handler: () => {} });
+    expect(calls[0]).toEqual({ method: "timer.every", params: { id: 1, ms: -5 } });
   });
 
   // 覆盖：宿主注册失败时回滚本地记录，重连重放不会带上它。

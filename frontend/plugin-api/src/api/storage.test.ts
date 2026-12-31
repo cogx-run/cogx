@@ -169,11 +169,10 @@ describe("createStorageApi", () => {
     expect(calls[1]?.method).toBe("storage.usage");
   });
 
-  // 覆盖：非法路径与不可序列化内容抛 INVALID_ARGUMENT
-  test("非法路径与不可序列化内容抛 INVALID_ARGUMENT", async () => {
+  // 覆盖：不可序列化内容在本地拦截；路径等字段规则由宿主判定
+  test("不可序列化内容抛 INVALID_ARGUMENT", async () => {
     const { transport } = createFakeTransport(async () => ({ ok: true }));
     const storage = createStorageApi(transport);
-    await expectApiError(storage.read({ path: 1 as unknown as string }), "INVALID_ARGUMENT");
     await expectApiError(
       storage.write({ path: "a", content: undefined as never }),
       "INVALID_ARGUMENT",

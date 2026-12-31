@@ -180,7 +180,7 @@ fn emit_rejects_over_100_per_second() -> anyhow::Result<()> {
 // 覆盖：授权提示 2 秒内合并（返回成功不再弹），一分钟最多 10 次。
 #[test]
 fn auth_request_merges_within_interval_and_caps_per_minute() -> anyhow::Result<()> {
-    let key = sample_key("requestAuth")?;
+    let key = sample_key("request_auth")?;
     let mut limiter = RateLimiter::new();
     assert_eq!(
         limiter.check(key.clone(), 1_000, super::AUTH_REQUEST_RULE),
@@ -214,7 +214,7 @@ fn limit_specs_use_stable_keys() {
     assert_eq!(super::NOTIFY_LIMIT.key, "notify");
     assert_eq!(super::EMIT_LIMIT.key, "emit");
     assert_eq!(super::CONFIRM_LIMIT.key, "confirm");
-    assert_eq!(super::OPEN_URL_LIMIT.key, "openUrl");
-    assert_eq!(super::AUTH_REQUEST_LIMIT.key, "requestAuth");
+    assert_eq!(super::OPEN_URL_LIMIT.key, "open_url");
+    assert_eq!(super::AUTH_REQUEST_LIMIT.key, "request_auth");
     assert_eq!(super::PLUGIN_RUN_LIMIT.key, "plugin.run");
 }

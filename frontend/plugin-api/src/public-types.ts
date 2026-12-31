@@ -271,9 +271,28 @@ export interface EmitOptions {
   targets?: string[];
 }
 
+/** 宿主保留事件的回调上下文：事件名、发送方与按事件名确定的载荷。 */
+export interface HostEventContext<Data> {
+  event: string;
+  sender: string;
+  data: Data;
+}
+
+/** 宿主保留事件订阅入参：事件名取自生成清单，回调载荷随事件名变化。 */
+export interface HostEventOnOptions<Event extends PluginHostEventName = PluginHostEventName> {
+  event: Event | readonly Event[];
+  handler: (context: HostEventContext<PluginHostEventMap[Event]>) => void | Promise<void>;
+}
+
+/** 事件订阅函数：已知宿主事件带载荷类型，其它字符串按自定义事件处理。 */
+export interface EventsOn {
+  <Event extends PluginHostEventName>(options: HostEventOnOptions<Event>): Promise<{ id: number }>;
+  (options: OnOptions): Promise<{ id: number }>;
+}
+
 /** 事件 API：订阅、解绑与发送插件间事件。 */
 export interface EventsApi {
-  on(options: OnOptions): Promise<{ id: number }>;
+  on: EventsOn;
   off(options: OffOptions): Promise<{ ok: true }>;
   emit(options: EmitOptions): Promise<{ ok: true }>;
 }

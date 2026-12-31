@@ -27,8 +27,9 @@ pub(super) async fn handle_open_url(
     _plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: OpenUrlParams = serde_json::from_value(params)
-        .map_err(|error| CogxError::invalid_argument(format!("invalid openUrl params: {error}")))?;
+    let parsed: OpenUrlParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid open_url params: {error}"))
+    })?;
     let target = parse_open_url_target(&parsed.url)?;
     match target {
         OpenUrlTarget::External(url) => {

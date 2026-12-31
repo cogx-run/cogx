@@ -33,7 +33,7 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
         &mut plugin,
         1,
         &demo_token,
-        "openUrl",
+        "open_url",
         json!({ "url": "https://example.com/docs?q=1" }),
     )
     .await?;
@@ -51,7 +51,7 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
         &mut plugin,
         2,
         &demo_token,
-        "openUrl",
+        "open_url",
         json!({ "url": "https://example.com/second" }),
     )
     .await?;
@@ -63,7 +63,7 @@ async fn plugin_open_url_dispatches_limits_and_rejects() -> anyhow::Result<()> {
         &mut plugin,
         3,
         &demo_token,
-        "openUrl",
+        "open_url",
         json!({ "url": "file:///etc/passwd" }),
     )
     .await?;
@@ -87,7 +87,7 @@ async fn plugin_open_url_rejects_invalid_targets() -> anyhow::Result<()> {
         &mut plugin,
         1,
         &demo_token,
-        "openUrl",
+        "open_url",
         json!({ "url": "file:///etc/passwd" }),
     )
     .await?;

@@ -57,8 +57,8 @@ function createFakeTransport(
 }
 
 describe("createNotifyApi", () => {
-  // 覆盖：notify 校验 title/body 并透传 data。
-  test("notify 参数校验与 wire 字段", async () => {
+  // 覆盖：notify 做 wire 字段映射并透传 data；字段类型交给宿主判定。
+  test("notify 字段映射与 wire 透传", async () => {
     const { transport, calls } = createFakeTransport(() => ({
       result: { ok: true },
       payload: null,
@@ -75,8 +75,9 @@ describe("createNotifyApi", () => {
     expect(await api.notify({ title: "t", body: "b" })).toEqual({ ok: true });
     expect(calls[1]?.params).toEqual({ title: "t", body: "b" });
 
-    await expect(api.notify({ title: 1 as unknown as string, body: "b" })).rejects.toThrow();
-    await expect(api.notify({ title: "t", body: null as unknown as string })).rejects.toThrow();
+    // 字段类型由宿主判定：页面不拦截非法值，原样发出。
+    await api.notify({ title: 1 as unknown as string, body: "b" });
+    expect(calls[2]?.params).toEqual({ title: 1, body: "b" });
   });
 
   // 覆盖：confirm 校验字段、转换 snake_case 按钮文案并用 0 超时等待用户应答。
@@ -108,10 +109,9 @@ describe("createNotifyApi", () => {
     expect(await api.confirm({ title: "t", message: "m" })).toEqual({ confirmed: true });
     expect(calls[1]?.params).toEqual({ title: "t", message: "m" });
 
-    await expect(api.confirm({ title: "t", message: 1 as unknown as string })).rejects.toThrow();
-    await expect(
-      api.confirm({ title: "t", message: "m", confirmText: 2 as unknown as string }),
-    ).rejects.toThrow();
+    // 字段类型由宿主判定：页面只做字段映射。
+    await api.confirm({ title: "t", message: "m", confirmText: 2 as unknown as string });
+    expect(calls[2]?.params).toEqual({ title: "t", message: "m", confirm_text: 2 });
   });
 
   // 覆盖：响应形状非法时抛 INVALID_ARGUMENT。

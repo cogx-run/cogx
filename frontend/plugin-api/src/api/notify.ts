@@ -2,7 +2,6 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
-import { optionalString, requireString } from "@src/api/validate";
 import type { ConfirmOptions, NotifyOptions } from "@src/public-types";
 import type { PluginTransport } from "@src/transport/types";
 
@@ -17,10 +16,12 @@ export interface NotifyApi {
 /// 创建通知与确认 API；wire 字段保持 snake_case。
 export function createNotifyApi(transport: PluginTransport): NotifyApi {
   async function notify(options: NotifyOptions): Promise<{ ok: true }> {
-    const title = requireString(options?.title, "title must be a string");
-    const body = requireString(options?.body, "body must be a string");
-    const params: { [key: string]: JsonValue } = { title, body };
-    if (options.data !== undefined) {
+    // 字段类型与上限由宿主校验；这里只做 wire 字段映射与可选字段裁剪。
+    const params: { [key: string]: JsonValue } = {
+      title: options?.title as string,
+      body: options?.body as string,
+    };
+    if (options?.data !== undefined) {
       params["data"] = options.data;
     }
     await transport.request("notify", params);
@@ -28,11 +29,12 @@ export function createNotifyApi(transport: PluginTransport): NotifyApi {
   }
 
   async function confirm(options: ConfirmOptions): Promise<{ confirmed: boolean }> {
-    const title = requireString(options?.title, "title must be a string");
-    const message = requireString(options?.message, "message must be a string");
-    const confirmText = optionalString(options?.confirmText, "confirmText must be a string");
-    const cancelText = optionalString(options?.cancelText, "cancelText must be a string");
-    const params: { [key: string]: JsonValue } = { title, message };
+    const confirmText = options?.confirmText;
+    const cancelText = options?.cancelText;
+    const params: { [key: string]: JsonValue } = {
+      title: options?.title as string,
+      message: options?.message as string,
+    };
     if (confirmText !== undefined) {
       params["confirm_text"] = confirmText;
     }

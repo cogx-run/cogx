@@ -13,27 +13,29 @@ pub enum OpenUrlTarget {
 pub fn parse_open_url_target(raw: &str) -> anyhow::Result<OpenUrlTarget> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(CogxError::invalid_argument("openUrl url must not be empty").into());
+        return Err(CogxError::invalid_argument("open_url url must not be empty").into());
     }
     if trimmed
         .chars()
         .any(|character| character.is_whitespace() || character.is_control())
     {
         return Err(CogxError::invalid_argument(
-            "openUrl url must not contain whitespace or control characters",
+            "open_url url must not contain whitespace or control characters",
         )
         .into());
     }
     let Some((scheme, rest)) = trimmed.split_once("://") else {
-        return Err(CogxError::invalid_argument("openUrl url must include a scheme").into());
+        return Err(CogxError::invalid_argument("open_url url must include a scheme").into());
     };
     let scheme_lower = scheme.to_ascii_lowercase();
     if scheme_lower != "http" && scheme_lower != "https" {
-        return Err(CogxError::invalid_argument("openUrl only accepts http and https urls").into());
+        return Err(
+            CogxError::invalid_argument("open_url only accepts http and https urls").into(),
+        );
     }
     let host_part = rest.split(['/', '?', '#']).next().unwrap_or("");
     if host_part.is_empty() {
-        return Err(CogxError::invalid_argument("openUrl url is missing a host").into());
+        return Err(CogxError::invalid_argument("open_url url is missing a host").into());
     }
     Ok(OpenUrlTarget::External(trimmed.to_string()))
 }

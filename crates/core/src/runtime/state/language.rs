@@ -1,5 +1,6 @@
 //! 界面语言状态：保存当前语言并向宿主窗口与运行中插件广播语言变化。
 
+use crate::contract::PluginInstanceChangePayload;
 use crate::contract::UiLanguage;
 use serde_json::json;
 
@@ -24,10 +25,9 @@ impl CoreRuntime {
         );
         let host_data = json!({ "language": language });
         self.broadcast_host_event(crate::contract::HOST_EVENT_LANGUAGE_CHANGED, host_data);
-        self.broadcast_plugin_event(
-            "instance-change",
-            json!({ "changes": ["language"], "language": language }),
-        );
+        let payload = serde_json::to_value(PluginInstanceChangePayload::language(language))
+            .unwrap_or_else(|_| json!({}));
+        self.broadcast_plugin_event("instance-change", payload);
         Ok(())
     }
 }

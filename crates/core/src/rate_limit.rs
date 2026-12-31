@@ -99,7 +99,7 @@ pub const CONFIRM_LIMIT: RateLimitSpec = RateLimitSpec {
 
 /// `openUrl` 限流规格：1 秒内拒绝，一分钟最多 15 次。
 pub const OPEN_URL_LIMIT: RateLimitSpec = RateLimitSpec {
-    key: "openUrl",
+    key: "open_url",
     rule: OPEN_URL_RULE,
     detail: "limit=15 window=60s interval=1000ms",
     alert: false,
@@ -107,7 +107,7 @@ pub const OPEN_URL_LIMIT: RateLimitSpec = RateLimitSpec {
 
 /// `requestAuth` 限流规格：2 秒内合并，一分钟最多 10 次。
 pub const AUTH_REQUEST_LIMIT: RateLimitSpec = RateLimitSpec {
-    key: "requestAuth",
+    key: "request_auth",
     rule: AUTH_REQUEST_RULE,
     detail: "limit=10 window=60s interval=2000ms",
     alert: false,

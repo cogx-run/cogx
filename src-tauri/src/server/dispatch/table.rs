@@ -272,10 +272,10 @@ plugin_methods! {
     "confirm" => handle_confirm(state, &workspace_id, &plugin_id, params)
         .await
         .map(DispatchOutput::json),
-    "openUrl" => handle_open_url(state, &workspace_id, &plugin_id, params)
+    "open_url" => handle_open_url(state, &workspace_id, &plugin_id, params)
         .await
         .map(DispatchOutput::json),
-    "requestAuth" => handle_request_auth(state, &workspace_id, &plugin_id, params)
+    "request_auth" => handle_request_auth(state, &workspace_id, &plugin_id, params)
         .await
         .map(DispatchOutput::json),
     "plugin.run" => handle_plugin_run(state, &workspace_id, &plugin_id, params)

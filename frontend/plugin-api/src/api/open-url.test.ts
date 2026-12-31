@@ -42,18 +42,16 @@ describe("createOpenUrlApi", () => {
     const api = createOpenUrlApi(transport);
     expect(await api.openUrl({ url: "https://cogx.run" })).toEqual({ ok: true });
     expect(calls[0]).toEqual({
-      method: "openUrl",
+      method: "open_url",
       params: { url: "https://cogx.run" },
     });
   });
 
-  // 覆盖：缺失、空白或非字符串地址抛出 INVALID_ARGUMENT，且不发请求。
-  test("openUrl 拒绝非法参数", async () => {
+  // 覆盖：地址合法性由宿主判定，页面只原样透传 url 并等待结构化错误。
+  test("openUrl 参数原样交给宿主判定", async () => {
     const { transport, calls } = createFakeTransport();
     const api = createOpenUrlApi(transport);
-    await expect(api.openUrl({ url: "" })).rejects.toThrow();
-    await expect(api.openUrl({ url: "   " })).rejects.toThrow();
-    await expect(api.openUrl({ url: 1 as unknown as string })).rejects.toThrow();
-    expect(calls).toHaveLength(0);
+    await api.openUrl({ url: "" });
+    expect(calls[0]).toEqual({ method: "open_url", params: { url: "" } });
   });
 });

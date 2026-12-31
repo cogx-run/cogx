@@ -5,6 +5,7 @@ use crate::contract::InstanceState;
 use crate::contract::PageConnectionId;
 use crate::contract::PluginConfig;
 use crate::contract::PluginId;
+use crate::contract::PluginInstanceChangePayload;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::SourceId;
@@ -424,12 +425,9 @@ impl CoreRuntime {
             tokens.update_auth(workspace_id, plugin_id, auth.clone())
         };
         if updated {
-            self.push_plugin_event_to_instance(
-                workspace_id,
-                plugin_id,
-                "instance-change",
-                json!({ "changes": ["auth"], "auth": auth }),
-            );
+            let payload = serde_json::to_value(PluginInstanceChangePayload::auth(auth))
+                .unwrap_or_else(|_| json!({}));
+            self.push_plugin_event_to_instance(workspace_id, plugin_id, "instance-change", payload);
         }
         updated
     }
