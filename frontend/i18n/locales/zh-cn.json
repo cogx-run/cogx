@@ -1168,7 +1168,7 @@
     "desc": "不内置 AI，而是把四份权威文档合成一段提示词，粘贴给任意 AI 即可让它成为 CogX 助手。",
     "lead": "AI 助手负责讲解 CogX 的概念与功能，并帮你创建、调整插件和主题。它由外置 AI 驱动：复制提示词后粘贴到对话里，即可开始提问。",
     "capabilitiesTitle": "它能做什么",
-    "capabilityIntro": "介绍 CogX 的定位、愿景、组成与使用方式。",
+    "capabilityIntro": "介绍 CogX 的定位、能力与特色、组成与使用方式。",
     "capabilityPlugin": "讲解插件规范，并生成或修改插件代码与清单。",
     "capabilityTheme": "讲解主题规范，并生成或修改主题样式与配置。",
     "capabilityLocate": "指出功能、按钮的名称与所在页面位置。",

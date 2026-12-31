@@ -45,7 +45,7 @@
 
 - `ui` 必填；不兼容当前 UI 的主题在列表中置灰不可选。
 - `style` 数组按顺序加载；路径须为主题包内相对路径且以 `.css` 结尾。
-- `common` 加载到宿主页面与一般插件页面；`plugin` 只加载到一般插件页面；Weblet 不加载页面样式，只接收 `common` 变量用于导航栏与基础样式。
+- `common` 加载到宿主页面与一般插件页面；`plugin` 只加载到一般插件页面；Weblet 不加载 `common` / `plugin` 页面样式，只在远程页面注入 `cogx-base.css` 与当前主题 `common` 变量（变量加 `--cogx-` 前缀，见 `plugin-api.md`）。
 - `navbar.css` 只作用于导航栏 Shadow DOM：不加载 `common` 规则但可直接用其变量，`url()` 内联为 `data:`。
 - 工作区主题影响该工作区的主窗、独立插件坞、分屏预设窗与插件弹窗；控制中心只能选内置或全局主题；未选主题使用默认基调。
 - 切换 UI 清空全部主题选择与时间表；删除主题清空引用它的选择与时间表规则。
@@ -224,4 +224,4 @@
 
 ## 插件页面用法
 
-一般插件页面加载 `common` + `plugin` 并随主题热更新，可直接用公开变量（如 `var(--background)`、`var(--border)`、`var(--radius-lg)`、`var(--font-sans)`）。
+一般插件页面加载 `common` + `plugin` 并随主题热更新，可直接用公开变量（如 `var(--background)`、`var(--border)`、`var(--radius-lg)`、`var(--font-sans)`）；Weblet 远程页面用带 `--cogx-` 前缀的同名变量（如 `var(--cogx-background)`）与 `.cogx-*` 公开工具类。

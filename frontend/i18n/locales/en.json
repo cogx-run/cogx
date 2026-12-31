@@ -1168,7 +1168,7 @@
     "desc": "No built-in AI. Copies four authoritative docs merged into one prompt that turns any AI into a CogX assistant.",
     "lead": "The AI assistant explains CogX concepts and helps create or adjust plugins and themes. It runs on an external AI: copy the prompt, paste it into a chat, and start asking.",
     "capabilitiesTitle": "What it can do",
-    "capabilityIntro": "Explain CogX's positioning, vision, structure, and usage.",
+    "capabilityIntro": "Explain CogX's positioning, capabilities and highlights, structure, and usage.",
     "capabilityPlugin": "Explain the plugin spec and generate or edit plugin code and manifests.",
     "capabilityTheme": "Explain the theme spec and generate or edit theme styles and config.",
     "capabilityLocate": "Point out feature and button names and which page they live on.",

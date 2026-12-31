@@ -55,6 +55,13 @@
           "transparent": false // 用户可在插件管理手动覆盖；Weblet 永远不透明
         },
 
+        "weblet": {
+          // 仅 Weblet 声明；url 须 http/https 且无空白，非法则忽略并按一般插件运行
+          "url": "https://example.com",
+          "userAgent": "Mozilla/5.0 ...", // 可选，缺省用默认 UA
+          "openExternal": ["accounts.google.com", "*.auth.example.com"] // 可选，命中交系统浏览器
+        },
+
         "permissions": {
           // 只是申请；用户授权后生效
           "network": [{ "host": "api.example.com", "reason": "同步数据" }], // 可写 host:port
@@ -89,10 +96,17 @@
 </html>
 ```
 
-- 形态：一般插件支持 Dock 与 Solo；Weblet 只支持 Solo，`meta.weblet = { url, userAgent?, openExternal? }`，固定系统标题栏、不透明、不参与鼠标穿透、导航栏默认开启。Solo / Weblet 实际最小宽度不低于 360。
-- `meta.weblet.openExternal`：命中的 http/https 主机交系统浏览器，其余 http(s) 导航留在 Weblet 窗口内。
+- 形态：一般插件支持 Dock 与 Solo；Weblet 见下节。Solo / Weblet 实际最小宽度不低于 360。
 - 壁纸模式：一般插件可在「全局管理 → 壁纸模式」或右键「以壁纸模式启动」运行；页面按 `100vw` / `100vh` 适配并禁止滚动；所有 API 正常可用；与 Dock / Solo 互斥，不改插件默认形态。
 - 同工作区同一插件只运行一个实例。
+
+## Weblet（网页小窗）
+
+- 声明：`#cogx-meta` 写 `"weblet": { url, userAgent?, openExternal? }`；`url` 仅 http/https 且不含空白，非法则忽略、按一般插件运行。
+- 页面主体是远程网站；宿主在远程页面挂载后把本地 `index.html` 的 `<body>` 内容（放进 `[data-cogx-weblet-content]` 容器）、样式与脚本注入进去：样式进 `<head>`，脚本按顺序执行，本地静态资源内联为 data URL。可用相对路径或 `cogx.fetch("./...")` 读插件目录（以 `index.html` 虚拟根为基准）。
+- 仅 Solo：强制系统标题栏、不透明、不参与鼠标穿透、导航栏默认开启；不支持壁纸，分屏预设只能放 Solo 槽；`cogx.window` 抛 `NOT_SUPPORTED`。远程页面保留原生右键菜单与原生网络请求；`http(s)` 导航留在窗口内，命中 `openExternal`（按主机名、忽略大小写与端口；`*.example.com` 只匹配子域，裸 `*` 无效）才交系统浏览器。
+- 主题：不加载 `common` / `plugin` 页面样式；注入完整 `cogx-base.css`（reset、滚动条/选区与 `.cogx-*` 公开类）与当前主题 `common` 变量；未以 `--cogx-` 开头的变量统一加 `--cogx-` 前缀（如 `var(--cogx-background)`），避免覆盖站点变量。
+- 站点数据按「工作区 + 插件」独立隔离，可在插件详情「清空站点数据」或工作区数据管理「清除站点数据」清理；不显示开发者工具栏。
 
 ## `window.cogx`
 
