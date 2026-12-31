@@ -25,6 +25,17 @@ pub(super) fn build_launch_args(template: &str, path: &Path) -> Vec<String> {
     args
 }
 
+/// 拆分参数模板并替换 `{path}` 占位符（不自动追加路径），供 macOS 应用包启动使用。
+#[cfg(target_os = "macos")]
+pub(super) fn build_template_args(template: &str, path: &Path) -> Vec<String> {
+    let path_text = path.to_string_lossy().to_string();
+    let mut args: Vec<String> = Vec::new();
+    for token in split_command_line(template.trim()) {
+        args.push(token.replace("{path}", &path_text));
+    }
+    args
+}
+
 /// 按空白拆分命令行文本，双引号包裹的内容保留为一个参数。
 pub(super) fn split_command_line(text: &str) -> Vec<String> {
     let mut tokens: Vec<String> = Vec::new();
@@ -83,6 +94,7 @@ pub(super) fn clean_icon(raw: &str) -> Option<String> {
 }
 
 /// 展开 Windows 风格 `%VAR%` 环境变量；未定义变量保持原样。
+#[cfg(target_os = "windows")]
 pub(super) fn expand_env_vars(raw: &str) -> String {
     let text = raw.trim().trim_matches('"');
     let mut output = String::new();

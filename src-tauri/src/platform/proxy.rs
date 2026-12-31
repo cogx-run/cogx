@@ -6,6 +6,7 @@ pub fn system_proxy() -> anyhow::Result<Option<String>> {
 }
 
 // 解析注册表开关值：兼容十进制 `1` 与十六进制 `0x1` 两种输出。
+#[cfg(any(target_os = "windows", test))]
 fn registry_flag_enabled(raw: &str) -> bool {
     let trimmed = raw.trim().to_ascii_lowercase();
     if let Some(hex) = trimmed.strip_prefix("0x") {

@@ -1,6 +1,8 @@
 // 本模块单元测试：覆盖参数模板、能力推断、路径哈希与清单解析。
 
 use super::build_launch_args;
+#[cfg(target_os = "macos")]
+use super::build_template_args;
 use super::clean_icon;
 use super::infer_capabilities;
 use super::normalize_target_key;
@@ -30,6 +32,21 @@ fn builds_launch_args_from_template() {
     assert_eq!(
         split_command_line("a \"b c\" d"),
         vec!["a".to_string(), "b c".to_string(), "d".to_string()]
+    );
+}
+
+// 覆盖：macOS 应用包参数模板只替换 {path} 占位符，不自动追加路径。
+#[cfg(target_os = "macos")]
+#[test]
+fn builds_macos_template_args_without_appending_path() {
+    let path = Path::new("/tmp/a b.html");
+    assert_eq!(
+        build_template_args("--new-window", path),
+        vec!["--new-window".to_string()]
+    );
+    assert_eq!(
+        build_template_args("--new-window \"{path}\"", path),
+        vec!["--new-window".to_string(), "/tmp/a b.html".to_string()]
     );
 }
 

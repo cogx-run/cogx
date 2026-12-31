@@ -1,5 +1,6 @@
 //! macOS 启动器扫描：`/Applications`、`~/Applications` 与 Steam 库。
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -8,6 +9,7 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
 
 use super::ResolvedShortcut;
+use super::build_template_args;
 use super::infer_capabilities;
 use super::launcher_icon_route;
 use super::normalize_target_key;
@@ -18,11 +20,13 @@ use super::stable_hash;
 /// 扫描应用程序目录与 Steam 游戏库。
 pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
     let mut launchers: Vec<LauncherView> = Vec::new();
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
     scan_apps_dir(
         Path::new("/Applications"),
         2,
         LauncherSource::Applications,
         &mut launchers,
+        &mut index,
     );
     if let Ok(home) = std::env::var("HOME") {
         let home_dir = PathBuf::from(home);
@@ -31,18 +35,48 @@ pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
             2,
             LauncherSource::Applications,
             &mut launchers,
+            &mut index,
         );
         let steam_root = home_dir
             .join("Library")
             .join("Application Support")
             .join("Steam");
-        scan_steam(&steam_root, &mut launchers);
+        scan_steam(&steam_root, &mut launchers, &mut index);
     }
     Ok(launchers)
 }
 
+// 追加一条应用启动器：按真实路径去重，重复时合并来源并补齐缺失信息。
+fn push_app(
+    output: &mut Vec<LauncherView>,
+    index: &mut BTreeMap<String, usize>,
+    view: LauncherView,
+) {
+    let key = app_path_key(&view.target);
+    if let Some(&position) = index.get(&key) {
+        cogx_core::launcher::merge_launcher(&mut output[position], view);
+        return;
+    }
+    index.insert(key, output.len());
+    output.push(view);
+}
+
+// 应用去重键：优先取解析符号链接后的真实路径，解析失败退回目标文本归一化。
+fn app_path_key(target: &str) -> String {
+    match cogx_fs::canonicalize(Path::new(target)) {
+        Ok(path) => normalize_target_key(&path.to_string_lossy()),
+        Err(_) => normalize_target_key(target),
+    }
+}
+
 // 递归扫描目录下的 .app 应用包，深度由 depth 限制。
-fn scan_apps_dir(dir: &Path, depth: usize, source: LauncherSource, output: &mut Vec<LauncherView>) {
+fn scan_apps_dir(
+    dir: &Path,
+    depth: usize,
+    source: LauncherSource,
+    output: &mut Vec<LauncherView>,
+    index: &mut BTreeMap<String, usize>,
+) {
     let entries = match cogx_fs::read_dir(dir) {
         Ok(value) => value,
         Err(_) => return,
@@ -58,12 +92,12 @@ fn scan_apps_dir(dir: &Path, depth: usize, source: LauncherSource, output: &mut 
         }
         if file_name.to_lowercase().ends_with(".app") {
             if let Some(view) = app_launcher(&path, &file_name, source) {
-                output.push(view);
+                push_app(output, index, view);
             }
             continue;
         }
         if depth > 0 {
-            scan_apps_dir(&path, depth - 1, source, output);
+            scan_apps_dir(&path, depth - 1, source, output, index);
         }
     }
 }
@@ -71,7 +105,15 @@ fn scan_apps_dir(dir: &Path, depth: usize, source: LauncherSource, output: &mut 
 // 把单个 .app 应用包转成启动器记录。
 fn app_launcher(path: &Path, file_name: &str, source: LauncherSource) -> Option<LauncherView> {
     let target = path.to_string_lossy().to_string();
-    let name = file_name.trim_end_matches(".app").trim().to_string();
+    let lower = file_name.to_lowercase();
+    let stem = if lower.ends_with(".app") {
+        file_name
+            .get(..file_name.len().saturating_sub(4))
+            .unwrap_or(file_name)
+    } else {
+        file_name
+    };
+    let name = stem.trim().to_string();
     if name.is_empty() {
         return None;
     }
@@ -93,15 +135,23 @@ fn app_launcher(path: &Path, file_name: &str, source: LauncherSource) -> Option<
 }
 
 // 扫描 Steam 游戏库：解析 libraryfolders.vdf 与 appmanifest 中的 .app 应用包。
-fn scan_steam(root: &Path, output: &mut Vec<LauncherView>) {
+fn scan_steam(root: &Path, output: &mut Vec<LauncherView>, index: &mut BTreeMap<String, usize>) {
     let mut libraries: Vec<PathBuf> = Vec::new();
+    let mut library_keys: Vec<String> = Vec::new();
     if root.is_dir() {
         libraries.push(root.to_path_buf());
+        library_keys.push(normalize_target_key(&root.to_string_lossy()));
     }
     let vdf = root.join("steamapps").join("libraryfolders.vdf");
     if let Some(text) = super::read_text_optional(&vdf) {
         for path in parse_vdf_paths(&text) {
-            libraries.push(PathBuf::from(path));
+            let library = PathBuf::from(path);
+            let key = normalize_target_key(&library.to_string_lossy());
+            if library_keys.iter().any(|item| item == &key) {
+                continue;
+            }
+            library_keys.push(key);
+            libraries.push(library);
         }
     }
     for library in libraries {
@@ -130,20 +180,24 @@ fn scan_steam(root: &Path, output: &mut Vec<LauncherView>) {
             };
             let target = app_path.to_string_lossy().to_string();
             let (open_directory, open_files) = infer_capabilities(&name, &target);
-            output.push(LauncherView {
-                launcher_id: format!("scan.{}", stable_hash(&normalize_target_key(&target))),
-                name,
-                icon: None,
-                target,
-                args: String::new(),
-                sources: vec![LauncherSource::Steam],
-                kind: LauncherKind::App,
-                open_directory,
-                open_files,
-                publisher: None,
-                version: None,
-                install_dir: Some(app_dir.to_string_lossy().to_string()),
-            });
+            push_app(
+                output,
+                index,
+                LauncherView {
+                    launcher_id: format!("scan.{}", stable_hash(&normalize_target_key(&target))),
+                    name,
+                    icon: None,
+                    target,
+                    args: String::new(),
+                    sources: vec![LauncherSource::Steam],
+                    kind: LauncherKind::App,
+                    open_directory,
+                    open_files,
+                    publisher: None,
+                    version: None,
+                    install_dir: Some(app_dir.to_string_lossy().to_string()),
+                },
+            );
         }
     }
 }
@@ -203,11 +257,21 @@ pub(super) fn launch_target(
 ) -> anyhow::Result<()> {
     if kind == LauncherKind::App {
         let mut command = Command::new("open");
-        command.args(["-a", target]).arg(path);
-        if !template.trim().is_empty() {
+        command.args(["-a", target]);
+        let trimmed = template.trim();
+        if trimmed.is_empty() {
+            command.arg(path);
+        } else if trimmed.contains("{path}") {
+            // 模板自带路径占位符：路径只经 --args 传给应用，不再重复作为待打开文档。
             command
                 .arg("--args")
-                .args(super::build_launch_args(template, path));
+                .args(build_template_args(trimmed, path));
+        } else {
+            // 模板只提供附加参数：路径照常作为待打开文档，参数中不再追加路径。
+            command.arg(path);
+            command
+                .arg("--args")
+                .args(build_template_args(trimmed, path));
         }
         let status = command
             .status()

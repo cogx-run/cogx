@@ -426,6 +426,25 @@ impl LauncherStore {
     }
 }
 
+/// 合并两条同目标启动器记录：来源追加去重，后续条目补齐缺失的元信息与能力。
+pub fn merge_launcher(existing: &mut LauncherView, incoming: LauncherView) {
+    append_sources(existing, &incoming.sources);
+    if existing.publisher.is_none() {
+        existing.publisher = incoming.publisher;
+    }
+    if existing.version.is_none() {
+        existing.version = incoming.version;
+    }
+    if existing.install_dir.is_none() {
+        existing.install_dir = incoming.install_dir;
+    }
+    if existing.icon.is_none() {
+        existing.icon = incoming.icon;
+    }
+    existing.open_directory = existing.open_directory || incoming.open_directory;
+    merge_open_files(existing, &incoming.open_files);
+}
+
 /// 合并同一次扫描里的重复程序：按目标路径归一化键合并为一条，来源追加去重，后续条目补齐缺失的元信息与能力。
 pub fn merge_scanned(launchers: Vec<LauncherView>) -> Vec<LauncherView> {
     let mut index: BTreeMap<String, usize> = BTreeMap::new();
@@ -433,22 +452,7 @@ pub fn merge_scanned(launchers: Vec<LauncherView>) -> Vec<LauncherView> {
     for item in launchers {
         let key = normalize_target_key(&item.target);
         if let Some(&position) = index.get(&key) {
-            let existing = &mut result[position];
-            append_sources(existing, &item.sources);
-            if existing.publisher.is_none() {
-                existing.publisher = item.publisher;
-            }
-            if existing.version.is_none() {
-                existing.version = item.version;
-            }
-            if existing.install_dir.is_none() {
-                existing.install_dir = item.install_dir;
-            }
-            if existing.icon.is_none() {
-                existing.icon = item.icon;
-            }
-            existing.open_directory = existing.open_directory || item.open_directory;
-            merge_open_files(existing, &item.open_files);
+            merge_launcher(&mut result[position], item);
             continue;
         }
         index.insert(key, result.len());
@@ -488,31 +492,17 @@ fn heal_scanned(entries: Vec<StoredLauncher>) -> (Vec<StoredLauncher>, bool) {
     let mut result: Vec<StoredLauncher> = Vec::with_capacity(entries.len());
     let mut changed = false;
     for entry in entries {
-        let launcher_id = entry.view.launcher_id.clone();
+        let StoredLauncher { view, hidden } = entry;
+        let launcher_id = view.launcher_id.clone();
         if let Some(&position) = index.get(&launcher_id) {
             changed = true;
             let existing = &mut result[position];
-            append_sources(&mut existing.view, &entry.view.sources);
-            if existing.view.publisher.is_none() {
-                existing.view.publisher = entry.view.publisher;
-            }
-            if existing.view.version.is_none() {
-                existing.view.version = entry.view.version;
-            }
-            if existing.view.install_dir.is_none() {
-                existing.view.install_dir = entry.view.install_dir;
-            }
-            if existing.view.icon.is_none() {
-                existing.view.icon = entry.view.icon;
-            }
-            existing.view.open_directory =
-                existing.view.open_directory || entry.view.open_directory;
-            merge_open_files(&mut existing.view, &entry.view.open_files);
-            existing.hidden = existing.hidden || entry.hidden;
+            merge_launcher(&mut existing.view, view);
+            existing.hidden = existing.hidden || hidden;
             continue;
         }
         index.insert(launcher_id, result.len());
-        result.push(entry);
+        result.push(StoredLauncher { view, hidden });
     }
     (result, changed)
 }

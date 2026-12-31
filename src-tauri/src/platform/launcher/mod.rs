@@ -19,7 +19,10 @@ mod parse;
 mod tests;
 
 use parse::build_launch_args;
+#[cfg(target_os = "macos")]
+use parse::build_template_args;
 use parse::clean_icon;
+#[cfg(target_os = "windows")]
 use parse::expand_env_vars;
 use parse::parse_acf_value;
 use parse::parse_desktop_entry;
