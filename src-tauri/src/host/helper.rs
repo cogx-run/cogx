@@ -80,15 +80,6 @@ pub(super) async fn handle_helper_copy(state: &Arc<ServerState>) -> anyhow::Resu
     })
 }
 
-// 类型声明与注入脚本同属随包 plugin-api 资源，目录相对 AI 助手文档目录的上级定位。
-fn types_declaration_source(state: &Arc<ServerState>) -> anyhow::Result<PathBuf> {
-    let assets_root = state
-        .docs_root
-        .parent()
-        .ok_or_else(|| CogxError::internal("built-in assets root is unavailable"))?;
-    Ok(assets_root.join("plugin-api").join(TYPES_DECLARATION_FILE))
-}
-
 /// 把声明字节写入指定目录下的 `cogx.d.ts`：目录不存在时自动创建，同名文件直接覆盖。
 ///
 /// 抽成纯函数便于单测；写入走文件层，返回最终路径与字节数。
@@ -106,12 +97,14 @@ fn save_declaration(declaration: &[u8], directory: &Path) -> anyhow::Result<(Pat
     Ok((target, declaration.len() as u64))
 }
 
-/// 下载插件类型声明：把随包 `cogx.d.ts` 写入系统下载目录（同名覆盖），返回保存路径与字节数。
+/// 下载插件类型声明：把随包 `cogx.d.ts` 复制到系统下载目录（同名覆盖），返回保存路径与字节数。
+///
+/// 随包资源启动时已由资源内嵌机制解压到 `~/.cogx_global/assets/`，源路径直接取 `state.types_path`。
 pub(super) async fn handle_helper_download_types(
     state: &Arc<ServerState>,
 ) -> anyhow::Result<Value> {
-    let source = types_declaration_source(state)?;
-    let declaration = cogx_fs::read(&source).map_err(|error| {
+    let source = &state.types_path;
+    let declaration = cogx_fs::read(source).map_err(|error| {
         CogxError::internal(format!(
             "failed to read types declaration {}: {error}",
             source.display()

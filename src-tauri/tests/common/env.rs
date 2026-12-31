@@ -231,6 +231,7 @@ impl TempEnv {
             default_language: cogx_core::contract::UiLanguage::ZhCn,
             sources_root: self.root.join("global").join("sources"),
             docs_root: self.built_in.join("doc"),
+            types_path: self.built_in.join("plugin-api").join("cogx.d.ts"),
             state_sync_interval_ms: self.state_sync_interval_ms,
             state_sync_timeout_ms: self.state_sync_timeout_ms,
             window_requests: None,

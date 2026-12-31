@@ -345,7 +345,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `helper.download_types()`
   - 入参：无。
   - 返回：`{ path, bytes }`；`path` 为保存后的完整路径，`bytes` 为写入字节数。
-  - 行为：读取随包 `assets/plugin-api/cogx.d.ts`，由平台能力层解析当前用户下载目录（主目录下 `Downloads`，不存在时自动创建），写入同名文件 `cogx.d.ts` 并直接覆盖已有文件；成功后写 `helper.download_types` 系统日志（`SAVED`，记录字节数与保存路径）；随包声明缺失或写入失败返回 `INTERNAL`。
+  - 行为：读取随包资源 `plugin-api/cogx.d.ts`（发布态由启动解压落到 `~/.cogx_global/assets/plugin-api/cogx.d.ts`，开发态直接读仓库 `assets/`），由平台能力层解析当前用户下载目录（主目录下 `Downloads`，不存在时自动创建），写入同名文件 `cogx.d.ts` 并直接覆盖已有文件；成功后写 `helper.download_types` 系统日志（`SAVED`，记录字节数与保存路径）；随包声明缺失或写入失败返回 `INTERNAL`。
 
 ### window
 

@@ -73,6 +73,8 @@ pub struct ServerConfig {
     pub sources_root: PathBuf,
     /// 内置 AI 助手文档目录（随包资源 `assets/doc`）。
     pub docs_root: PathBuf,
+    /// 插件类型声明 `plugin-api/cogx.d.ts` 的路径（随包资源目录下，由启动解压到 `~/.cogx_global/assets/`）。
+    pub types_path: PathBuf,
     /// 页面状态同步间隔毫秒；随 ready 响应下发给插件页面，为 0 表示不要求周期同步。
     pub state_sync_interval_ms: u64,
     /// 页面状态同步超时毫秒；必须大于 0 才会启用超时监测。
@@ -217,6 +219,7 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         import_root: config.import_cache_root.clone(),
         cache_root: config.cache_root.clone(),
         docs_root: config.docs_root.clone(),
+        types_path: config.types_path.clone(),
         app_handle: config.app_handle,
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),

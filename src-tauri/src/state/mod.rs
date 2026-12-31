@@ -89,6 +89,8 @@ pub struct ServerState {
     pub(crate) cache_root: PathBuf,
     /// 内置 AI 助手文档目录（随包资源 `assets/doc`）。
     pub(crate) docs_root: PathBuf,
+    /// 插件类型声明 `plugin-api/cogx.d.ts` 的路径（随包资源目录下，AI 助手页下载时复制到系统下载目录）。
+    pub(crate) types_path: PathBuf,
     /// Tauri 应用句柄；测试或无窗口环境为空。
     pub(crate) app_handle: Option<AppHandle>,
     /// 启动阶段 UI 校验失败时的提示文本，由启动流程弹出系统提示。

@@ -220,6 +220,7 @@ fn server_config(
         .join("plugin-api")
         .join("plugin-api-http.min.js");
     let ipc_inject_script_path = assets_root.join("plugin-api").join("plugin-api-ipc.min.js");
+    let types_path = assets_root.join("plugin-api").join("cogx.d.ts");
     let built_in_root = assets_root.join("plugins");
     let global_root = platform::paths::global_cogx_root();
     Ok(ServerConfig {
@@ -237,6 +238,7 @@ fn server_config(
         default_language,
         sources_root: global_root.join("sources"),
         docs_root: assets_root.join("doc"),
+        types_path,
         state_sync_interval_ms: 10_000,
         state_sync_timeout_ms: 30_000,
         window_requests,
