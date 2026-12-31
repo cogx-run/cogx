@@ -6,7 +6,10 @@ use std::sync::atomic::Ordering;
 use std::thread::ThreadId;
 use std::time::Duration;
 
+use crate::CogxError;
+use crate::contract::ErrorCode;
 use crate::contract::UiLanguage;
+use crate::runtime::actor::CORE_QUEUE_CAPACITY;
 use crate::runtime::actor::CoreHandle;
 use crate::runtime::state::tests::create_state;
 
@@ -148,6 +151,70 @@ fn rejects_blocking_call_on_core_thread() -> anyhow::Result<()> {
     })?;
     assert!(rejected);
     drop(handle);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：队列满时投递立即失败并返回 RATE_LIMITED，不阻塞调用方；深度在消息被取走后回落。
+#[test]
+fn rejects_when_queue_is_full_and_reports_rate_limited() -> anyhow::Result<()> {
+    let (handle, root) = spawn_test_core("actor-full")?;
+    let (started_tx, started_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let blocker = handle.clone();
+    let worker = std::thread::spawn(move || {
+        blocker.call_blocking(move |_| {
+            let _ = started_tx.send(());
+            let _ = release_rx.recv();
+        })
+    });
+    started_rx
+        .recv()
+        .map_err(|_| anyhow::anyhow!("blocking job did not start"))?;
+    let mut accepted = 0usize;
+    let mut last_error: Option<anyhow::Error> = None;
+    for _ in 0..(CORE_QUEUE_CAPACITY + 4) {
+        match handle.schedule_after(Duration::from_secs(60), |_| {}) {
+            Ok(()) => accepted += 1,
+            Err(error) => {
+                last_error = Some(error);
+                break;
+            }
+        }
+    }
+    assert_eq!(accepted, CORE_QUEUE_CAPACITY);
+    let error = last_error.ok_or_else(|| anyhow::anyhow!("queue should reject extra jobs"))?;
+    let code = error.downcast_ref::<CogxError>().map(|item| item.code);
+    assert_eq!(code, Some(ErrorCode::RateLimited));
+    release_tx
+        .send(())
+        .map_err(|_| anyhow::anyhow!("release receiver dropped"))?;
+    worker
+        .join()
+        .map_err(|_| anyhow::anyhow!("blocker thread panicked"))??;
+    drop(handle);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：Core 线程不持强引用，最后一个句柄释放后共享状态可被回收，线程能正常退出。
+#[test]
+fn releases_shared_state_after_last_handle_dropped() -> anyhow::Result<()> {
+    let (handle, root) = spawn_test_core("actor-shutdown")?;
+    let weak = handle.weak();
+    drop(handle);
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        if weak.upgrade().is_none() {
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(anyhow::anyhow!(
+                "core shared state is still held after all handles dropped"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }

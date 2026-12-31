@@ -160,10 +160,11 @@ function disableRateLimitedPlugin(): void {
 }
 
 const navGroups = computed(() => {
-  if (domain.value === "workshop") {
+  const current = domain.value;
+  if (current === "workshop") {
     return buildWorkshopNav(store.mountSources.value, workspaces.value);
   }
-  return CONTROL_NAV[domain.value];
+  return CONTROL_NAV[current];
 });
 const contextKey = computed(() => `${domain.value}:${selectedWorkspaceId.value ?? ""}`);
 

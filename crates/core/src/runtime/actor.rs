@@ -9,14 +9,18 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 use std::sync::Weak;
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::RecvTimeoutError;
-use std::sync::mpsc::Sender;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::TrySendError;
+use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 use std::time::Instant;
 
+use crate::CogxError;
 use crate::MountSourceRegistry;
+use crate::contract::ErrorCode;
 use crate::logs::JsonlLogger;
 use crate::runtime::ports::MetricsPort;
 use crate::runtime::ports::WindowPort;
@@ -24,6 +28,11 @@ use crate::runtime::timer::TimerService;
 
 use super::state::CoreRuntime;
 use crate::lock_recover;
+
+/// Core 命令队列容量上限：队列满时新请求立即失败并返回 `RATE_LIMITED`，避免无界堆积拖垮进程。
+pub const CORE_QUEUE_CAPACITY: usize = 256;
+/// 单个 Core 任务执行耗时告警阈值（毫秒）：超过后记 `warn` 日志，便于定位阻塞所有请求的慢任务。
+pub const CORE_SLOW_JOB_WARN_MS: u64 = 100;
 
 /// 一次在 Core 线程上执行的同步任务；闭包内可读写整个 `CoreRuntime`。
 type CoreJob = Box<dyn FnOnce(&mut CoreRuntime) + Send + 'static>;
@@ -76,8 +85,10 @@ impl Ord for ScheduledJob {
 
 /// Core 句柄共享数据：发送端、Core 线程标识与旁路基础设施服务。
 struct CoreShared {
-    /// 命令队列发送端；标准库发送端不是 Sync，用互斥锁包一层以共享。
-    sender: Mutex<Sender<CoreMessage>>,
+    /// 命令队列发送端；有界通道，队列满时 `try_send` 立即失败。
+    sender: Mutex<SyncSender<CoreMessage>>,
+    /// 队列中等待被 Core 线程取走的任务数；只用于观测与日志，不参与调度判定。
+    queue_depth: Arc<AtomicUsize>,
     /// Core 线程标识；用于拦截在 Core 线程上自阻塞调用。
     actor_thread: OnceLock<std::thread::ThreadId>,
     /// 日志器：旁路线程安全，直接共享给 Web 服务层与窗口层。
@@ -119,9 +130,11 @@ impl CoreHandle {
         let mount_sources = Arc::clone(&runtime.mount_sources);
         let metrics_port = Arc::clone(&runtime.metrics_port);
         let window_port = Arc::clone(&runtime.window_port);
-        let (sender, receiver) = channel::<CoreMessage>();
+        let (sender, receiver) = sync_channel::<CoreMessage>(CORE_QUEUE_CAPACITY);
+        let queue_depth = Arc::new(AtomicUsize::new(0));
         let shared = Arc::new(CoreShared {
             sender: Mutex::new(sender),
+            queue_depth: Arc::clone(&queue_depth),
             actor_thread: OnceLock::new(),
             logger,
             timers,
@@ -133,12 +146,15 @@ impl CoreHandle {
             shared: Arc::clone(&shared),
         };
         let weak = handle.weak();
-        let thread_shared = Arc::clone(&shared);
+        // 线程只持弱引用记录线程标识：若持强引用，最后一个句柄释放后发送端仍不会断开，线程无法退出。
+        let thread_weak = Arc::downgrade(&shared);
         let builder = std::thread::Builder::new().name("cogx-core".to_string());
         builder
             .spawn(move || {
-                let _ = thread_shared.actor_thread.set(std::thread::current().id());
-                run_actor(runtime, receiver, weak);
+                if let Some(shared) = thread_weak.upgrade() {
+                    let _ = shared.actor_thread.set(std::thread::current().id());
+                }
+                run_actor(runtime, receiver, weak, queue_depth);
             })
             .map_err(|error| anyhow::anyhow!("failed to spawn core actor thread: {error}"))?;
         Ok(handle)
@@ -195,6 +211,13 @@ impl CoreHandle {
         })
     }
 
+    /// 当前命令队列中等待执行的任务数，供观测与测试使用。
+    pub fn queue_depth(&self) -> usize {
+        self.shared
+            .queue_depth
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// 日志器；写线程独立运行，可直接跨层共享。
     pub fn logger(&self) -> Arc<JsonlLogger> {
         Arc::clone(&self.shared.logger)
@@ -220,12 +243,44 @@ impl CoreHandle {
         Arc::clone(&self.shared.window_port)
     }
 
-    // 把消息投递到 Core 线程队列；Core 线程已退出时返回错误。
+    // 把消息投递到 Core 线程队列：投递前先占一个深度计数，失败回退。
+    // 队列满时不再等待，立即返回 `RATE_LIMITED` 并记一条 `core.queue_full` 警告日志。
     fn send(&self, message: CoreMessage) -> anyhow::Result<()> {
         let sender = lock_recover(&self.shared.sender);
-        sender
-            .send(message)
-            .map_err(|_| anyhow::anyhow!("core actor is stopped"))
+        let depth = self
+            .shared
+            .queue_depth
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        match sender.try_send(message) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                let _ = self
+                    .shared
+                    .queue_depth
+                    .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                self.shared.logger.log_system(
+                    "warn",
+                    None,
+                    None,
+                    "core.queue_full",
+                    "REJECTED",
+                    Some(format!("capacity={CORE_QUEUE_CAPACITY} depth={depth}").as_str()),
+                );
+                Err(CogxError::new(
+                    ErrorCode::RateLimited,
+                    "core command queue is full; retry later",
+                )
+                .into())
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                let _ = self
+                    .shared
+                    .queue_depth
+                    .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                Err(anyhow::anyhow!("core actor is stopped"))
+            }
+        }
     }
 
     // 禁止在 Core 线程上同步等待自己，避免自锁死。
@@ -240,12 +295,17 @@ impl CoreHandle {
 }
 
 // Core 线程主循环：执行到期延迟任务，等待下一条消息或最近一个延迟任务到期。
-fn run_actor(mut runtime: CoreRuntime, receiver: Receiver<CoreMessage>, weak: WeakCoreHandle) {
+fn run_actor(
+    mut runtime: CoreRuntime,
+    receiver: Receiver<CoreMessage>,
+    weak: WeakCoreHandle,
+    queue_depth: Arc<AtomicUsize>,
+) {
     runtime.attach_self_handle(weak);
     let mut timers: BinaryHeap<ScheduledJob> = BinaryHeap::new();
     let mut sequence: u64 = 0;
     loop {
-        drain_due_jobs(&mut runtime, &mut timers);
+        drain_due_jobs(&mut runtime, &mut timers, &queue_depth);
         let message = match timers.peek() {
             Some(next) => {
                 let wait = next.due.saturating_duration_since(Instant::now());
@@ -263,8 +323,14 @@ fn run_actor(mut runtime: CoreRuntime, receiver: Receiver<CoreMessage>, weak: We
         let Some(message) = message else {
             continue;
         };
+        // 消息已从队列取出：先回退深度，再执行任务，保证深度反映的是等待中的任务数。
+        let _ = queue_depth.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         match message {
-            CoreMessage::Run(job) => job(&mut runtime),
+            CoreMessage::Run(job) => {
+                let started = Instant::now();
+                job(&mut runtime);
+                log_slow_job(&runtime, started.elapsed(), &queue_depth);
+            }
             CoreMessage::Schedule { delay, job } => {
                 sequence = sequence.wrapping_add(1);
                 timers.push(ScheduledJob {
@@ -277,8 +343,12 @@ fn run_actor(mut runtime: CoreRuntime, receiver: Receiver<CoreMessage>, weak: We
     }
 }
 
-// 执行全部已到期的延迟任务；同一批次按到期时间与入队序号依次执行。
-fn drain_due_jobs(runtime: &mut CoreRuntime, timers: &mut BinaryHeap<ScheduledJob>) {
+// 执行全部已到期的延迟任务；同一批次按到期时间与入队序号依次执行，并逐个记录慢任务日志。
+fn drain_due_jobs(
+    runtime: &mut CoreRuntime,
+    timers: &mut BinaryHeap<ScheduledJob>,
+    queue_depth: &AtomicUsize,
+) {
     loop {
         let due = match timers.peek() {
             Some(next) => next.due <= Instant::now(),
@@ -288,9 +358,29 @@ fn drain_due_jobs(runtime: &mut CoreRuntime, timers: &mut BinaryHeap<ScheduledJo
             return;
         }
         if let Some(scheduled) = timers.pop() {
+            let started = Instant::now();
             (scheduled.job)(runtime);
+            log_slow_job(runtime, started.elapsed(), queue_depth);
         }
     }
+}
+
+// 任务耗时超过阈值时记 warn 日志，附带当前队列深度帮助判断是否造成后续请求排队。
+fn log_slow_job(runtime: &CoreRuntime, elapsed: Duration, queue_depth: &AtomicUsize) {
+    let elapsed_ms = elapsed.as_millis();
+    if elapsed_ms < u128::from(CORE_SLOW_JOB_WARN_MS) {
+        return;
+    }
+    let depth = queue_depth.load(std::sync::atomic::Ordering::SeqCst);
+    let detail = format!("elapsed_ms={elapsed_ms} queue_depth={depth}");
+    runtime.logger.log_system(
+        "warn",
+        None,
+        None,
+        "core.slow_job",
+        "SLOW",
+        Some(detail.as_str()),
+    );
 }
 
 // ============================================================================

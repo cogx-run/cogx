@@ -11,15 +11,13 @@ use super::result_value;
 use crate::state::ServerState;
 
 /// 读取当前系统手动代理地址。
-pub(super) async fn handle_system_proxy_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let _ = state;
+pub(super) async fn handle_system_proxy_get() -> anyhow::Result<Value> {
     let proxy = crate::platform::proxy::system_proxy()?;
     result_value(SystemProxyResult { proxy })
 }
 
 /// 读取当前开机自启状态。
-pub(super) async fn handle_system_autostart_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let _ = state;
+pub(super) async fn handle_system_autostart_get() -> anyhow::Result<Value> {
     let enabled = crate::platform::autostart::is_enabled()?;
     result_value(AutostartResult { enabled })
 }

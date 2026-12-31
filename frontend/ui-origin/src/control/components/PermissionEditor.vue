@@ -9,6 +9,7 @@ import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { CONTROL_STORE_KEY } from "@src/control/context";
 import { Button } from "@src/components/ui/button";
+import { authorReasonText } from "@src/ui/permission-reason";
 
 const props = defineProps<{ workspaceId: string; plugin: PluginViewModel; client?: HostClient }>();
 const { t } = useI18n();
@@ -84,6 +85,38 @@ const workspaceText = computed(() => {
     .map((row) => `${row.path}（${row.access}）`)
     .join(t("permissionEditor.valueSeparator"));
 });
+
+// 插件在 meta.permissions 中声明的权限申请与作者自述；缺失原因回落为“作者没说明用途”。
+const declaredPermissions = computed(() => {
+  const permissions = props.plugin.meta?.permissions;
+  const missing = t("authDialog.noReason");
+  const network = (permissions?.network ?? []).map((item, index) => ({
+    key: `network:${item.host}:${index}`,
+    text: item.host,
+    reason: authorReasonText(item.reason, missing),
+  }));
+  const workspace = (permissions?.workspace ?? []).map((item, index) => ({
+    key: `workspace:${item.access}:${index}`,
+    text: item.access,
+    reason: authorReasonText(item.reason, missing),
+  }));
+  const cspStatic = permissions?.csp.static ?? null;
+  const csp =
+    cspStatic === null
+      ? null
+      : {
+          key: "csp:static",
+          text: t("permissionEditor.cspStatic"),
+          reason: authorReasonText(cspStatic.reason, missing),
+        };
+  return { network, workspace, csp };
+});
+const hasDeclaredPermissions = computed(
+  () =>
+    declaredPermissions.value.network.length > 0 ||
+    declaredPermissions.value.workspace.length > 0 ||
+    declaredPermissions.value.csp !== null,
+);
 
 // 加载授权记录；失败时保留空展示并提示。
 async function load(): Promise<void> {
@@ -207,6 +240,73 @@ watch(
             {{ cspText }}
           </span>
         </p>
+        <div
+          v-if="
+            plugin.is_weblet &&
+            (declaredPermissions.network.length > 0 || declaredPermissions.workspace.length > 0)
+          "
+          class="cogx-permission-editor__risks mt-1 flex flex-col gap-1"
+        >
+          <p
+            v-if="declaredPermissions.network.length > 0"
+            class="cogx-permission-editor__risk cogx-permission-editor__risk--network rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-destructive"
+            role="note"
+          >
+            {{ t("authDialog.webletNetworkWarning") }}
+          </p>
+          <p
+            v-if="declaredPermissions.workspace.length > 0"
+            class="cogx-permission-editor__risk cogx-permission-editor__risk--workspace rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-destructive"
+            role="note"
+          >
+            {{ t("authDialog.webletWorkspaceWarning") }}
+          </p>
+        </div>
+        <div
+          class="cogx-permission-editor__declared mt-2 flex flex-col gap-1 border-t border-border/60 pt-2"
+        >
+          <p class="cogx-permission-editor__declared-title text-muted-foreground">
+            {{ t("permissionEditor.declaredTitle") }}
+          </p>
+          <p
+            v-if="!hasDeclaredPermissions"
+            class="cogx-permission-editor__declared-empty text-muted-foreground"
+          >
+            {{ t("permissionEditor.declaredEmpty") }}
+          </p>
+          <p
+            v-for="item in declaredPermissions.network"
+            :key="item.key"
+            class="cogx-permission-editor__declared-row break-words"
+          >
+            <span class="cogx-permission-editor__declared-label text-muted-foreground"
+              >{{ t("permissionEditor.network") }} · {{ item.text }}：</span
+            ><span class="cogx-permission-editor__declared-reason text-foreground">{{
+              item.reason
+            }}</span>
+          </p>
+          <p
+            v-for="item in declaredPermissions.workspace"
+            :key="item.key"
+            class="cogx-permission-editor__declared-row break-words"
+          >
+            <span class="cogx-permission-editor__declared-label text-muted-foreground"
+              >{{ t("permissionEditor.workspaceFiles") }} · {{ item.text }}：</span
+            ><span class="cogx-permission-editor__declared-reason text-foreground">{{
+              item.reason
+            }}</span>
+          </p>
+          <p
+            v-if="declaredPermissions.csp !== null"
+            class="cogx-permission-editor__declared-row break-words"
+          >
+            <span class="cogx-permission-editor__declared-label text-muted-foreground"
+              >{{ declaredPermissions.csp.text }}：</span
+            ><span class="cogx-permission-editor__declared-reason text-foreground">{{
+              declaredPermissions.csp.reason
+            }}</span>
+          </p>
+        </div>
       </div>
     </div>
   </div>

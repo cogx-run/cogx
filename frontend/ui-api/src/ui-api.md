@@ -46,6 +46,7 @@
 宿主 UI 层全部属于宿主域：控制中心、工作区主窗、Dock、分屏预设窗、独立文件预览窗、独立详情窗与各类弹窗都使用同一套 `ui-api`，权限完全等效，可调用 `HOST_EVENTS` 里的全部事件，不按窗口类型再做区分。
 
 - 事件总表 `HOST_EVENTS` 是唯一清单，Rust 的 `HostRequest` 枚举对每个事件做穷尽分发；未登记事件返回 `NOT_SUPPORTED`，字段不合法返回 `INVALID_ARGUMENT`，插件令牌调用宿主事件返回 `PERMISSION_DENIED`。
+- 调用面按“是否改变工作区运行状态”划分：只影响宿主窗口外观、弹窗、导航与标签栏视图的事件（`window.*`、`view.open_*`、`dialog.*`、`tab.list` / `tab.activate` / `tab.reorder`、`file.open` 等）归 `ui`；会结束插件或预设实例、改变持久或运行状态的事件（`workspace.*`、`plugin.*`、`preset.*`、`tab.close`、`tab.close_all` 等）归 `business`，供后续 CLI / DeepLink / AI 直接调用。
 - `workspace_id` 等参数由方法自身校验工作区是否存在，不再按调用窗口限制可访问的工作区。
 - 弹窗回调统一走 `dialog.resolve`，按 `kind` 区分：`notify`（通知点击/关闭）、`confirm`（确认窗）、`fault`（故障窗）、`auth_dismiss`（关闭调用方独立授权弹窗）、`auth_open_center`（关闭授权弹窗并定位控制中心权限与配额面板）。
 - `window.open_devtools` 的 `window_label` 可选；省略或为空时打开调用方当前窗口，传入标签可打开任意宿主窗口或插件窗口的开发工具。
@@ -306,15 +307,15 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 ### ui
 
-- `interface.list({ search?, sort?, order?, page?, page_size? })`
+- `ui.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序与分页字段。
   - 返回：`{ items: UiView[], page, page_size, total, has_more }`。
   - 行为：扫描内置与全局 UI 资源，搜索、排序与分页由 Rust 完成（默认按 `ui_id` 升序）；当前启用 UI 从 `settings.get().settings.ui` 读取，是否内置由来源前缀判断。
-- `interface.get({ ui_id })`
+- `ui.get({ ui_id })`
   - 入参：`ui_id` 必填。
   - 返回：`{ ui: UiView, readme: PluginReadme | null }`。
   - 行为：读取 UI 元数据与说明书原文；不存在返回 `NOT_FOUND`。
-- `interface.select({ ui_id })`
+- `ui.select({ ui_id })`
   - 入参：`ui_id` 必填。
   - 返回：`{ ok: true }`。
   - 行为：校验 UI 包入口文件；切换 `host_root`、清空控制中心与全部工作区的主题选择及时间表、重载所有窗口；失败时回写内置默认 UI、弹系统提示并返回错误。
@@ -633,7 +634,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 4. 用户点击导入后，UI 调用 `import.commit` 并带上单 HTML 的 `overrides`；Rust 负责校验标题与目录名、按规则清洗去重、把最终标题写回 HTML 的 `#cogx-meta.title` 与 `<title>`，再原子移动到 `.cogx/plugins/<pluginName>/index.html`。
 5. zip 与目录导入不提供二次改名，沿用原候选名清洗与重名追号逻辑；其中插件落盘 `.cogx/plugins/<plugin-name>/`，主题落盘 `.cogx/themes/<theme-name>/`；源码导入暂不支持 UI、CogX 合集与工作区模板。
 
-插件图标、插件说明书、主题说明书与 UI 说明书属于资源内容，分别从 `plugin.get`、`theme.get`、`interface.get` 读取，不走文件传输接口。
+插件图标、插件说明书、主题说明书与 UI 说明书属于资源内容，分别从 `plugin.get`、`theme.get`、`ui.get` 读取，不走文件传输接口。
 
 ## 推送事件
 
@@ -667,7 +668,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - 主题与 UI 派生展示：主题名、是否内置、是否可删除、当前启用 UI、主题与当前 UI 的兼容性（`ui` 含 `*` 或当前 UI 标识）与兼容性筛选。
 - 说明书展示：Markdown 渲染与 HTML 清洗统一在前端完成，Rust 只返回原始文本。
 - 图标兜底：无图标时由前端按插件标识哈希生成兜底色与首字图标。
-- 列表排序、筛选、搜索与分页展示：全部集合 `list`（`workspace.list`、`plugin.list`、`instance.list`、`preset.list`、`permission.list`、`theme.list`、`interface.list`、`source.list`、`data.residuals`、`log.list`、`backup.list`、`cache.list`、`trash.list`）的搜索、筛选、排序与分页均由 Rust 完成，响应附带 `page` / `page_size` / `total` / `has_more`，前端只按页追加展示；`data.report` 的占用合计仍由前端累加。
+- 列表排序、筛选、搜索与分页展示：全部集合 `list`（`workspace.list`、`plugin.list`、`instance.list`、`preset.list`、`permission.list`、`theme.list`、`ui.list`、`source.list`、`data.residuals`、`log.list`、`backup.list`、`cache.list`、`trash.list`）的搜索、筛选、排序与分页均由 Rust 完成，响应附带 `page` / `page_size` / `total` / `has_more`，前端只按页追加展示；`data.report` 的占用合计仍由前端累加。
 - 时间表编辑：前端只编辑并提交 `ThemeScheduleConfig`，不启动本地计时器，不写本地存储；读取时间表直接取 `settings.get` 或工作区 `preferences`。
 - 源码导入候选展示：导入面板按候选类型展示插件与主题，主题展示 `title` 与预清洗名；模块结果同时展示 `plugins` 与 `themes`；导入历史与再次导入结果由 UI 合并插件名与主题名展示。
 - 剪贴板导入与单 HTML 命名：UI 只把 Rust 返回的剪贴板路径或文本送入暂存，并在 prepare 后展示/编辑标题与插件目录名；HTML 元数据解析、标题写回、命名清洗、重名追号与落盘全部在 Rust。

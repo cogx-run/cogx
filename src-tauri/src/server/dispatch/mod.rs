@@ -117,19 +117,17 @@ pub(crate) async fn handle_request(
     {
         Ok(value) => value,
         Err(error) => {
-            let message = error.to_string();
+            // Core 队列满会返回 RATE_LIMITED，其它内部错误回落 INTERNAL；统一按错误码映射级别并记日志。
+            let host_error = host_error_from(error);
             state.logger().log_system(
-                "error",
+                log_level_for_error(host_error.code),
                 None,
                 None,
                 "request.admit",
-                "INTERNAL",
-                Some(message.as_str()),
+                host_error.code.as_str(),
+                Some(host_error.message.as_str()),
             );
-            return RequestResponse::empty(ResponseFrame::error(
-                frame.id,
-                HostError::new(ErrorCode::Internal, "request admission failed"),
-            ));
+            return RequestResponse::empty(ResponseFrame::error(frame.id, host_error));
         }
     };
     let (identity, rate_decision) = match admission {

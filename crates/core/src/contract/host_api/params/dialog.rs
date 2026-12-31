@@ -28,7 +28,7 @@ pub struct DialogPickFilesParams {
     pub extensions: Option<Vec<String>>,
 }
 
-/// `dialog.native_alert` 请求。
+/// `dialog.alert` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct DialogNativeAlertParams {

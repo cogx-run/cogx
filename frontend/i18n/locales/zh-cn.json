@@ -790,7 +790,9 @@
     "modify": "修改权限",
     "readTag": "读",
     "writeTag": "写",
-    "valueSeparator": "；"
+    "valueSeparator": "；",
+    "declaredTitle": "权限申请（作者自述）",
+    "declaredEmpty": "未声明额外权限申请"
   },
   "upload": {
     "failureNoCandidate": "导入失败：没有检测到可导入的插件或主题",
@@ -1082,9 +1084,11 @@
     "quotaHint": "调整配额无需插件申请。",
     "networkTitle": "网络出口权限",
     "workspaceTitle": "工作区文件读写权限",
-    "workspaceDeclared": "{access}：{reason}",
-    "reasonLine": "申请原因：{reason}",
-    "noReason": "插件未填写原因",
+    "workspaceDeclared": "{access}（作者自述：{reason}）",
+    "reasonLine": "作者自述：{reason}",
+    "noReason": "作者没说明用途",
+    "webletNetworkWarning": "风险提示：插件脚本能读取该网站的登录状态",
+    "webletWorkspaceWarning": "风险提示：第三方网页可能会导致工作区内容泄露",
     "unrequested": "未申请",
     "grantRead": "授权 read",
     "grantWrite": "授权 write",

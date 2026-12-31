@@ -129,6 +129,28 @@ impl CoreRuntime {
             let mut store = lock_recover(&self.wallpaper_slots);
             store.set_target(display_id, next_target)?;
         }
+        // 槽位目标保存成功即记一条用户行为日志，便于排查“换了壁纸但没生效”。
+        let target_text = match &resolved {
+            Some(item) => {
+                let kind_text = match item.slot_target().kind {
+                    WallpaperTargetKind::Plugin => "plugin",
+                    WallpaperTargetKind::Preset => "preset",
+                };
+                format!("{}:{}", kind_text, item.slot_target().target_id)
+            }
+            None => "none".to_string(),
+        };
+        let workspace_for_log = resolved
+            .as_ref()
+            .map(|item| item.slot_target().workspace_id);
+        self.logger.log_system(
+            "info",
+            workspace_for_log.as_ref(),
+            None,
+            "wallpaper.lifecycle",
+            "SAVED",
+            Some(format!("display={display_id} target={target_text}").as_str()),
+        );
         self.broadcast_host_event(
             HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "display_id": display_id }),

@@ -24,8 +24,8 @@ pub const SOLO_MIN_WIDTH: f64 = 360.0;
 pub const SOLO_MAX_SIZE: f64 = 4096.0;
 /// 工作区主窗最小宽度（逻辑像素），与其它独立窗口统一为 360。
 pub const MAIN_WINDOW_MIN_WIDTH: f64 = 360.0;
-/// 工作区主窗最小高度（逻辑像素）。
-pub const MAIN_WINDOW_MIN_HEIGHT: f64 = 480.0;
+/// 工作区主窗最小高度（逻辑像素），与控制中心及窗口层 `HOST_WINDOW_MIN_HEIGHT` 保持一致。
+pub const MAIN_WINDOW_MIN_HEIGHT: f64 = 280.0;
 /// 工作区主窗最大边长（逻辑像素）。
 pub const MAIN_WINDOW_MAX_SIZE: f64 = 4096.0;
 

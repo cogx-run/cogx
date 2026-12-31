@@ -10,7 +10,6 @@ import {
   PhColumns,
   PhDatabase,
   PhFolderOpen,
-  PhFolderPlus,
   PhFolders,
   PhGlobe,
   PhHardDrives,
@@ -116,20 +115,8 @@ export function buildWorkshopNav(
   ];
 }
 
-// 取指定域菜单的翻译键；未登记返回占位页标题键。
-export function navLabelKey(domain: DomainKey, menu: string): string {
-  for (const group of CONTROL_NAV[domain]) {
-    for (const item of group.items) {
-      if (item.id === menu) {
-        return item.labelKey;
-      }
-    }
-  }
-  return "shell.placeholderTitle";
-}
-
-/// 三个域的侧栏分组配置；同一侧栏内图标互不重复。
-export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
+/// 全局与工作区两个域的侧栏分组配置；工坊由 `buildWorkshopNav` 动态生成，不走静态表。
+export const CONTROL_NAV: Record<Exclude<DomainKey, "workshop">, NavGroup[]> = {
   global: [
     {
       id: "assistant",
@@ -169,24 +156,6 @@ export const CONTROL_NAV: Record<DomainKey, NavGroup[]> = {
         { id: "logs", labelKey: "menu.logs", icon: PhScroll },
         { id: "backups", labelKey: "menu.backups", icon: PhArchive },
         { id: "cache", labelKey: "menu.cache", icon: PhDatabase },
-      ],
-    },
-  ],
-  workshop: [
-    {
-      id: "workshopSources",
-      labelKey: "menuGroup.workshopSources",
-      items: [
-        { id: "mount", labelKey: "menu.mount", icon: PhHardDrives },
-        { id: "online", labelKey: "menu.online", icon: PhGlobe },
-      ],
-    },
-    {
-      id: "workshopAssets",
-      labelKey: "menuGroup.workshopAssets",
-      items: [
-        { id: "collections", labelKey: "menu.collections", icon: PhFolderPlus },
-        { id: "templates", labelKey: "menu.templates", icon: PhPackage },
       ],
     },
   ],

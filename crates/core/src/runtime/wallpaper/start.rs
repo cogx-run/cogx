@@ -115,6 +115,29 @@ impl CoreRuntime {
             let mut store = lock_recover(&self.wallpaper_slots);
             store.assign_slot(display_id, target.clone(), cursor)?;
         }
+        let kind_text = match target.kind {
+            WallpaperTargetKind::Plugin => "plugin",
+            WallpaperTargetKind::Preset => "preset",
+        };
+        // 日志的插件列只在目标是插件时填写；预设壁纸用 detail 里的 target 标识区分。
+        let plugin_for_log = match &resolved {
+            ResolvedTarget::Plugin { plugin_id, .. } => Some(plugin_id.clone()),
+            ResolvedTarget::Preset { .. } => None,
+        };
+        self.logger.log_system(
+            "info",
+            Some(&target.workspace_id),
+            plugin_for_log.as_ref(),
+            "wallpaper.lifecycle",
+            "STARTED",
+            Some(
+                format!(
+                    "display={display_id} kind={kind_text} target={}",
+                    target.target_id
+                )
+                .as_str(),
+            ),
+        );
         self.broadcast_host_event(
             HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": target.workspace_id.as_str() }),

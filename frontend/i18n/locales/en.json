@@ -790,7 +790,9 @@
     "modify": "Modify Permissions",
     "readTag": "read",
     "writeTag": "write",
-    "valueSeparator": "; "
+    "valueSeparator": "; ",
+    "declaredTitle": "Requested permissions (author's note)",
+    "declaredEmpty": "No additional permissions requested"
   },
   "upload": {
     "failureNoCandidate": "Import failed: no importable plugin or theme detected",
@@ -1082,9 +1084,11 @@
     "quotaHint": "Adjusting quota does not require a plugin request.",
     "networkTitle": "Network egress permission",
     "workspaceTitle": "Workspace file access",
-    "workspaceDeclared": "{access}: {reason}",
-    "reasonLine": "Reason: {reason}",
-    "noReason": "No reason provided",
+    "workspaceDeclared": "{access} (author's note: {reason})",
+    "reasonLine": "Author's note: {reason}",
+    "noReason": "Author did not specify a purpose",
+    "webletNetworkWarning": "Risk warning: plugin scripts can read your login state on this website",
+    "webletWorkspaceWarning": "Risk warning: the third-party webpage may expose workspace contents",
     "unrequested": "Not requested",
     "grantRead": "Grant read",
     "grantWrite": "Grant write",

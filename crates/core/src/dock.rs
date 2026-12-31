@@ -1,4 +1,4 @@
-//! 程序坞配置存储：读写 `.cogx/dock.json`，校验排序项、分类标签与归属并去重。
+//! 插件坞配置存储：读写 `.cogx/dock.json`，校验排序项、分类标签与归属并去重。
 //!
 //! 缺失或损坏按默认配置处理；无效的排序项、分类与归属在加载与保存时直接丢弃。
 
@@ -24,7 +24,7 @@ const CATEGORY_ID_MAX_CHARS: usize = 64;
 /// 启动器标识最大字符数。
 const LAUNCHER_ID_MAX_CHARS: usize = 128;
 
-/// 程序坞配置内存镜像与落盘路径。
+/// 插件坞配置内存镜像与落盘路径。
 #[derive(Debug, Clone)]
 pub struct DockStore {
     /// `dock.json` 的落盘路径。
@@ -36,7 +36,7 @@ pub struct DockStore {
 }
 
 impl DockStore {
-    /// 从磁盘加载程序坞配置；缺失或损坏按默认配置处理。
+    /// 从磁盘加载插件坞配置；缺失或损坏按默认配置处理。
     pub fn load(path: PathBuf) -> Self {
         let (config, load_warning) = load_json_or_default::<DockConfig>(&path, "dock file");
         Self {

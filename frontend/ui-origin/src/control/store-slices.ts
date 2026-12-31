@@ -177,7 +177,7 @@ export function createStoreSlices(
 
   async function fetchUis(): Promise<void> {
     try {
-      const result = await api.interface.list({ page_size: 200 });
+      const result = await api.ui.list({ page_size: 200 });
       state.uis.value = result.items;
     } catch (error) {
       hooks.setNotice(errorMessage(error));

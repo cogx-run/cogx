@@ -31,7 +31,7 @@ async function load(): Promise<void> {
   error.value = null;
   try {
     if (props.kind === "ui") {
-      const detail = await api.interface.get({ ui_id: props.targetId });
+      const detail = await api.ui.get({ ui_id: props.targetId });
       readme.value = detail.readme;
       title.value = detail.ui.title;
     } else {

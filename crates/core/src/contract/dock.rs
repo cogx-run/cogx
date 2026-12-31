@@ -1,4 +1,4 @@
-// 程序坞契约：Dock 停靠边缘、排序项、分类标签与 `dock.json` 配置。
+// 插件坞契约：Dock 停靠边缘、排序项、分类标签与 `dock.json` 配置。
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -30,7 +30,7 @@ pub enum DockEdge {
     Bottom,
 }
 
-/// 程序坞排序项类型：插件、分屏预设或程序启动器。
+/// 插件坞排序项类型：插件、分屏预设或程序启动器。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -40,7 +40,7 @@ pub enum DockItemKind {
     Launcher,
 }
 
-/// 程序坞中的一个排序项。
+/// 插件坞中的一个排序项。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockItem {
@@ -50,7 +50,7 @@ pub struct DockItem {
     pub id: String,
 }
 
-/// 程序坞自定义分类：用户新增的分类标签，按创建顺序保存。
+/// 插件坞自定义分类：用户新增的分类标签，按创建顺序保存。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DockCategory {

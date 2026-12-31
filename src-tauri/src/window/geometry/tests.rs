@@ -71,9 +71,19 @@ fn restores_or_rejects_main_window_state() {
     let fitted = restore_main_window_state(&oversized, &list);
     let fitted = fitted.unwrap_or_else(|| panic!("oversized state should fit"));
     assert_eq!(fitted.w, 1920.0);
-    assert_eq!(fitted.h, 480.0);
+    assert_eq!(fitted.h, 280.0);
     assert_eq!(fitted.x, 0.0);
     assert_eq!(fitted.y, 10.0);
+
+    // 300px 高的合法小窗按原尺寸恢复，不再被抬升到 480。
+    let compact = MainWindowState {
+        x: 40.0,
+        y: 60.0,
+        w: 360.0,
+        h: 300.0,
+        maximized: false,
+    };
+    assert_eq!(restore_main_window_state(&compact, &list), Some(compact));
 
     let offscreen = MainWindowState {
         x: 5000.0,
@@ -105,5 +115,5 @@ fn restores_or_rejects_main_window_state() {
     let without_monitors = restore_main_window_state(&oversized, &[]);
     let without_monitors = without_monitors.unwrap_or_else(|| panic!("should keep geometry"));
     assert_eq!(without_monitors.w, 4096.0);
-    assert_eq!(without_monitors.h, 480.0);
+    assert_eq!(without_monitors.h, 280.0);
 }

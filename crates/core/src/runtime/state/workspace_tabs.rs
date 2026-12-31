@@ -160,7 +160,17 @@ impl CoreRuntime {
                 if let Some(raw) = tab.preset_id.as_deref()
                     && let Ok(preset_id) = PresetId::parse(raw)
                 {
-                    let _ = self.close_preset(workspace_id, &preset_id);
+                    // 标签已移除；预设收尾失败只记警告日志，不把错误吞成静默。
+                    if let Err(error) = self.close_preset(workspace_id, &preset_id) {
+                        self.logger().log_system(
+                            "warn",
+                            Some(workspace_id),
+                            None,
+                            "workspace.tabs",
+                            "PRESET_CLOSE_FAILED",
+                            Some(error.to_string().as_str()),
+                        );
+                    }
                 }
             }
         }

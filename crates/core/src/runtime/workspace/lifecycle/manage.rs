@@ -49,48 +49,126 @@ fn collect_runtime_plugin_ids(runtime: &WorkspaceRuntime, plugin_ids: &mut Vec<P
 
 impl CoreRuntime {
     /// 合并应用工作区更新参数：至少传一个字段，返回最新工作区视图。
+    ///
+    /// 先完成全部可预判校验，再按「名称 → 偏好」顺序落盘；偏好写盘失败时回滚名称，
+    /// 保证调用方收到错误时不会留下部分生效的状态。
     pub fn update_workspace(
         &self,
         params: &WorkspaceUpdateParams,
     ) -> anyhow::Result<WorkspaceView> {
-        if params.name.is_none()
-            && params.clear_auth_on_update.is_none()
-            && params.open_with.is_none()
-            && params.keep_tabs_on_close.is_none()
-            && params.auto_start.is_none()
-            && params.file_open.is_none()
-        {
+        let has_prefs = params.clear_auth_on_update.is_some()
+            || params.open_with.is_some()
+            || params.keep_tabs_on_close.is_some()
+            || params.auto_start.is_some()
+            || params.file_open.is_some();
+        if params.name.is_none() && !has_prefs {
             return Err(CogxError::invalid_argument(
                 "workspace.update requires at least one field to update",
             )
             .into());
         }
-        let mut current = None;
+        let record_before = {
+            let registry = self.workspace.registry();
+            registry.record_or_not_found(&params.workspace_id)?
+        };
+        let root = PathBuf::from(&record_before.path);
+        // 偏好先在内存中校验并合并：非法参数（例如 open_with 为空）在写任何文件前就返回。
+        let mut meta = crate::read_workspace_meta(&root);
+        let mut pref_details: Vec<String> = Vec::new();
+        if has_prefs {
+            if let Some(value) = params.clear_auth_on_update {
+                meta.preferences.clear_auth_on_update = value;
+                pref_details.push(format!("clear_auth_on_update={value}"));
+            }
+            if let Some(values) = params.open_with.as_deref() {
+                meta.preferences.open_with = normalize_open_with(values)?;
+                pref_details.push(format!(
+                    "open_with={}",
+                    meta.preferences.open_with.join(",")
+                ));
+            }
+            if let Some(value) = params.keep_tabs_on_close {
+                meta.preferences.keep_tabs_on_close = value;
+                pref_details.push(format!("keep_tabs_on_close={value}"));
+            }
+            if let Some(values) = params.auto_start.as_deref() {
+                meta.preferences.auto_start = values.to_vec();
+                pref_details.push(format!("auto_start={}", meta.preferences.auto_start.len()));
+            }
+            if let Some(values) = params.file_open.as_ref() {
+                meta.preferences.file_open =
+                    crate::file_open::normalize_file_open_preferences(values);
+                pref_details.push(format!(
+                    "file_open={}",
+                    meta.preferences.file_open.rules.len()
+                ));
+            }
+        }
+        // 1. 名称变更：唯一性与落盘由 registry 负责，失败直接返回，不改动其它文件。
+        let mut record = record_before.clone();
         if let Some(name) = params.name.as_deref() {
-            current = Some(self.rename_workspace(&params.workspace_id, name)?);
+            record = {
+                let mut registry = self.workspace.registry();
+                registry.rename(&params.workspace_id, name)?
+            };
         }
-        if params.clear_auth_on_update.is_some()
-            || params.open_with.is_some()
-            || params.keep_tabs_on_close.is_some()
-            || params.auto_start.is_some()
-            || params.file_open.is_some()
-        {
-            current = Some(self.update_workspace_preferences(
-                &params.workspace_id,
-                params.clear_auth_on_update,
-                params.open_with.as_deref(),
-                params.keep_tabs_on_close,
-                params.auto_start.as_deref(),
-                params.file_open.as_ref(),
-            )?);
+        let renamed = record.name != record_before.name;
+        // 2. 偏好写盘；失败时把名称改回旧值，避免“调用方看到失败但名称已变”。
+        if has_prefs && let Err(error) = crate::write_workspace_meta(&root, &meta) {
+            if renamed {
+                let rollback = {
+                    let mut registry = self.workspace.registry();
+                    registry.rename(&params.workspace_id, &record_before.name)
+                };
+                if let Err(rollback_error) = rollback {
+                    self.logger.log_system(
+                        "error",
+                        Some(&params.workspace_id),
+                        None,
+                        "workspace.manage",
+                        "RENAME_ROLLBACK_FAILED",
+                        Some(rollback_error.to_string().as_str()),
+                    );
+                }
+            }
+            return Err(error);
         }
-        match current {
-            Some(value) => Ok(value),
-            None => Err(CogxError::internal("workspace update produced no result").into()),
+        // 3. 全部写盘成功后统一记日志并广播一次变化。
+        if params.name.is_some() {
+            self.logger.log_system(
+                "info",
+                Some(&params.workspace_id),
+                None,
+                "workspace.manage",
+                "RENAMED",
+                Some(format!("name={}", record.name).as_str()),
+            );
         }
+        if has_prefs {
+            let detail = pref_details.join(" ");
+            let message = if detail.is_empty() {
+                None
+            } else {
+                Some(detail.as_str())
+            };
+            self.logger.log_system(
+                "info",
+                Some(&params.workspace_id),
+                None,
+                "workspace.manage",
+                "PREFERENCES_UPDATED",
+                message,
+            );
+        }
+        self.broadcast_host_event(
+            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
+            json!({ "workspace_id": params.workspace_id.as_str() }),
+        );
+        let is_open = self.is_workspace_open(&params.workspace_id);
+        Ok(self.workspace_view(&record, is_open))
     }
 
-    /// 更新工作区偏好（清空授权开关、打开方式、保留标签、随工作区主窗启动目标与文件打开规则）并写回 `workspace.json`。
+    /// 更新工作区偏好并写回 `workspace.json`；等价于只传偏好字段的 `update_workspace`。
     pub fn update_workspace_preferences(
         &self,
         workspace_id: &WorkspaceId,
@@ -100,69 +178,16 @@ impl CoreRuntime {
         auto_start: Option<&[crate::contract::StartupTarget]>,
         file_open: Option<&crate::contract::FileOpenPreferences>,
     ) -> anyhow::Result<WorkspaceView> {
-        let record = {
-            let registry = self.workspace.registry();
-            registry.record_or_not_found(workspace_id)?
+        let params = WorkspaceUpdateParams {
+            workspace_id: workspace_id.clone(),
+            name: None,
+            clear_auth_on_update,
+            open_with: open_with.map(|values| values.to_vec()),
+            keep_tabs_on_close,
+            auto_start: auto_start.map(|values| values.to_vec()),
+            file_open: file_open.cloned(),
         };
-        let root = PathBuf::from(&record.path);
-        let mut meta = crate::read_workspace_meta(&root);
-        if let Some(value) = clear_auth_on_update {
-            meta.preferences.clear_auth_on_update = value;
-        }
-        if let Some(values) = open_with {
-            meta.preferences.open_with = normalize_open_with(values)?;
-        }
-        if let Some(value) = keep_tabs_on_close {
-            meta.preferences.keep_tabs_on_close = value;
-        }
-        if let Some(values) = auto_start {
-            meta.preferences.auto_start = values.to_vec();
-        }
-        if let Some(values) = file_open {
-            meta.preferences.file_open = crate::file_open::normalize_file_open_preferences(values);
-        }
-        crate::write_workspace_meta(&root, &meta)?;
-        let mut details: Vec<String> = Vec::new();
-        if let Some(value) = clear_auth_on_update {
-            details.push(format!("clear_auth_on_update={value}"));
-        }
-        if open_with.is_some() {
-            details.push(format!(
-                "open_with={}",
-                meta.preferences.open_with.join(",")
-            ));
-        }
-        if let Some(value) = keep_tabs_on_close {
-            details.push(format!("keep_tabs_on_close={value}"));
-        }
-        if auto_start.is_some() {
-            details.push(format!("auto_start={}", meta.preferences.auto_start.len()));
-        }
-        if file_open.is_some() {
-            details.push(format!(
-                "file_open={}",
-                meta.preferences.file_open.rules.len()
-            ));
-        }
-        let detail = details.join(" ");
-        let message = if detail.is_empty() {
-            None
-        } else {
-            Some(detail.as_str())
-        };
-        self.logger.log_system(
-            "info",
-            Some(workspace_id),
-            None,
-            "workspace.manage",
-            "PREFERENCES_UPDATED",
-            message,
-        );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
-        Ok(self.workspace_view(&record, self.is_workspace_open(workspace_id)))
+        self.update_workspace(&params)
     }
 
     /// 重命名工作区：写盘后广播，返回最新视图。
@@ -203,7 +228,7 @@ impl CoreRuntime {
         };
         let plugin_ids = self.collect_site_profile_plugin_ids(workspace_id, &existing);
         if self.has_workspace_runtime(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
+            self.close_workspace(workspace_id)?;
         }
         let record = {
             let mut registry = self.workspace.registry();
@@ -232,7 +257,7 @@ impl CoreRuntime {
         target: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
         if self.has_workspace_runtime(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
+            self.close_workspace(workspace_id)?;
         }
         let record = {
             let mut registry = self.workspace.registry();
@@ -260,7 +285,7 @@ impl CoreRuntime {
         directory: &std::path::Path,
     ) -> anyhow::Result<WorkspaceView> {
         if self.has_workspace_runtime(workspace_id) {
-            let _ = self.close_workspace(workspace_id);
+            self.close_workspace(workspace_id)?;
         }
         let record = {
             let mut registry = self.workspace.registry();

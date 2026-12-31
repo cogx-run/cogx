@@ -146,11 +146,11 @@ async fn dispatch_host_request(
         HostRequest::DataClearSiteData(parsed) => {
             data::handle_data_clear_site_data(state, parsed).await
         }
-        HostRequest::SystemGetAutostart(_) => system::handle_system_autostart_get(state).await,
+        HostRequest::SystemGetAutostart(_) => system::handle_system_autostart_get().await,
         HostRequest::SystemSetAutostart(parsed) => {
             system::handle_system_autostart_set(state, parsed).await
         }
-        HostRequest::SystemGetProxy(_) => system::handle_system_proxy_get(state).await,
+        HostRequest::SystemGetProxy(_) => system::handle_system_proxy_get().await,
         HostRequest::ViewOpenDetail(parsed) => detail::handle_detail_open(state, parsed).await,
         HostRequest::LauncherList(_) => launcher::handle_launcher_list(state).await,
         HostRequest::LauncherScan(_) => launcher::handle_launcher_scan(state).await,
@@ -178,7 +178,7 @@ async fn dispatch_host_request(
         HostRequest::SettingsUpdate(parsed) => {
             settings::handle_settings_update(state, parsed).await
         }
-        HostRequest::InterfaceSelect(parsed) => theme::handle_ui_select(state, parsed).await,
+        HostRequest::UiSelect(parsed) => theme::handle_ui_select(state, parsed).await,
         HostRequest::ViewOpenControlSettings(parsed) => {
             window::handle_window_open_control_settings(state, parsed).await
         }
@@ -212,8 +212,8 @@ async fn dispatch_host_request(
         HostRequest::ViewThemeContext(parsed) => {
             theme::handle_theme_context_update(state, parsed).await
         }
-        HostRequest::InterfaceList(parsed) => theme::handle_ui_list(state, parsed).await,
-        HostRequest::InterfaceGet(parsed) => theme::handle_ui_detail(state, parsed).await,
+        HostRequest::UiList(parsed) => theme::handle_ui_list(state, parsed).await,
+        HostRequest::UiGet(parsed) => theme::handle_ui_detail(state, parsed).await,
         HostRequest::SourceList(parsed) => source::handle_source_list(state, parsed).await,
         HostRequest::SourceRegister(parsed) => source::handle_source_register(state, parsed).await,
         HostRequest::SourceScan(parsed) => source::handle_source_rescan(state, parsed).await,

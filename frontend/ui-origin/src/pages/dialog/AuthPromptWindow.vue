@@ -15,6 +15,7 @@ import { Checkbox } from "@src/components/ui/checkbox";
 import { Input } from "@src/components/ui/input";
 import { Spinner } from "@src/components/ui/spinner";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
+import { authorReasonText } from "@src/ui/permission-reason";
 
 const props = defineProps<{ client: HostClient }>();
 const params = new URLSearchParams(window.location.search);
@@ -39,6 +40,8 @@ const errorText = ref<string | null>(null);
 const record = ref<AuthRecord | null>(null);
 const description = ref("");
 const declaredNetwork = ref<DeclaredNetwork[]>([]);
+// 当前插件是否为 Weblet：Weblet 申请网络或工作区权限时要展示额外风险提示。
+const isWeblet = ref(false);
 const declaredWorkspace = ref<DeclaredWorkspace[]>([]);
 const draftNetwork = ref<Set<string>>(new Set());
 const draftRead = ref<Set<string>>(new Set());
@@ -100,11 +103,9 @@ const grantPaths = computed(() => {
   return Array.from(paths).sort((left, right) => left.localeCompare(right));
 });
 
+// 申请原因展示：作者原文，缺失或空白回落为“作者没说明用途”。
 function reasonLabel(reason: string | null): string {
-  if (reason !== null && reason.length > 0) {
-    return reason;
-  }
-  return t("authDialog.noReason");
+  return authorReasonText(reason, t("authDialog.noReason"));
 }
 
 // 懒加载单层目录；父路径为空表示工作区根。
@@ -237,6 +238,7 @@ async function load(): Promise<void> {
     selectedPaths.value = new Set();
     selectAll.value = false;
     description.value = detail.plugin.meta?.description ?? "";
+    isWeblet.value = detail.plugin.meta?.weblet != null;
     const permissions = detail.plugin.meta?.permissions;
     declaredNetwork.value = (permissions?.network ?? []).map((item) => ({
       host: item.host.trim().toLowerCase(),
@@ -388,6 +390,13 @@ onMounted(() => {
               {{ t("authDialog.networkTitle") }}
             </p>
             <p
+              v-if="isWeblet && declaredNetwork.length > 0"
+              class="cogx-auth-prompt-window__risk cogx-auth-prompt-window__risk--network rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+              role="note"
+            >
+              {{ t("authDialog.webletNetworkWarning") }}
+            </p>
+            <p
               v-if="networkRows.length === 0"
               class="cogx-auth-prompt-window__network-empty text-xs text-muted-foreground"
             >
@@ -461,6 +470,13 @@ onMounted(() => {
                 </Button>
               </div>
             </div>
+            <p
+              v-if="isWeblet && hasDeclaredWorkspace"
+              class="cogx-auth-prompt-window__risk cogx-auth-prompt-window__risk--workspace rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+              role="note"
+            >
+              {{ t("authDialog.webletWorkspaceWarning") }}
+            </p>
             <p
               v-if="!hasDeclaredWorkspace"
               class="cogx-auth-prompt-window__workspace-empty text-xs text-muted-foreground"

@@ -223,9 +223,21 @@ fn main_window_state_fits_to_monitors() {
     };
     assert!(state.fit_to_monitors(&monitors));
     assert_eq!(state.w, 1920.0);
-    assert_eq!(state.h, 480.0);
+    assert_eq!(state.h, 280.0);
     assert_eq!(state.x, 0.0);
-    assert_eq!(state.y, 600.0);
+    assert_eq!(state.y, 800.0);
+
+    // 高于最小尺寸的合法小窗（360×300）保持原样，不被错误抬升到 480。
+    let mut compact = MainWindowState {
+        x: 40.0,
+        y: 60.0,
+        w: 360.0,
+        h: 300.0,
+        maximized: false,
+    };
+    assert!(!compact.fit_to_monitors(&monitors));
+    assert_eq!(compact.w, 360.0);
+    assert_eq!(compact.h, 300.0);
 
     let mut inside = MainWindowState {
         x: 100.0,

@@ -1,4 +1,4 @@
-// 其他资源请求参数：权限、弹窗、设置、系统、挂载源、备份、预设、程序坞、回收站、日志与缓存。
+// 其他资源请求参数：权限、弹窗、设置、系统、挂载源、备份、预设、插件坞、回收站、日志与缓存。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -261,7 +261,7 @@ pub struct PresetSlotParams {
 pub struct DockSaveParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 程序坞配置。
+    /// 插件坞配置。
     pub dock: DockConfig,
 }
 

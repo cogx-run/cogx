@@ -50,7 +50,7 @@ async function chooseUi(uiId: string): Promise<void> {
   busy.value = true;
   notice.value = null;
   try {
-    await api.interface.select({ ui_id: uiId });
+    await api.ui.select({ ui_id: uiId });
     await store.refreshSettings();
   } catch (error) {
     notice.value = errorMessage(error);

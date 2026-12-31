@@ -90,10 +90,10 @@ export const routes = {
     clone: "theme.clone",
     delete: "theme.delete",
   },
-  interface: {
-    select: "interface.select",
-    list: "interface.list",
-    get: "interface.get",
+  ui: {
+    select: "ui.select",
+    list: "ui.list",
+    get: "ui.get",
   },
   data: {
     report: "data.report",

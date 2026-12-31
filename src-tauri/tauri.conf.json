@@ -21,8 +21,8 @@
     "publisher": "cogx.run",
     "copyright": "Copyright © 2026 cogx.run and contributors",
     "category": "Productivity",
-    "shortDescription": "万物皆插件、数据皆本地的桌面扩展坞。",
-    "longDescription": "CogX 是本地互动内容载体与桌面扩展坞，支持把标准 HTML/JS 作品以插件、分屏预设与壁纸形态运行，数据全部保存在本地。",
+    "shortDescription": "万物皆插件、数据皆本地的本地互动内容载体。",
+    "longDescription": "CogX 是本地互动内容载体，支持把标准 HTML/JS 插件以 Dock、Solo、Weblet、分屏预设与壁纸形态运行，数据全部保存在本地。",
     "homepage": "https://cogx.run",
     "license": "Apache-2.0",
     "icon": [
