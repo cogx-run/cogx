@@ -22,7 +22,7 @@ pub struct HelperDocsResult {
     pub docs: Vec<HelperDocView>,
 }
 
-/// `helper.copy` 返回：写入剪贴板的合并提示词统计。
+/// `helper.copy_prompt` 返回：写入剪贴板的合并提示词统计。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct HelperCopyResult {
@@ -30,4 +30,14 @@ pub struct HelperCopyResult {
     pub chars: usize,
     /// 合并的文档份数。
     pub doc_count: usize,
+}
+
+/// `helper.download_types` 返回：类型声明的保存位置与字节数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HelperDownloadResult {
+    /// 保存到系统下载目录后的完整路径。
+    pub path: String,
+    /// 写入文件的字节数。
+    pub bytes: u64,
 }

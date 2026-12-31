@@ -332,7 +332,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 ### helper
 
-AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并后的提示词写入系统剪贴板。
+AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后的提示词写入系统剪贴板，并把插件类型声明下载到系统下载目录。
 
 - `helper.docs()`
   - 入参：无。
@@ -342,6 +342,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 入参：无。
   - 返回：`{ chars, doc_count }`；`chars` 为写入剪贴板的字符总数，`doc_count` 为合并文档份数（固定 4）。
   - 行为：由 Rust 按固定顺序拼接四份文档；在 `helper.md` 正文后追加 `## 当前运行环境`（操作系统、界面语言）与 `## 当前工作区路径`（已登记工作区名称与磁盘路径，没有时写明“暂无已登记工作区”），再写入系统剪贴板（Windows 经 PowerShell `Set-Clipboard`，macOS 用 `pbcopy`，Linux 依次尝试 `wl-copy` / `xclip` / `xsel`）；失败返回对应错误并记系统日志。
+- `helper.download_types()`
+  - 入参：无。
+  - 返回：`{ path, bytes }`；`path` 为保存后的完整路径，`bytes` 为写入字节数。
+  - 行为：读取随包 `assets/plugin-api/cogx.d.ts`，由平台能力层解析当前用户下载目录（主目录下 `Downloads`，不存在时自动创建），写入同名文件 `cogx.d.ts` 并直接覆盖已有文件；成功后写 `helper.download_types` 系统日志（`SAVED`，记录字节数与保存路径）；随包声明缺失或写入失败返回 `INTERNAL`。
 
 ### window
 

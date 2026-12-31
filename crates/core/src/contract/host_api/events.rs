@@ -196,6 +196,7 @@ host_events! {
     "source.remove" => SourceRemove(SourceIdParams) -> RemovedResult, Business, "移除挂载源";
     "helper.docs" => HelperDocs(NoParams) -> HelperDocsResult, Business, "读取 AI 助手内置文档";
     "helper.copy_prompt" => HelperCopyPrompt(NoParams) -> HelperCopyResult, Business, "合并 AI 助手文档与工作区路径并复制到剪贴板";
+    "helper.download_types" => HelperDownloadTypes(NoParams) -> HelperDownloadResult, Business, "把插件类型声明下载到系统下载目录";
     "dialog.pick_directory" => DialogPickDirectory(DialogPickDirectoryParams) -> DialogPickDirectoryResult, Ui, "打开目录选择器";
     "dialog.pick_files" => DialogPickFiles(DialogPickFilesParams) -> DialogPickFilesResult, Ui, "打开文件选择器";
     "dialog.alert" => DialogAlert(DialogAlertParams) -> OkResult, Ui, "弹出系统原生提示";

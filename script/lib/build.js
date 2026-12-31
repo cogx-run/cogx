@@ -117,10 +117,11 @@ function buildDeclarationFile() {
     ].join("\n");
     const header =
       "// 本文件由 script/lib/build.js 从 src/public-types.ts 与 Rust 插件事件契约生成，请勿手改。\n\n";
-    writeFileSync(
-      join(pluginApiDirectory, "cogx.d.ts"),
-      `${header}${pluginEventsDeclaration}\n${declaration}${globalDeclaration}`,
-    );
+    const output = `${header}${pluginEventsDeclaration}\n${declaration}${globalDeclaration}`;
+    // 同时写入仓库内的开发副本与随包资源副本：后者会被内嵌并在 AI 助手页提供给插件作者下载。
+    writeFileSync(join(pluginApiDirectory, "cogx.d.ts"), output);
+    mkdirSync(pluginApiOutputDirectory, { recursive: true });
+    writeFileSync(join(pluginApiOutputDirectory, "cogx.d.ts"), output);
   } finally {
     rmSync(tempDirectory, { recursive: true, force: true });
   }

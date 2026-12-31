@@ -19,6 +19,7 @@ const docs = ref<HelperDocView[]>([]);
 const expandedFiles = ref<string[]>([]);
 const loading = ref(true);
 const copying = ref(false);
+const downloading = ref(false);
 const errorText = ref<string | null>(null);
 
 // 加载 assets/doc 下四份内置文档原文。
@@ -51,6 +52,22 @@ async function copyPrompt(): Promise<void> {
     notice.value = errorMessage(error);
   } finally {
     copying.value = false;
+  }
+}
+
+// 下载类型声明：Rust 把随包 cogx.d.ts 写入系统下载目录（同名覆盖），返回保存路径。
+async function downloadTypes(): Promise<void> {
+  if (downloading.value) {
+    return;
+  }
+  downloading.value = true;
+  try {
+    const result = await store.client.api.helper.download_types();
+    notice.value = t("aiHelper.downloaded", { path: result.path });
+  } catch (error) {
+    notice.value = errorMessage(error);
+  } finally {
+    downloading.value = false;
   }
 }
 
@@ -95,6 +112,19 @@ onMounted(() => {
         </Button>
         <span class="cogx-page-ai-helper__copy-hint text-xs text-muted-foreground">
           {{ t("aiHelper.copyHint") }}
+        </span>
+      </div>
+      <div class="cogx-page-ai-helper__download-row flex flex-wrap items-center gap-2">
+        <Button
+          bem="cogx-page-ai-helper__download-button"
+          variant="outline"
+          :loading="downloading"
+          @click="downloadTypes"
+        >
+          {{ t("aiHelper.downloadAction") }}
+        </Button>
+        <span class="cogx-page-ai-helper__download-hint text-xs text-muted-foreground">
+          {{ t("aiHelper.downloadHint") }}
         </span>
       </div>
     </SectionCard>

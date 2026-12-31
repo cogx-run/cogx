@@ -222,6 +222,7 @@ async fn dispatch_host_request(
         HostRequest::SourceRemove(parsed) => source::handle_source_remove(state, parsed).await,
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
+        HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,
         HostRequest::DialogPickDirectory(parsed) => {
             dialog::handle_dialog_pick_directory(state, parsed).await
         }

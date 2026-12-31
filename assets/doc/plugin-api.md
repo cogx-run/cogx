@@ -2,6 +2,8 @@
 
 插件页加载时注入只读的 `window.cogx`。
 
+TypeScript 插件可在控制中心 → 全局管理 → AI助手 页面点击「下载类型声明」，把 `cogx.d.ts` 保存到系统下载目录（同名覆盖），再把它加入 `tsconfig.json` 的 `include`（或通过 `/// <reference path="..." />` 引入），即可获得 `cogx`、`window.cogx` 的类型提示与宿主事件载荷收窄。
+
 ## 插件目录与 `index.html`
 
 `<工作区>/.cogx/plugins/<plugin-name>/`，`plugin-name` 仅小写字母、数字、连字符；入口 `index.html`。

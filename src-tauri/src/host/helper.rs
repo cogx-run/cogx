@@ -1,11 +1,14 @@
 //! AI 助手文档 API：读取 `assets/doc` 下四份内置文档，合并运行时工作区路径与系统信息后写入剪贴板。
 
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::HelperCopyResult;
 use cogx_core::contract::HelperDocView;
 use cogx_core::contract::HelperDocsResult;
+use cogx_core::contract::HelperDownloadResult;
 use cogx_core::contract::UiLanguage;
 use cogx_core::contract::WorkspaceView;
 use serde_json::Value;
@@ -15,6 +18,8 @@ use crate::state::ServerState;
 
 /// 内置文档文件名与固定拼接顺序：提示词在最前，其后是产品与插件/主题规范。
 const DOC_FILES: [&str; 4] = ["helper.md", "cogx.md", "plugin-api.md", "theme.md"];
+/// 随包插件类型声明的文件名；下载到系统下载目录时沿用同名。
+const TYPES_DECLARATION_FILE: &str = "cogx.d.ts";
 
 // 读取四份内置文档原文；缺失时直接报内部错误，不静默跳过。
 fn read_docs(state: &Arc<ServerState>) -> anyhow::Result<Vec<HelperDocView>> {
@@ -75,6 +80,58 @@ pub(super) async fn handle_helper_copy(state: &Arc<ServerState>) -> anyhow::Resu
     })
 }
 
+// 类型声明与注入脚本同属随包 plugin-api 资源，目录相对 AI 助手文档目录的上级定位。
+fn types_declaration_source(state: &Arc<ServerState>) -> anyhow::Result<PathBuf> {
+    let assets_root = state
+        .docs_root
+        .parent()
+        .ok_or_else(|| CogxError::internal("built-in assets root is unavailable"))?;
+    Ok(assets_root.join("plugin-api").join(TYPES_DECLARATION_FILE))
+}
+
+/// 把声明字节写入指定目录下的 `cogx.d.ts`：目录不存在时自动创建，同名文件直接覆盖。
+///
+/// 抽成纯函数便于单测；写入走文件层，返回最终路径与字节数。
+fn save_declaration(declaration: &[u8], directory: &Path) -> anyhow::Result<(PathBuf, u64)> {
+    cogx_fs::create_dir_all(directory).map_err(|error| {
+        CogxError::internal(format!(
+            "failed to create downloads directory {}: {error}",
+            directory.display()
+        ))
+    })?;
+    let target = directory.join(TYPES_DECLARATION_FILE);
+    cogx_fs::write(&target, declaration).map_err(|error| {
+        CogxError::internal(format!("failed to write {}: {error}", target.display()))
+    })?;
+    Ok((target, declaration.len() as u64))
+}
+
+/// 下载插件类型声明：把随包 `cogx.d.ts` 写入系统下载目录（同名覆盖），返回保存路径与字节数。
+pub(super) async fn handle_helper_download_types(
+    state: &Arc<ServerState>,
+) -> anyhow::Result<Value> {
+    let source = types_declaration_source(state)?;
+    let declaration = cogx_fs::read(&source).map_err(|error| {
+        CogxError::internal(format!(
+            "failed to read types declaration {}: {error}",
+            source.display()
+        ))
+    })?;
+    let downloads = crate::platform::paths::downloads_directory();
+    let (target, bytes) = save_declaration(&declaration, &downloads)?;
+    let path = target.to_string_lossy().into_owned();
+    let detail = format!("bytes={bytes} file={path}");
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "helper.download_types",
+        "SAVED",
+        Some(detail.as_str()),
+    );
+    result_value(HelperDownloadResult { path, bytes })
+}
+
 // 运行环境操作系统名称：用用户可读的常见写法。
 fn os_label() -> &'static str {
     match std::env::consts::OS {
@@ -125,7 +182,21 @@ pub(crate) fn build_helper_prompt(
 #[cfg(test)]
 mod tests {
     use super::build_helper_prompt;
+    use super::save_declaration;
     use cogx_core::contract::HelperDocView;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::SystemTime;
+    use std::time::UNIX_EPOCH;
+
+    // 构造独立临时下载目录，避免并行测试互相遇到同名文件。
+    fn temp_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!("cogx-helper-{name}-{}-{nanos}", std::process::id()))
+    }
 
     // 覆盖：合并结果按文件名一级标题拼接，helper.md 后紧跟动态工作区路径与运行环境。
     #[test]
@@ -167,5 +238,34 @@ mod tests {
         assert!(prompt.contains("（暂无已登记工作区）"));
         assert!(prompt.contains("- 操作系统：macOS"));
         assert!(prompt.contains("- 界面语言：en"));
+    }
+
+    // 覆盖：下载目录不存在时自动创建，写入固定文件名并返回字节数。
+    #[test]
+    fn saves_declaration_into_missing_directory() -> anyhow::Result<()> {
+        let root = temp_dir("create");
+        let directory = root.join("Downloads");
+        let content = b"declare const cogx: 1;\n";
+        let (path, bytes) = save_declaration(content, &directory)?;
+        assert_eq!(path, directory.join("cogx.d.ts"));
+        assert_eq!(bytes, content.len() as u64);
+        assert_eq!(fs::read(&path)?, content);
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：同名文件已存在时直接覆盖，不追加序号也不保留旧内容。
+    #[test]
+    fn overwrites_existing_declaration() -> anyhow::Result<()> {
+        let root = temp_dir("overwrite");
+        fs::create_dir_all(&root)?;
+        let existing = root.join("cogx.d.ts");
+        fs::write(&existing, "old declaration")?;
+        let (path, bytes) = save_declaration(b"new declaration", &root)?;
+        assert_eq!(path, existing);
+        assert_eq!(bytes, 15);
+        assert_eq!(fs::read_to_string(&path)?, "new declaration");
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
     }
 }

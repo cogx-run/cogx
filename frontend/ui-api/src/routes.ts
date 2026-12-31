@@ -172,6 +172,7 @@ export const routes = {
   helper: {
     docs: "helper.docs",
     copy_prompt: "helper.copy_prompt",
+    download_types: "helper.download_types",
   },
   dock: {
     get: "dock.get",
