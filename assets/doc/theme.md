@@ -12,7 +12,7 @@
 ├── presets.css        # 可选：独立分屏预设窗
 ├── dialog.css         # 可选：弹窗
 ├── plugin.css         # 可选：一般插件页面
-├── navbar.css         # 可选：导航栏（单文件，不是数组）
+├── navbar.css         # 可选：导航栏
 ├── assets/            # 可选：图片、字体等
 └── readme.md          # 可选：说明书，由 meta.json.readme 指定
 ```
@@ -59,12 +59,11 @@
 - 加载顺序：基础样式 → UI 样式 → `common` → 页面专属样式；导航栏主题样式排基础导航样式之后。
 - 宿主样式在 `@layer base` / `@layer components` / `@layer utilities`；主题样式不在任何 `@layer` 内，无需 `!important` 即可覆盖。
 - 运行时动态布局（侧栏宽度、标签宽度、目录缩进、主题色卡色块等）用内联样式；主题改容器、尺寸令牌与钩子，不覆盖这些内联值。
-- 无明暗切换字段；深色主题直接覆盖同名变量。
 - 公开工具类：`.cogx-hover`、`.cogx-hover--subtle`、`.cogx-highlight`、`.cogx-scroll-area`。
 
 ## 公开变量（默认基调 light）
 
-覆盖同名变量即可换肤；深色主题在同一 `:root` 写深色值。
+覆盖同名变量即可换肤；无明暗切换字段，深色主题在同一 `:root` 写深色值。
 
 ```css
 :root {
@@ -225,4 +224,4 @@
 
 ## 插件页面用法
 
-一般插件页面加载主题 `common` + `plugin` 样式并随主题切换热更新，可直接使用 `var(--background)`、`var(--foreground)`、`var(--card)`、`var(--card-foreground)`、`var(--border)`、`var(--radius-lg)`、`var(--spacing-lg)`、`var(--font-sans)`、`var(--font-size-sm)` 等；Weblet 只获得导航栏与基础样式中的变量。
+一般插件页面加载 `common` + `plugin` 并随主题热更新，可直接用公开变量（如 `var(--background)`、`var(--border)`、`var(--radius-lg)`、`var(--font-sans)`）。

@@ -2,7 +2,7 @@
 
 **受众**：CogX 宿主前端维护者，以及后续重写 UI 层的人。
 
-**范围**：ui-api 的设计原则、传输约定、宿主 UI 权限、事件表（`business` / `ui` 两级 surface）、文件传输、推送事件与前端组合职责；事件契约以 `crates/core/src/contract/host_api/events.rs` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。事件化设计与完整事件目录见仓库 `doc/ui-api事件设计.md`。
+**范围**：ui-api 的设计原则、传输约定、宿主 UI 权限、事件表（`business` / `ui` 两级 surface）、文件传输、推送事件与前端组合职责；事件契约以 `crates/core/src/contract/host_api/events.rs` 与 `src-tauri/src/host/` 为准，类型由 typegen 生成到 `frontend/shared/types`。事件化设计约定见仓库 `doc/ui-api事件设计.md`，逐事件说明以本文为准。
 
 **目的**：把宿主前端与 Rust 的调用方式收口成一套事件接口——一次调用就是一个 `<域>.<动作>` 事件。Rust 负责数据规范约束、持久化、服务端调度、通信、事件、重计算以及列表的搜索、筛选、排序与分页；状态合并、兼容判断、说明书清洗渲染等展示组合放在前端。TS 客户端 `frontend/ui-api` 的唯一公共入口是 `@cogx/ui-api` 根路径，按资源组织为命名空间对象；TS 命名空间两段结构与事件名一一对应（统一 snake_case，如 `api.instance.set_window()` 对应 `instance.set_window`），每个调用只接收一个对象参数（无参数则省略），字段与 Rust 生成的 `*Params` 完全同名，返回值与 Rust 响应对象完全一致且不再解包。整个前端只有两块接口：`plugin-api` 给插件开发者，`ui-api` 给 CogX 自己的 UI 层；UI 层不调用 `plugin-api`，插件也不能调用 `ui-api`。
 

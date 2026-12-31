@@ -89,7 +89,7 @@
 </html>
 ```
 
-- 形态：一般插件支持 Dock（主窗标签 iframe）与 Solo（独立窗口）；Weblet 只支持 Solo，`meta.weblet = { url, userAgent?, openExternal? }`，固定系统标题栏、不透明、不参与鼠标穿透、导航栏默认开启。Solo / Weblet 实际最小宽度不低于 360。
+- 形态：一般插件支持 Dock 与 Solo；Weblet 只支持 Solo，`meta.weblet = { url, userAgent?, openExternal? }`，固定系统标题栏、不透明、不参与鼠标穿透、导航栏默认开启。Solo / Weblet 实际最小宽度不低于 360。
 - `meta.weblet.openExternal`：命中的 http/https 主机交系统浏览器，其余 http(s) 导航留在 Weblet 窗口内。
 - 壁纸模式：一般插件可在「全局管理 → 壁纸模式」或右键「以壁纸模式启动」运行；页面按 `100vw` / `100vh` 适配并禁止滚动；所有 API 正常可用；与 Dock / Solo 互斥，不改插件默认形态。
 - 同工作区同一插件只运行一个实例。
@@ -105,7 +105,7 @@ cogx.instance;
 //           csp: { static: boolean }, quotaMb: number } }
 // language 与 auth 实时更新，变更时先由宿主推送；auth 是实际授权，meta.permissions 是申请项。
 
-cogx.meta;   // 合并降级后的元数据：title/description/version/keywords/author/icon/defaultMode/navbar/solo/weblet/permissions/config
+cogx.meta;   // 合并降级后的元数据，字段见 #cogx-meta
 cogx.config; // 当前配置值：合法存储值 → default → null；保存后宿主整体替换并推送 config-change
 
 // ---------- 文件：storage 免授权硬删；workspace 需 workspace 授权，删除进回收站 ----------
