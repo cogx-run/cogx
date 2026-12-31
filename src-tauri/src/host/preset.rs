@@ -86,7 +86,7 @@ pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetTargetParams = parse_params(params, "preset.detail")?;
+    let parsed: PresetTargetParams = parse_params(params, "preset.get")?;
     let preset_id = parsed.preset_id.clone();
     let workspace_id = parsed.workspace_id;
     let presets = state
@@ -166,7 +166,7 @@ pub(super) async fn handle_preset_reopen_slot(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetSlotParams = parse_params(params, "preset.reopen_slot")?;
+    let parsed: PresetSlotParams = parse_params(params, "preset.reopen")?;
     let workspace_id = parsed.workspace_id;
     let preset_id = parsed.preset_id;
     let plugin_id = parsed.plugin_id;

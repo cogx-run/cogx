@@ -50,7 +50,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "trash.soft_delete",
+        "trash.delete",
         json!({ "workspace_id": "w-00", "path": "notes/todo.md" }),
     )
     .await?;
@@ -122,7 +122,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "trash.soft_delete",
+        "trash.delete",
         json!({ "workspace_id": "w-00", "path": "notes/todo.md" }),
     )
     .await?;
@@ -174,7 +174,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         &mut host,
         10,
         &host_token,
-        "trash.soft_delete",
+        "trash.delete",
         json!({ "workspace_id": "w-00", "path": "b.txt" }),
     )
     .await?;
@@ -182,7 +182,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         &mut host,
         11,
         &host_token,
-        "trash.soft_delete",
+        "trash.delete",
         json!({ "workspace_id": "w-00", "path": "c.txt" }),
     )
     .await?;

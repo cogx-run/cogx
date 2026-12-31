@@ -123,7 +123,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "permission.detail",
+        "permission.get",
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo-1" }),
     )
     .await?;

@@ -69,7 +69,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
         &mut host,
         7,
         &host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -143,7 +143,7 @@ async fn undeclared_plugin_solo_window_can_enable_transparency() -> anyhow::Resu
         &mut host,
         4,
         &host_token,
-        "plugin.window.update",
+        "instance.set_window",
         json!({
             "workspace_id": "w-00",
             "plugin_id": "local.plain",

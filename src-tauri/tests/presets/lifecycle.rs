@@ -205,7 +205,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         &mut host,
         17,
         &host_token,
-        "preset.reopen_slot",
+        "preset.reopen",
         json!({ "workspace_id": "w-00", "preset_id": "p-01", "plugin_id": "local.beta" }),
     )
     .await?;

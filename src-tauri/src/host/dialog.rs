@@ -29,7 +29,7 @@ pub(super) async fn handle_dialog_native_alert(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: DialogNativeAlertParams = parse_params(params, "dialog.native_alert")?;
+    let parsed: DialogNativeAlertParams = parse_params(params, "dialog.alert")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,

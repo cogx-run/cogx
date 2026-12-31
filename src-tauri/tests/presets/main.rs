@@ -73,7 +73,7 @@ async fn running_instances(
         host,
         request_id,
         host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;

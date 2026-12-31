@@ -79,7 +79,7 @@ pub(super) async fn handle_workspace_files_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileListParams = parse_params(params, "workspace.files.list")?;
+    let parsed: WorkspaceFileListParams = parse_params(params, "file.list")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -94,7 +94,7 @@ pub(super) async fn handle_workspace_files_read(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileReadParams = parse_params(params, "workspace.files.read")?;
+    let parsed: WorkspaceFileReadParams = parse_params(params, "file.read")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -109,7 +109,7 @@ pub(super) async fn handle_workspace_files_search(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileSearchParams = parse_params(params, "workspace.files.search")?;
+    let parsed: WorkspaceFileSearchParams = parse_params(params, "file.search")?;
     let workspace_id = parsed.workspace_id;
     let query = parsed.query;
     let limit = parsed.limit;
@@ -125,7 +125,7 @@ pub(super) async fn handle_workspace_files_open(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.open")?;
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "file.open")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -140,7 +140,7 @@ pub(super) async fn handle_workspace_files_open_with(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenWithParams = parse_params(params, "workspace.files.open_with")?;
+    let parsed: WorkspaceFileOpenWithParams = parse_params(params, "file.open_with")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
         resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
@@ -176,7 +176,7 @@ pub(super) async fn handle_workspace_files_open_window(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.open_window")?;
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "view.open_preview")?;
     let workspace_id = parsed.workspace_id.clone();
     let (_resolved, name) =
         resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
@@ -208,7 +208,7 @@ pub(super) async fn handle_workspace_files_reveal(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "workspace.files.reveal")?;
+    let parsed: WorkspaceFileOpenParams = parse_params(params, "file.reveal")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
         resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
@@ -229,7 +229,7 @@ pub(super) async fn handle_workspace_tabs_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.tabs.list")?;
+    let parsed: WorkspaceIdParams = parse_params(params, "tab.list")?;
     let workspace_id = parsed.workspace_id;
     let result = state
         .core
@@ -243,7 +243,7 @@ pub(super) async fn handle_workspace_tabs_activate(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabTargetParams = parse_params(params, "workspace.tabs.activate")?;
+    let parsed: WorkspaceTabTargetParams = parse_params(params, "tab.activate")?;
     let workspace_id = parsed.workspace_id;
     let tab_id = parsed.tab_id;
     let result = state
@@ -258,7 +258,7 @@ pub(super) async fn handle_workspace_tabs_close(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabTargetParams = parse_params(params, "workspace.tabs.close")?;
+    let parsed: WorkspaceTabTargetParams = parse_params(params, "tab.close")?;
     let workspace_id = parsed.workspace_id;
     let tab_id = parsed.tab_id;
     let result = state
@@ -273,7 +273,7 @@ pub(super) async fn handle_workspace_tabs_reorder(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabsReorderParams = parse_params(params, "workspace.tabs.reorder")?;
+    let parsed: WorkspaceTabsReorderParams = parse_params(params, "tab.reorder")?;
     let workspace_id = parsed.workspace_id;
     let tab_ids = parsed.tab_ids;
     let result = state
@@ -288,7 +288,7 @@ pub(super) async fn handle_workspace_tabs_close_all(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabsCloseAllParams = parse_params(params, "workspace.tabs.close_all")?;
+    let parsed: WorkspaceTabsCloseAllParams = parse_params(params, "tab.close_all")?;
     let workspace_id = parsed.workspace_id;
     let result = state
         .core

@@ -186,7 +186,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "workspace.files.read",
+        "file.read",
         json!({ "workspace_id": "w-00", "path": "page.html" }),
     )
     .await?;
@@ -205,7 +205,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "workspace.files.read",
+        "file.read",
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
@@ -258,7 +258,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "workspace.files.read",
+        "file.read",
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
@@ -268,7 +268,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         5,
         &host_token,
-        "workspace.files.read",
+        "file.read",
         json!({ "workspace_id": "w-00", "path": "readme.txt" }),
     )
     .await?;
@@ -280,7 +280,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "workspace.files.open_with",
+        "file.open_with",
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
@@ -289,7 +289,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         7,
         &host_token,
-        "workspace.files.open_with",
+        "file.open_with",
         json!({ "workspace_id": "w-00", "path": "notes.pdf", "launcher_id": "manual.missing" }),
     )
     .await?;
@@ -302,7 +302,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         9,
         &host_token,
-        "workspace.files.reveal",
+        "file.reveal",
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
@@ -311,7 +311,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         10,
         &host_token,
-        "workspace.files.reveal",
+        "file.reveal",
         json!({ "workspace_id": "w-00", "path": "docs" }),
     )
     .await?;
@@ -320,7 +320,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         11,
         &host_token,
-        "workspace.files.open_with",
+        "file.open_with",
         json!({ "workspace_id": "w-00", "path": "docs" }),
     )
     .await?;
@@ -331,7 +331,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         &mut host,
         8,
         &host_token,
-        "workspace.files.open_window",
+        "view.open_preview",
         json!({ "workspace_id": "w-00", "path": "page.html" }),
     )
     .await?;

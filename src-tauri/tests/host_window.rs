@@ -103,7 +103,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         4,
         token.as_str(),
-        "workspace.detail",
+        "workspace.get",
         json!({ "workspace_id": "w-01" }),
     )
     .await?;
@@ -143,7 +143,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         7,
         token.as_str(),
-        "window.devtools.open",
+        "window.open_devtools",
         json!({ "window_label": "control" }),
     )
     .await?;
@@ -161,7 +161,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         &mut workspace_ws,
         8,
         token.as_str(),
-        "window.devtools.open",
+        "window.open_devtools",
         json!({}),
     )
     .await?;
@@ -233,7 +233,7 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
         &mut notify_ws,
         3,
         notify_token.as_str(),
-        "window.devtools.open",
+        "window.open_devtools",
         json!({ "window_label": "control" }),
     )
     .await?;

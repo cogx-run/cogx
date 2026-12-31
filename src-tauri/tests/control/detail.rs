@@ -24,7 +24,7 @@ async fn detail_open_sends_window_request() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "detail.open",
+        "view.open_detail",
         json!({
             "workspace_id": "w-00",
             "kind": "plugin",
@@ -54,7 +54,7 @@ async fn detail_open_sends_window_request() -> anyhow::Result<()> {
         &mut host,
         2,
         &host_token,
-        "detail.open",
+        "view.open_detail",
         json!({
             "workspace_id": "w-00",
             "kind": "preset",
@@ -82,7 +82,7 @@ async fn detail_open_sends_window_request() -> anyhow::Result<()> {
         &mut host,
         3,
         &host_token,
-        "detail.open",
+        "view.open_detail",
         json!({ "workspace_id": "w-00", "kind": "unknown", "target_id": "x" }),
     )
     .await?;
@@ -93,7 +93,7 @@ async fn detail_open_sends_window_request() -> anyhow::Result<()> {
         &mut host,
         4,
         &host_token,
-        "detail.open",
+        "view.open_detail",
         json!({ "workspace_id": "w-00", "kind": "plugin", "target_id": "" }),
     )
     .await?;

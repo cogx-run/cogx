@@ -60,7 +60,7 @@ impl CoreRuntime {
             "info",
             None,
             None,
-            "ui.select",
+            "interface.select",
             "UPDATED",
             Some(format!("ui={trimmed}").as_str()),
         );
@@ -94,7 +94,7 @@ impl CoreRuntime {
             "warn",
             None,
             None,
-            "ui.select",
+            "interface.select",
             "RESET_DEFAULT",
             Some(format!("ui={DEFAULT_UI_ID}").as_str()),
         );

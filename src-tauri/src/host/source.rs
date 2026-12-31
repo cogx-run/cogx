@@ -139,7 +139,7 @@ pub(super) async fn handle_source_rescan(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceIdParams = parse_params(params, "source.rescan")?;
+    let parsed: SourceIdParams = parse_params(params, "source.scan")?;
     let source_id = parsed.source_id;
     let source = state
         .core
@@ -202,7 +202,7 @@ pub(super) async fn handle_source_open_dir(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SourceIdParams = parse_params(params, "source.open_dir")?;
+    let parsed: SourceIdParams = parse_params(params, "source.reveal")?;
     let source_id = parsed.source_id;
     let sources = state.mount_sources().list();
     let source = sources

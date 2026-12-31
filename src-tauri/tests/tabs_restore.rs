@@ -27,7 +27,7 @@ async fn workspace_tabs(
         host,
         request_id,
         host_token,
-        "workspace.tabs.list",
+        "tab.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -130,7 +130,7 @@ async fn keep_tabs_restores_plugin_tab_and_running_instance() -> anyhow::Result<
         &mut host,
         10,
         &host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -249,7 +249,7 @@ async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Re
         &mut host,
         10,
         &host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -337,7 +337,7 @@ async fn default_close_keeps_solo_plugin_running() -> anyhow::Result<()> {
         &mut host,
         6,
         &host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;

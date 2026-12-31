@@ -353,7 +353,7 @@ async fn startup_duplicate_plugin_targets_merge() -> anyhow::Result<()> {
         &mut host,
         1,
         &host_token,
-        "plugin.instances.list",
+        "instance.list",
         json!({ "workspace_id": "w-00", "page_size": 200 }),
     )
     .await?;

@@ -18,7 +18,7 @@ pub(super) async fn handle_detail_open(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: DetailOpenParams = parse_params(params, "detail.open")?;
+    let parsed: DetailOpenParams = parse_params(params, "view.open_detail")?;
     let kind = parsed.kind;
     let target_id = parsed.target_id.trim().to_string();
     if kind != DetailKind::Preset && target_id.is_empty() {
@@ -66,7 +66,7 @@ pub(super) async fn handle_detail_open(
         "info",
         Some(&workspace_id),
         None,
-        "detail.open",
+        "view.open_detail",
         "OPENED",
         Some(detail.as_str()),
     );

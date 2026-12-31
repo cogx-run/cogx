@@ -30,7 +30,7 @@ pub(crate) async fn handle_plugin_instances_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginInstanceListParams = parse_params(params, "plugin.instances.list")?;
+    let parsed: PluginInstanceListParams = parse_params(params, "instance.list")?;
     let mut instances = state
         .core
         .call(move |core| core.list_running_plugins(&parsed.workspace_id))
@@ -106,7 +106,7 @@ pub(crate) async fn handle_plugin_window_get(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.window.get")?;
+    let parsed: PluginScopedParams = parse_params(params, "instance.get_window")?;
     let (state_value, instance) = state
         .core
         .call(move |core| core.plugin_window_state(&parsed.workspace_id, &parsed.plugin_id))
@@ -122,7 +122,7 @@ pub(crate) async fn handle_plugin_window_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginWindowUpdateParams = parse_params(params, "plugin.window.update")?;
+    let parsed: PluginWindowUpdateParams = parse_params(params, "instance.set_window")?;
     let patch = SoloAppearancePatch {
         always_on_top: parsed.always_on_top,
         click_through: parsed.click_through,
@@ -145,7 +145,7 @@ pub(crate) async fn handle_plugin_window_center(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.window.center")?;
+    let parsed: PluginScopedParams = parse_params(params, "instance.center")?;
     let instance = state
         .core
         .call(move |core| core.center_plugin_window(&parsed.workspace_id, &parsed.plugin_id))
@@ -158,7 +158,7 @@ pub(crate) async fn handle_plugin_window_devtools(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginWindowDevtoolsParams = parse_params(params, "plugin.window.devtools")?;
+    let parsed: PluginWindowDevtoolsParams = parse_params(params, "instance.devtools")?;
     let instance = state
         .core
         .call(move |core| {

@@ -187,7 +187,7 @@ pub(super) async fn handle_plugin_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.detail")?;
+    let parsed: PluginScopedParams = parse_params(params, "plugin.get")?;
     let detail = state
         .core
         .call(move |core| core.plugin_detail(&parsed.workspace_id, &parsed.plugin_id))
@@ -283,7 +283,7 @@ pub(super) async fn handle_plugin_get_config(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.config.get")?;
+    let parsed: PluginScopedParams = parse_params(params, "plugin.get_config")?;
     let (config, _schema) = state
         .core
         .call(move |core| core.plugin_config(&parsed.workspace_id, &parsed.plugin_id))
@@ -296,7 +296,7 @@ pub(super) async fn handle_plugin_set_config(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginConfigSaveParams = parse_params(params, "plugin.config.save")?;
+    let parsed: PluginConfigSaveParams = parse_params(params, "plugin.save_config")?;
     let config = state
         .core
         .call(move |core| {
@@ -324,7 +324,7 @@ pub(super) async fn handle_plugin_open_source_dir(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.open_source_dir")?;
+    let parsed: PluginScopedParams = parse_params(params, "plugin.reveal")?;
     let directory = state
         .core
         .call(move |core| core.plugin_source_directory(&parsed.workspace_id, &parsed.plugin_id))

@@ -30,7 +30,7 @@ pub(super) async fn handle_system_autostart_set(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: SystemAutostartSetParams = parse_params(params, "system.autostart.set")?;
+    let parsed: SystemAutostartSetParams = parse_params(params, "system.set_autostart")?;
     crate::platform::autostart::set_enabled(parsed.enabled)?;
     state.logger().log_system(
         "info",

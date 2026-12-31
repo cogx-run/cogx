@@ -91,7 +91,7 @@ pub(super) async fn handle_trash_soft_delete(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: TrashSoftDeleteParams = parse_params(params, "trash.soft_delete")?;
+    let parsed: TrashSoftDeleteParams = parse_params(params, "trash.delete")?;
     let workspace_id = parsed.workspace_id;
     let log_workspace = workspace_id.clone();
     let entry = state

@@ -24,7 +24,7 @@ async fn workspace_tabs(
         host,
         request_id,
         host_token,
-        "workspace.tabs.list",
+        "tab.list",
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
@@ -199,7 +199,7 @@ async fn preset_mode_switch_keeps_single_place_and_reopen_restarts() -> anyhow::
         &mut host,
         20,
         &host_token,
-        "preset.reopen_slot",
+        "preset.reopen",
         json!({ "workspace_id": "w-00", "preset_id": "p-00", "plugin_id": "local.alpha" }),
     )
     .await?;
@@ -320,7 +320,7 @@ async fn plugin_mode_switch_and_restart_keep_single_presentation() -> anyhow::Re
         &mut host,
         14,
         &host_token,
-        "preset.reopen_slot",
+        "preset.reopen",
         json!({ "workspace_id": "w-00", "preset_id": preset_id, "plugin_id": "local.alpha" }),
     )
     .await?;

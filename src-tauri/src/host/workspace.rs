@@ -99,7 +99,7 @@ pub(super) async fn handle_workspace_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.detail")?;
+    let parsed: WorkspaceIdParams = parse_params(params, "workspace.get")?;
     let workspace_id = parsed.workspace_id;
     let workspace = state
         .core

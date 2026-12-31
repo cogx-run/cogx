@@ -175,7 +175,7 @@ pub(crate) async fn handle_import_clipboard(state: &Arc<ServerState>) -> anyhow:
         "info",
         None,
         None,
-        "import.clipboard",
+        "import.from_clipboard",
         "READ",
         Some(
             format!(

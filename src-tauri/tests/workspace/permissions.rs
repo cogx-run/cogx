@@ -68,7 +68,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         &mut host,
         1,
         &host_token,
-        "permission.detail",
+        "permission.get",
         json!({ "workspace_id": "w-00", "plugin_id": "local.alpha" }),
     )
     .await?;

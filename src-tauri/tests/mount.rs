@@ -225,7 +225,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         &mut host,
         8,
         &host_token,
-        "source.rescan",
+        "source.scan",
         json!({ "source_id": source_id }),
     )
     .await?;

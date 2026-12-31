@@ -67,6 +67,9 @@ pub use host::{
     BackupCleanupResult, BackupKind, BackupView, PermissionRecordView, PluginDetailView,
     PluginView, WorkspaceView,
 };
+pub use host_api::events::{
+    HOST_EVENTS, HostEventSpec, HostEventSurface, HostRequest, NoParams, host_event, is_host_event,
+};
 pub use host_api::results::PluginCategoryCounts;
 pub use host_api::{
     AutostartResult, BackupCleanupParams, BackupDeleteParams, BackupDeleteResult, BackupListParams,
@@ -120,10 +123,7 @@ pub use limits::{
 pub use message::{
     HOST_SENDER, PushFrame, RequestFrame, ResponseErrorFrame, ResponseFrame, ResponseOkFrame,
 };
-pub use methods::{
-    HOST_METHODS, MethodSpec, PLUGIN_METHODS, PermissionKind, host_method, is_host_method,
-    plugin_method,
-};
+pub use methods::{MethodSpec, PLUGIN_METHODS, PermissionKind, plugin_method};
 pub use paging::{
     DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, PageWindow, SortOrder, SortRule, apply_sort, contains_search,
     matches_search, normalize_search, paginate, resolve_page,

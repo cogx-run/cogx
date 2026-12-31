@@ -1,13 +1,14 @@
-//! 宿主 API 分发：校验宿主窗口令牌与方法名后进入方法表，按域分组。
+//! 宿主事件分发：校验宿主窗口令牌后把请求解码成 `HostRequest` 枚举，再按域交给处理器。
 //!
-//! 宿主 UI 窗口共用同一套方法权限，核心层只维护方法名总表，这里做身份校验、方法分发与错误收口；
-//! 宿主错误只带 `code` 与 `message`，不带 `action_url`。
+//! 事件名、调用面与入参类型由 `crates/core/src/contract/host_api/events.rs` 定义；
+//! 这里的 `match` 对枚举穷尽，漏事件或处理器签名变化都会在编译期暴露。
 
 use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
-use cogx_core::contract::is_host_method;
+use cogx_core::contract::HostRequest;
+use cogx_core::contract::is_host_event;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -37,14 +38,14 @@ mod window;
 mod workspace;
 mod workspace_files;
 
-/// 分发一条宿主请求：先校验宿主窗口令牌与方法名，再进入方法表。
+/// 分发一条宿主请求：校验宿主窗口令牌，把事件名与数据解码成 `HostRequest` 后穷尽分发。
 ///
-/// 同步方法直接返回；导入准备与本地路径导入需要等待阻塞任务，走 await。
+/// 未知事件返回 `NOT_SUPPORTED`，字段不合法返回带事件名的 `INVALID_ARGUMENT`。
 pub(crate) async fn dispatch_host(
     state: &Arc<ServerState>,
     identity: &cogx_core::identity::TokenIdentity,
-    method: &str,
-    params: Value,
+    event: &str,
+    data: Value,
 ) -> anyhow::Result<Value> {
     if !identity.is_host_window() {
         return Err(CogxError::new(
@@ -53,180 +54,209 @@ pub(crate) async fn dispatch_host(
         )
         .into());
     }
-    if !is_host_method(method) {
+    if !is_host_event(event) {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
-            format!("method is not supported: {method}"),
+            format!("event is not supported: {event}"),
         )
         .into());
     }
-    dispatch_host_method(state, identity, method, params).await
+    let payload = serde_json::json!({ "event": event, "data": data });
+    let request: HostRequest = serde_json::from_value(payload).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid arguments for {event}: {error}"))
+    })?;
+    dispatch_host_request(state, identity, request, data).await
 }
 
-// 宿主方法分发表：每个方法在这里登记一次名称与处理器，分发与注册表比对都基于同一份名单。
-macro_rules! host_methods {
-    (($state:ident, $identity:ident, $method:ident, $params:ident) => { $( $name:literal => $handler:expr ),* $(,)? }) => {
-        /// 分发层实际登记的方法名，供一致性测试与注册表比对。
-        #[cfg(test)]
-        pub(super) const DISPATCHED_HOST_METHODS: &[&str] = &[ $( $name ),* ];
-
-        async fn dispatch_host_method(
-            $state: &Arc<ServerState>,
-            $identity: &cogx_core::identity::TokenIdentity,
-            $method: &str,
-            $params: Value,
-        ) -> anyhow::Result<Value> {
-            match $method {
-                $( $name => $handler.await, )*
-                other => Err(CogxError::new(
-                    ErrorCode::NotSupported,
-                    format!("method not supported: {other}"),
-                )
-                .into()),
-            }
+// 事件枚举到处理器的穷尽分发：新增事件时编译器会在这里强制补一条分支。
+async fn dispatch_host_request(
+    state: &Arc<ServerState>,
+    identity: &cogx_core::identity::TokenIdentity,
+    request: HostRequest,
+    data: Value,
+) -> anyhow::Result<Value> {
+    match request {
+        HostRequest::WorkspaceList(_) => workspace::handle_workspace_list(state, data).await,
+        HostRequest::WorkspaceGet(_) => workspace::handle_workspace_detail(state, data).await,
+        HostRequest::WorkspaceCheckPath(_) => {
+            workspace::handle_workspace_check_path(state, data).await
         }
-    };
-}
-
-host_methods! {
-    (state, identity, method, params) => {
-    "workspace.list" => workspace::handle_workspace_list(state, params),
-    "workspace.detail" => workspace::handle_workspace_detail(state, params),
-    "workspace.check_path" => workspace::handle_workspace_check_path(state, params),
-    "workspace.create" => workspace::handle_workspace_create(state, params),
-    "workspace.update" => workspace::handle_workspace_set(state, params),
-    "workspace.delete" => workspace::handle_workspace_delete(state, params),
-    "workspace.open" => workspace::handle_workspace_open(state, params),
-    "workspace.close" => workspace::handle_workspace_close(state, params),
-    "workspace.move" => workspace::handle_workspace_move(state, params),
-    "workspace.relocate" => workspace::handle_workspace_relocate(state, params),
-    "workspace.reorder" => workspace::handle_workspace_reorder(state, params),
-    "workspace.open_dir" => workspace::handle_workspace_open_dir(state, params),
-    "workspace.files.list" => workspace_files::handle_workspace_files_list(state, params),
-    "workspace.files.read" => workspace_files::handle_workspace_files_read(state, params),
-    "workspace.files.search" => workspace_files::handle_workspace_files_search(state, params),
-    "workspace.files.open" => workspace_files::handle_workspace_files_open(state, params),
-    "workspace.files.open_with" => {
-        workspace_files::handle_workspace_files_open_with(state, params)
-    },
-    "workspace.files.open_window" => {
-        workspace_files::handle_workspace_files_open_window(state, params)
-    },
-    "workspace.files.reveal" => workspace_files::handle_workspace_files_reveal(state, params),
-    "workspace.tabs.list" => workspace_files::handle_workspace_tabs_list(state, params),
-    "workspace.tabs.activate" => workspace_files::handle_workspace_tabs_activate(state, params),
-    "workspace.tabs.close" => workspace_files::handle_workspace_tabs_close(state, params),
-    "workspace.tabs.close_all" => {
-        workspace_files::handle_workspace_tabs_close_all(state, params)
-    },
-    "workspace.tabs.reorder" => workspace_files::handle_workspace_tabs_reorder(state, params),
-    "data.report" => data::handle_data_report(state, params),
-    "data.residuals" => data::handle_data_residuals(state, params),
-    "data.cleanup" => data::handle_data_cleanup(state, params),
-    "data.clear_site_data" => data::handle_data_clear_site_data(state, params),
-    "system.autostart.get" => system::handle_system_autostart_get(state),
-    "system.autostart.set" => system::handle_system_autostart_set(state, params),
-    "system.system_proxy.get" => system::handle_system_proxy_get(state),
-    "detail.open" => detail::handle_detail_open(state, params),
-    "launcher.list" => launcher::handle_launcher_list(state),
-    "launcher.scan" => launcher::handle_launcher_scan(state),
-    "launcher.launch" => launcher::handle_launcher_launch(state, params),
-    "launcher.unhide" => launcher::handle_launcher_unhide(state, params),
-    "launcher.add" => launcher::handle_launcher_add(state, params),
-    "launcher.update" => launcher::handle_launcher_update(state, params),
-    "launcher.delete" => launcher::handle_launcher_delete(state, params),
-    "log.list" => logs::handle_log_list(state, params),
-    "log.filters" => logs::handle_log_filters(state),
-    "log.export" => logs::handle_log_export(state, params),
-    "log.open_dir" => logs::handle_log_open_dir(state, params),
-    "log.cleanup" => logs::handle_log_cleanup(state, params),
-    "cache.list" => cache::handle_cache_list(state, params),
-    "cache.clean" => cache::handle_cache_clean(state, params),
-    "settings.get" => settings::handle_settings_get(state),
-    "settings.update" => settings::handle_settings_update(state, params),
-    "ui.select" => theme::handle_ui_select(state, params),
-    "ui.open_control_settings" => window::handle_window_open_control_settings(state, params),
-    "ui.open_workshop" => window::handle_window_open_workshop(state),
-    "window.devtools.open" => ui::handle_window_devtools_open(state, identity, params),
-    "window.minimize" => window::handle_window_minimize(state, identity, params),
-    "window.toggle_maximize" => window::handle_window_toggle_maximize(state, identity, params),
-    "window.close" => window::handle_window_close(state, identity, params),
-    "window.start_dragging" => window::handle_window_start_dragging(state, identity, params),
-    "window.start_resize_dragging" => {
-        window::handle_window_start_resize_dragging(state, identity, params)
-    },
-    "window.set_always_on_top" => {
-        window::handle_window_set_always_on_top(state, identity, params)
-    },
-    "window.get_state" => window::handle_window_state(state, identity, params),
-    "theme.list" => theme::handle_theme_list(state, params),
-    "theme.detail" => theme::handle_theme_detail(state, params),
-    "theme.select" => theme::handle_theme_select(state, params),
-    "theme.schedule.save" => theme::handle_theme_schedule_save(state, params),
-    "theme.clone" => theme::handle_theme_clone(state, params),
-    "theme.delete" => theme::handle_theme_delete(state, params),
-    "theme.context.update" => theme::handle_theme_context_update(state, params),
-    "ui.list" => theme::handle_ui_list(state, params),
-    "ui.detail" => theme::handle_ui_detail(state, params),
-    "source.list" => source::handle_source_list(state, params),
-    "source.register" => source::handle_source_register(state, params),
-    "source.rescan" => source::handle_source_rescan(state, params),
-    "source.rename" => source::handle_source_rename(state, params),
-    "source.open_dir" => source::handle_source_open_dir(state, params),
-    "source.remove" => source::handle_source_remove(state, params),
-    "helper.docs" => helper::handle_helper_docs(state),
-    "helper.copy" => helper::handle_helper_copy(state),
-    "dialog.pick_directory" => dialog::handle_dialog_pick_directory(state, params),
-    "dialog.pick_files" => dialog::handle_dialog_pick_files(state, params),
-    "dialog.native_alert" => dialog::handle_dialog_native_alert(state, params),
-    "dialog.resolve" => dialog::handle_dialog_resolve(state, identity, params),
-    "plugin.list" => plugin::handle_plugin_list(state, params),
-    "plugin.detail" => plugin::handle_plugin_detail(state, params),
-    "plugin.update" => plugin::handle_plugin_set(state, params),
-    "plugin.config.get" => plugin::handle_plugin_get_config(state, params),
-    "plugin.config.save" => plugin::handle_plugin_set_config(state, params),
-    "plugin.run" => plugin::handle_plugin_run(state, params),
-    "plugin.close" => plugin::handle_plugin_close(state, params),
-    "plugin.restart" => plugin::handle_plugin_restart(state, params),
-    "plugin.delete" => plugin::handle_plugin_delete(state, params),
-    "plugin.clone" => plugin::handle_plugin_clone(state, params),
-    "plugin.open_source_dir" => plugin::handle_plugin_open_source_dir(state, params),
-    "plugin.instances.list" => plugin::runtime::handle_plugin_instances_list(state, params),
-    "plugin.window.get" => plugin::runtime::handle_plugin_window_get(state, params),
-    "plugin.window.update" => plugin::runtime::handle_plugin_window_update(state, params),
-    "plugin.window.center" => plugin::runtime::handle_plugin_window_center(state, params),
-    "plugin.window.devtools" => plugin::runtime::handle_plugin_window_devtools(state, params),
-    "import.prepare" => plugin::import::handle_import_prepare_staging(state, params),
-    "import.commit" => plugin::import::handle_import_commit(state, params),
-    "import.from_paths" => plugin::import::handle_import_from_paths(state, params),
-    "import.clipboard" => plugin::import::handle_import_clipboard(state),
-    "backup.list" => backup::handle_backup_list(state, params),
-    "backup.restore" => backup::handle_backup_restore(state, params),
-    "backup.delete" => backup::handle_backup_delete(state, params),
-    "backup.cleanup" => backup::handle_backup_cleanup(state, params),
-    "preset.list" => preset::handle_preset_list(state, params),
-    "preset.detail" => preset::handle_preset_detail(state, params),
-    "preset.save" => preset::handle_preset_save(state, params),
-    "preset.delete" => preset::handle_preset_delete(state, params),
-    "preset.run" => preset::handle_preset_run(state, params),
-    "preset.close" => preset::handle_preset_close(state, params),
-    "preset.reopen_slot" => preset::handle_preset_reopen_slot(state, params),
-    "dock.get" => dock::handle_dock_get(state, params),
-    "dock.save" => dock::handle_dock_save(state, params),
-    "wallpaper.list" => wallpaper::handle_wallpaper_list(state, params),
-    "wallpaper.update" => wallpaper::handle_wallpaper_update(state, params),
-    "wallpaper.start" => wallpaper::handle_wallpaper_start(state, params),
-    "wallpaper.stop" => wallpaper::handle_wallpaper_stop(state, params),
-    "permission.list" => permission::handle_permission_list(state, params),
-    "permission.detail" => permission::handle_permission_detail(state, params),
-    "permission.list_entries" => permission::handle_permission_list_entries(state, params),
-    "permission.open_dialog" => permission::handle_permission_open_dialog(state, params),
-    "permission.save" => permission::handle_permission_save(state, params),
-    "trash.list" => trash::handle_trash_list(state, params),
-    "trash.soft_delete" => trash::handle_trash_soft_delete(state, params),
-    "trash.restore" => trash::handle_trash_restore(state, params),
-    "trash.purge" => trash::handle_trash_purge(state, params),
-    "trash.empty" => trash::handle_trash_empty(state, params),
+        HostRequest::WorkspaceCreate(_) => workspace::handle_workspace_create(state, data).await,
+        HostRequest::WorkspaceUpdate(_) => workspace::handle_workspace_set(state, data).await,
+        HostRequest::WorkspaceDelete(_) => workspace::handle_workspace_delete(state, data).await,
+        HostRequest::WorkspaceOpen(_) => workspace::handle_workspace_open(state, data).await,
+        HostRequest::WorkspaceClose(_) => workspace::handle_workspace_close(state, data).await,
+        HostRequest::WorkspaceMove(_) => workspace::handle_workspace_move(state, data).await,
+        HostRequest::WorkspaceRelocate(_) => {
+            workspace::handle_workspace_relocate(state, data).await
+        }
+        HostRequest::WorkspaceReorder(_) => workspace::handle_workspace_reorder(state, data).await,
+        HostRequest::WorkspaceOpenDir(_) => workspace::handle_workspace_open_dir(state, data).await,
+        HostRequest::FileList(_) => workspace_files::handle_workspace_files_list(state, data).await,
+        HostRequest::FileRead(_) => workspace_files::handle_workspace_files_read(state, data).await,
+        HostRequest::FileSearch(_) => {
+            workspace_files::handle_workspace_files_search(state, data).await
+        }
+        HostRequest::FileOpen(_) => workspace_files::handle_workspace_files_open(state, data).await,
+        HostRequest::FileOpenWith(_) => {
+            workspace_files::handle_workspace_files_open_with(state, data).await
+        }
+        HostRequest::ViewOpenPreview(_) => {
+            workspace_files::handle_workspace_files_open_window(state, data).await
+        }
+        HostRequest::FileReveal(_) => {
+            workspace_files::handle_workspace_files_reveal(state, data).await
+        }
+        HostRequest::TabList(_) => workspace_files::handle_workspace_tabs_list(state, data).await,
+        HostRequest::TabActivate(_) => {
+            workspace_files::handle_workspace_tabs_activate(state, data).await
+        }
+        HostRequest::TabClose(_) => workspace_files::handle_workspace_tabs_close(state, data).await,
+        HostRequest::TabCloseAll(_) => {
+            workspace_files::handle_workspace_tabs_close_all(state, data).await
+        }
+        HostRequest::TabReorder(_) => {
+            workspace_files::handle_workspace_tabs_reorder(state, data).await
+        }
+        HostRequest::DataReport(_) => data::handle_data_report(state, data).await,
+        HostRequest::DataResiduals(_) => data::handle_data_residuals(state, data).await,
+        HostRequest::DataCleanup(_) => data::handle_data_cleanup(state, data).await,
+        HostRequest::DataClearSiteData(_) => data::handle_data_clear_site_data(state, data).await,
+        HostRequest::SystemGetAutostart(_) => system::handle_system_autostart_get(state).await,
+        HostRequest::SystemSetAutostart(_) => {
+            system::handle_system_autostart_set(state, data).await
+        }
+        HostRequest::SystemGetProxy(_) => system::handle_system_proxy_get(state).await,
+        HostRequest::ViewOpenDetail(_) => detail::handle_detail_open(state, data).await,
+        HostRequest::LauncherList(_) => launcher::handle_launcher_list(state).await,
+        HostRequest::LauncherScan(_) => launcher::handle_launcher_scan(state).await,
+        HostRequest::LauncherLaunch(_) => launcher::handle_launcher_launch(state, data).await,
+        HostRequest::LauncherUnhide(_) => launcher::handle_launcher_unhide(state, data).await,
+        HostRequest::LauncherAdd(_) => launcher::handle_launcher_add(state, data).await,
+        HostRequest::LauncherUpdate(_) => launcher::handle_launcher_update(state, data).await,
+        HostRequest::LauncherDelete(_) => launcher::handle_launcher_delete(state, data).await,
+        HostRequest::LogList(_) => logs::handle_log_list(state, data).await,
+        HostRequest::LogFilters(_) => logs::handle_log_filters(state).await,
+        HostRequest::LogExport(_) => logs::handle_log_export(state, data).await,
+        HostRequest::LogReveal(_) => logs::handle_log_open_dir(state, data).await,
+        HostRequest::LogCleanup(_) => logs::handle_log_cleanup(state, data).await,
+        HostRequest::CacheList(_) => cache::handle_cache_list(state, data).await,
+        HostRequest::CacheClean(_) => cache::handle_cache_clean(state, data).await,
+        HostRequest::SettingsGet(_) => settings::handle_settings_get(state).await,
+        HostRequest::SettingsUpdate(_) => settings::handle_settings_update(state, data).await,
+        HostRequest::InterfaceSelect(_) => theme::handle_ui_select(state, data).await,
+        HostRequest::ViewOpenControlSettings(_) => {
+            window::handle_window_open_control_settings(state, data).await
+        }
+        HostRequest::ViewOpenWorkshop(_) => window::handle_window_open_workshop(state).await,
+        HostRequest::WindowOpenDevtools(_) => {
+            ui::handle_window_devtools_open(state, identity, data).await
+        }
+        HostRequest::WindowMinimize(_) => {
+            window::handle_window_minimize(state, identity, data).await
+        }
+        HostRequest::WindowToggleMaximize(_) => {
+            window::handle_window_toggle_maximize(state, identity, data).await
+        }
+        HostRequest::WindowClose(_) => window::handle_window_close(state, identity, data).await,
+        HostRequest::WindowStartDragging(_) => {
+            window::handle_window_start_dragging(state, identity, data).await
+        }
+        HostRequest::WindowStartResizeDragging(_) => {
+            window::handle_window_start_resize_dragging(state, identity, data).await
+        }
+        HostRequest::WindowSetAlwaysOnTop(_) => {
+            window::handle_window_set_always_on_top(state, identity, data).await
+        }
+        HostRequest::WindowGetState(_) => window::handle_window_state(state, identity, data).await,
+        HostRequest::ThemeList(_) => theme::handle_theme_list(state, data).await,
+        HostRequest::ThemeGet(_) => theme::handle_theme_detail(state, data).await,
+        HostRequest::ThemeSelect(_) => theme::handle_theme_select(state, data).await,
+        HostRequest::ThemeSaveSchedule(_) => theme::handle_theme_schedule_save(state, data).await,
+        HostRequest::ThemeClone(_) => theme::handle_theme_clone(state, data).await,
+        HostRequest::ThemeDelete(_) => theme::handle_theme_delete(state, data).await,
+        HostRequest::ViewThemeContext(_) => theme::handle_theme_context_update(state, data).await,
+        HostRequest::InterfaceList(_) => theme::handle_ui_list(state, data).await,
+        HostRequest::InterfaceGet(_) => theme::handle_ui_detail(state, data).await,
+        HostRequest::SourceList(_) => source::handle_source_list(state, data).await,
+        HostRequest::SourceRegister(_) => source::handle_source_register(state, data).await,
+        HostRequest::SourceScan(_) => source::handle_source_rescan(state, data).await,
+        HostRequest::SourceRename(_) => source::handle_source_rename(state, data).await,
+        HostRequest::SourceReveal(_) => source::handle_source_open_dir(state, data).await,
+        HostRequest::SourceRemove(_) => source::handle_source_remove(state, data).await,
+        HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
+        HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
+        HostRequest::DialogPickDirectory(_) => {
+            dialog::handle_dialog_pick_directory(state, data).await
+        }
+        HostRequest::DialogPickFiles(_) => dialog::handle_dialog_pick_files(state, data).await,
+        HostRequest::DialogAlert(_) => dialog::handle_dialog_native_alert(state, data).await,
+        HostRequest::DialogResolve(_) => dialog::handle_dialog_resolve(state, identity, data).await,
+        HostRequest::PluginList(_) => plugin::handle_plugin_list(state, data).await,
+        HostRequest::PluginGet(_) => plugin::handle_plugin_detail(state, data).await,
+        HostRequest::PluginUpdate(_) => plugin::handle_plugin_set(state, data).await,
+        HostRequest::PluginGetConfig(_) => plugin::handle_plugin_get_config(state, data).await,
+        HostRequest::PluginSaveConfig(_) => plugin::handle_plugin_set_config(state, data).await,
+        HostRequest::PluginRun(_) => plugin::handle_plugin_run(state, data).await,
+        HostRequest::PluginClose(_) => plugin::handle_plugin_close(state, data).await,
+        HostRequest::PluginRestart(_) => plugin::handle_plugin_restart(state, data).await,
+        HostRequest::PluginDelete(_) => plugin::handle_plugin_delete(state, data).await,
+        HostRequest::PluginClone(_) => plugin::handle_plugin_clone(state, data).await,
+        HostRequest::PluginReveal(_) => plugin::handle_plugin_open_source_dir(state, data).await,
+        HostRequest::InstanceList(_) => {
+            plugin::runtime::handle_plugin_instances_list(state, data).await
+        }
+        HostRequest::InstanceGetWindow(_) => {
+            plugin::runtime::handle_plugin_window_get(state, data).await
+        }
+        HostRequest::InstanceSetWindow(_) => {
+            plugin::runtime::handle_plugin_window_update(state, data).await
+        }
+        HostRequest::InstanceCenter(_) => {
+            plugin::runtime::handle_plugin_window_center(state, data).await
+        }
+        HostRequest::InstanceDevtools(_) => {
+            plugin::runtime::handle_plugin_window_devtools(state, data).await
+        }
+        HostRequest::ImportPrepare(_) => {
+            plugin::import::handle_import_prepare_staging(state, data).await
+        }
+        HostRequest::ImportCommit(_) => plugin::import::handle_import_commit(state, data).await,
+        HostRequest::ImportFromPaths(_) => {
+            plugin::import::handle_import_from_paths(state, data).await
+        }
+        HostRequest::ImportFromClipboard(_) => plugin::import::handle_import_clipboard(state).await,
+        HostRequest::BackupList(_) => backup::handle_backup_list(state, data).await,
+        HostRequest::BackupRestore(_) => backup::handle_backup_restore(state, data).await,
+        HostRequest::BackupDelete(_) => backup::handle_backup_delete(state, data).await,
+        HostRequest::BackupCleanup(_) => backup::handle_backup_cleanup(state, data).await,
+        HostRequest::PresetList(_) => preset::handle_preset_list(state, data).await,
+        HostRequest::PresetGet(_) => preset::handle_preset_detail(state, data).await,
+        HostRequest::PresetSave(_) => preset::handle_preset_save(state, data).await,
+        HostRequest::PresetDelete(_) => preset::handle_preset_delete(state, data).await,
+        HostRequest::PresetRun(_) => preset::handle_preset_run(state, data).await,
+        HostRequest::PresetClose(_) => preset::handle_preset_close(state, data).await,
+        HostRequest::PresetReopen(_) => preset::handle_preset_reopen_slot(state, data).await,
+        HostRequest::DockGet(_) => dock::handle_dock_get(state, data).await,
+        HostRequest::DockSave(_) => dock::handle_dock_save(state, data).await,
+        HostRequest::WallpaperList(_) => wallpaper::handle_wallpaper_list(state, data).await,
+        HostRequest::WallpaperUpdate(_) => wallpaper::handle_wallpaper_update(state, data).await,
+        HostRequest::WallpaperStart(_) => wallpaper::handle_wallpaper_start(state, data).await,
+        HostRequest::WallpaperStop(_) => wallpaper::handle_wallpaper_stop(state, data).await,
+        HostRequest::PermissionList(_) => permission::handle_permission_list(state, data).await,
+        HostRequest::PermissionGet(_) => permission::handle_permission_detail(state, data).await,
+        HostRequest::PermissionEntries(_) => {
+            permission::handle_permission_list_entries(state, data).await
+        }
+        HostRequest::ViewOpenPermission(_) => {
+            permission::handle_permission_open_dialog(state, data).await
+        }
+        HostRequest::PermissionSave(_) => permission::handle_permission_save(state, data).await,
+        HostRequest::TrashList(_) => trash::handle_trash_list(state, data).await,
+        HostRequest::TrashDelete(_) => trash::handle_trash_soft_delete(state, data).await,
+        HostRequest::TrashRestore(_) => trash::handle_trash_restore(state, data).await,
+        HostRequest::TrashPurge(_) => trash::handle_trash_purge(state, data).await,
+        HostRequest::TrashEmpty(_) => trash::handle_trash_empty(state, data).await,
     }
 }
 
@@ -243,24 +273,4 @@ where
 /// 把宿主响应契约结构序列化成 JSON，保证响应字段与生成的 TS 结果类型同源。
 pub(crate) fn result_value<T: serde::Serialize>(value: T) -> anyhow::Result<Value> {
     Ok(serde_json::to_value(value)?)
-}
-
-// ============================================================================
-// 单元测试
-// ============================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::DISPATCHED_HOST_METHODS;
-    use cogx_core::contract::HOST_METHODS;
-
-    // 覆盖：分发层登记的方法名与注册表完全一致，新增或删除方法时两边不会漏改。
-    #[test]
-    fn dispatch_list_matches_registry() {
-        let mut registry: Vec<&str> = HOST_METHODS.iter().map(|item| item.name).collect();
-        let mut dispatched: Vec<&str> = DISPATCHED_HOST_METHODS.to_vec();
-        registry.sort_unstable();
-        dispatched.sort_unstable();
-        assert_eq!(dispatched, registry);
-    }
 }

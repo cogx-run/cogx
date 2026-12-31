@@ -105,7 +105,7 @@ pub(super) async fn handle_theme_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeDetailParams = parse_params(params, "theme.detail")?;
+    let parsed: ThemeDetailParams = parse_params(params, "theme.get")?;
     let detail = state
         .core
         .call(move |core| core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id))
@@ -131,7 +131,7 @@ pub(super) async fn handle_theme_context_update(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeContextUpdateParams = parse_params(params, "theme.context.update")?;
+    let parsed: ThemeContextUpdateParams = parse_params(params, "view.theme_context")?;
     if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
         return Err(CogxError::invalid_argument(format!(
             "unsupported control domain: {}",
@@ -160,7 +160,7 @@ pub(super) async fn handle_theme_context_update(
             "info",
             effective.as_ref(),
             None,
-            "theme.context.update",
+            "view.theme_context",
             "OK",
             Some(detail.as_str()),
         );
@@ -186,7 +186,7 @@ pub(super) async fn handle_theme_schedule_save(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeScheduleSaveParams = parse_params(params, "theme.schedule.save")?;
+    let parsed: ThemeScheduleSaveParams = parse_params(params, "theme.save_schedule")?;
     let schedule = state
         .core
         .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
@@ -225,7 +225,7 @@ pub(super) async fn handle_ui_list(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: UiListParams = parse_params(params, "ui.list")?;
+    let parsed: UiListParams = parse_params(params, "interface.list")?;
     let mut uis = state.core.call(|core| core.list_uis()).await?;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         uis.retain(|ui| {
@@ -275,7 +275,7 @@ pub(super) async fn handle_ui_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: UiDetailParams = parse_params(params, "ui.detail")?;
+    let parsed: UiDetailParams = parse_params(params, "interface.get")?;
     let detail = state
         .core
         .call(move |core| core.ui_detail(&parsed.ui_id))
@@ -288,7 +288,7 @@ pub(super) async fn handle_ui_select(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: UiSelectParams = parse_params(params, "ui.select")?;
+    let parsed: UiSelectParams = parse_params(params, "interface.select")?;
     let ui_id = parsed.ui_id;
     let select_id = ui_id.clone();
     match state

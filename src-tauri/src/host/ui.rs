@@ -17,7 +17,7 @@ pub(super) async fn handle_window_devtools_open(
     identity: &cogx_core::identity::TokenIdentity,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: WindowDevtoolsOpenParams = parse_params(params, "window.devtools.open")?;
+    let parsed: WindowDevtoolsOpenParams = parse_params(params, "window.open_devtools")?;
     let label = match parsed
         .window_label
         .as_deref()

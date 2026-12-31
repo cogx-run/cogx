@@ -94,7 +94,7 @@ pub(super) async fn handle_log_open_dir(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: LogOpenDirParams = parse_params(params, "log.open_dir")?;
+    let parsed: LogOpenDirParams = parse_params(params, "log.reveal")?;
     let directory = match parsed.target.unwrap_or_default() {
         LogDirTarget::Root => state.logger().root().to_path_buf(),
         LogDirTarget::Exports => state.logger().root().join(LOG_DIR_EXPORTS),

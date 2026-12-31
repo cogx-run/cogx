@@ -3,11 +3,14 @@
 //! 宿主 UI 窗口共用同一套 ui-api，方法名集中在这里，分发层从总表校验；
 //! 请求参数类型由 ts-rs 生成到前端共享类型目录。
 
+pub mod events;
 pub mod params;
 pub mod results;
 
-pub use super::methods::{HOST_METHODS, host_method, is_host_method};
 pub use super::wallpaper::WallpaperListResult;
+pub use events::{
+    HOST_EVENTS, HostEventSpec, HostEventSurface, HostRequest, NoParams, host_event, is_host_event,
+};
 pub use params::{
     BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
     CacheCleanParams, CacheListParams, ControlSettingsOpenParams, DataReportParams,

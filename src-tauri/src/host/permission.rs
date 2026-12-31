@@ -69,7 +69,7 @@ pub(super) async fn handle_permission_detail(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "permission.detail")?;
+    let parsed: PluginScopedParams = parse_params(params, "permission.get")?;
     let record = state
         .core
         .call(move |core| core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id))
@@ -82,7 +82,7 @@ pub(super) async fn handle_permission_list_entries(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionPathParams = parse_params(params, "permission.list_entries")?;
+    let parsed: PermissionPathParams = parse_params(params, "permission.entries")?;
     let entries = state
         .core
         .call(move |core| {
@@ -98,7 +98,7 @@ pub(super) async fn handle_permission_open_dialog(
     state: &Arc<ServerState>,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "permission.open_dialog")?;
+    let parsed: PluginScopedParams = parse_params(params, "view.open_permission")?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     state
