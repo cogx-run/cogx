@@ -90,7 +90,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "record_usage": true }),
     )
     .await?;
-    let alpha = report["result"]["report"]["plugins"]
+    let alpha = report["data"]["report"]["plugins"]
         .as_array()
         .context("report plugins")?
         .iter()
@@ -122,9 +122,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(query["ok"], true);
-    let entries = query["result"]["entries"]
-        .as_array()
-        .context("log entries")?;
+    let entries = query["data"]["entries"].as_array().context("log entries")?;
     assert!(
         entries
             .iter()
@@ -144,7 +142,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         json!({ "filter": { "log_type": "usage", "plugin_id": "local.alpha" } }),
     )
     .await?;
-    let usage_entries = usage_query["result"]["entries"]
+    let usage_entries = usage_query["data"]["entries"]
         .as_array()
         .context("usage entries")?;
     assert!(!usage_entries.is_empty());
@@ -167,9 +165,9 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(export["ok"], true);
-    let export_count = export["result"]["count"].as_u64().context("export count")?;
+    let export_count = export["data"]["count"].as_u64().context("export count")?;
     assert!(export_count >= 1);
-    let export_path = export["result"]["path"].as_str().context("export path")?;
+    let export_path = export["data"]["path"].as_str().context("export path")?;
     let exported_text = fs::read_to_string(export_path)?;
     assert_eq!(exported_text.lines().count() as u64, export_count);
     for line in exported_text.lines() {
@@ -195,8 +193,8 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(cleanup["ok"], true);
-    assert_eq!(cleanup["result"]["deleted_entries"], 1);
-    assert_eq!(cleanup["result"]["deleted_files"], 0);
+    assert_eq!(cleanup["data"]["deleted_entries"], 1);
+    assert_eq!(cleanup["data"]["deleted_files"], 0);
     assert!(old_system.exists());
     let remaining_old = fs::read_to_string(&old_system)?;
     assert_eq!(remaining_old.lines().count(), 1);
@@ -214,8 +212,8 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(cleanup_rest["ok"], true);
-    assert_eq!(cleanup_rest["result"]["deleted_entries"], 1);
-    assert_eq!(cleanup_rest["result"]["deleted_files"], 1);
+    assert_eq!(cleanup_rest["data"]["deleted_entries"], 1);
+    assert_eq!(cleanup_rest["data"]["deleted_files"], 1);
     assert!(!old_system.exists());
     assert!(old_startup.exists());
 

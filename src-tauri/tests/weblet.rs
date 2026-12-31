@@ -80,7 +80,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["result"]["plugins"]
+    let plugins = listed["data"]["plugins"]
         .as_array()
         .context("plugin list")?;
     let site = plugins
@@ -101,10 +101,10 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
     )
     .await?;
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["status"], 200);
-    assert_eq!(response["result"]["size"], 5);
-    assert_eq!(response["result"]["chunk_length"], 5);
-    assert_eq!(response["result"]["eof"], true);
+    assert_eq!(response["data"]["status"], 200);
+    assert_eq!(response["data"]["size"], 5);
+    assert_eq!(response["data"]["chunk_length"], 5);
+    assert_eq!(response["data"]["eof"], true);
     assert_eq!(payload, b"hello");
 
     let (response, payload) = request_with_payload(
@@ -115,9 +115,9 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
         json!({ "path": "assets/data.txt", "offset": 3 }),
     )
     .await?;
-    assert_eq!(response["result"]["status"], 200);
-    assert_eq!(response["result"]["chunk_length"], 2);
-    assert_eq!(response["result"]["eof"], true);
+    assert_eq!(response["data"]["status"], 200);
+    assert_eq!(response["data"]["chunk_length"], 2);
+    assert_eq!(response["data"]["eof"], true);
     assert_eq!(payload, b"lo");
 
     // 越界与点文件路径按 404 返回
@@ -130,7 +130,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
             json!({ "path": path, "offset": 0 }),
         )
         .await?;
-        assert_eq!(response["result"]["status"], 404);
+        assert_eq!(response["data"]["status"], 404);
         assert!(payload.is_empty());
     }
 

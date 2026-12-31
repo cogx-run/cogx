@@ -205,10 +205,10 @@ pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> any
     result_value(OkResult { ok: true })
 }
 
-/// 打开控制中心并定位到指定工作区页面；插件定位由 `settings-open` 推送携带。
+/// 打开控制中心并定位到指定工作区页面；插件定位由 `view.settings_requested` 推送携带。
 ///
 /// Rust 在打开窗口前把控制中心主题上下文切到目标工作区，首次 HTML 直接注入该工作区主题；
-/// 控制中心已打开时同时推送一次 `theme-links`，避免沿用上一次的全局主题。
+/// 控制中心已打开时同时推送一次 `theme.links_changed`，避免沿用上一次的全局主题。
 pub(super) async fn handle_window_open_control_settings(
     state: &Arc<ServerState>,
     params: Value,

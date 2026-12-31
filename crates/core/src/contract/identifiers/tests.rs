@@ -270,10 +270,15 @@ fn plugin_mode_serializes_lowercase() -> anyhow::Result<()> {
 fn event_name_normalizes_and_validates() -> anyhow::Result<()> {
     let event = EventName::parse("Focus-Done_1")?;
     assert_eq!(event.as_str(), "focus-done_1");
+    // 宿主推送事件用 `<域>.<名词>`，点号合法。
+    assert_eq!(
+        EventName::parse("theme.links_changed")?.as_str(),
+        "theme.links_changed"
+    );
     let max_len = "a".repeat(EventName::MAX_LEN);
     assert!(EventName::parse(&max_len).is_ok());
 
-    let invalid = ["", "a b", "a.b", "a/b", "工具"].as_slice();
+    let invalid = ["", "a b", "a/b", "工具"].as_slice();
     for value in invalid {
         assert!(EventName::parse(value).is_err(), "should reject {value}");
     }

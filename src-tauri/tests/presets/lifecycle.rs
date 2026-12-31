@@ -123,9 +123,9 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    assert_eq!(saved["result"]["preset"]["preset_id"], "p-00");
-    assert_eq!(saved["result"]["preset"]["running"], false);
-    assert_eq!(saved["result"]["preset"]["running_place"], Value::Null);
+    assert_eq!(saved["data"]["preset"]["preset_id"], "p-00");
+    assert_eq!(saved["data"]["preset"]["running"], false);
+    assert_eq!(saved["data"]["preset"]["running_place"], Value::Null);
 
     let listed = request(
         &mut host,
@@ -135,10 +135,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(
-        listed["result"]["presets"].as_array().map(Vec::len),
-        Some(1)
-    );
+    assert_eq!(listed["data"]["presets"].as_array().map(Vec::len), Some(1));
 
     // 打开嵌入预设：先启动普通槽 alpha
     let opened_preset = request(
@@ -150,11 +147,8 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened_preset["ok"], true);
-    assert_eq!(opened_preset["result"]["preset"]["running"], true);
-    assert_eq!(
-        opened_preset["result"]["preset"]["running_place"],
-        "embedded"
-    );
+    assert_eq!(opened_preset["data"]["preset"]["running"], true);
+    assert_eq!(opened_preset["data"]["preset"]["running_place"], "embedded");
 
     // 批量启动不等待 ready：普通槽 alpha 与 Solo 槽 beta 依次创建令牌并立即唤醒。
     let instances = running_instances(&mut host, &host_token, 12).await?;
@@ -185,7 +179,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         }),
     )
     .await?;
-    assert_eq!(second["result"]["preset"]["preset_id"], "p-01");
+    assert_eq!(second["data"]["preset"]["preset_id"], "p-01");
     let opened_second = request(
         &mut host,
         15,
@@ -226,7 +220,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "preset_id": "p-01" }),
     )
     .await?;
-    assert_eq!(deleted["result"]["removed"], true);
+    assert_eq!(deleted["data"]["removed"], true);
     let instances = running_instances(&mut host, &host_token, 20).await?;
     let beta = find_instance(&instances, "local.beta")?;
     assert_eq!(beta["preset_id"], Value::Null);

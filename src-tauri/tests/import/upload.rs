@@ -93,7 +93,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
     )
     .await?;
     assert_eq!(prepared["ok"], true);
-    let candidates = prepared["result"]["candidates"]
+    let candidates = prepared["data"]["candidates"]
         .as_array()
         .context("candidates missing")?;
     assert_eq!(candidates.len(), 2);
@@ -112,7 +112,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
     )
     .await?;
     assert_eq!(imported["ok"], true);
-    let outcome = &imported["result"]["outcomes"][0];
+    let outcome = &imported["data"]["outcomes"][0];
     assert_eq!(outcome["staging_id"], staging_id);
     assert_eq!(outcome["ok"], true);
     assert_eq!(outcome["plugins"][0]["original_name"], "alpha");
@@ -171,7 +171,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["result"]["plugins"]
+    let plugins = listed["data"]["plugins"]
         .as_array()
         .context("plugins missing")?;
     assert_eq!(plugins.len(), 2);

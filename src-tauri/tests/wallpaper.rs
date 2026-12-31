@@ -441,7 +441,7 @@ async fn wallpaper_host_list_without_windows_and_plugin_cleanup() -> anyhow::Res
     let mut host = connect_ws(port, &host_host).await?;
     let listed = request(&mut host, 1, &host_token, "wallpaper.list", json!({})).await?;
     assert_eq!(listed["ok"], true);
-    assert_eq!(listed["result"]["slots"].as_array().map(Vec::len), Some(0));
+    assert_eq!(listed["data"]["slots"].as_array().map(Vec::len), Some(0));
 
     // 启用插件后直接写入槽位目标，再通过 plugin.set 禁用/取消添加触发清理。
     let target = WallpaperSlotTarget {

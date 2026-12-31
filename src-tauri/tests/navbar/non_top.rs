@@ -49,7 +49,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
     // 子页面 ready：只返回成功，不推送导航栏样式，状态同步间隔为 0
     let (ready, pushes) = ready_and_collect(&mut nav_ws, 1, &nav_token, false).await?;
     assert_eq!(ready["ok"], true);
-    assert_eq!(ready["result"]["state_sync_interval_ms"], 0);
+    assert_eq!(ready["data"]["state_sync_interval_ms"], 0);
     assert_eq!(pushes, 0);
     // 子页面 page_ready 同样不写启动日志
     let page_ready = request(
@@ -106,7 +106,7 @@ async fn non_top_page_ready_is_ignored() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": false }),
     )
     .await?;
-    assert_eq!(disabled["result"]["plugin"]["record"]["navbar"], false);
+    assert_eq!(disabled["data"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], false);
     let unexpected = tokio::time::timeout(Duration::from_millis(200), recv_wire(&mut sub_ws))

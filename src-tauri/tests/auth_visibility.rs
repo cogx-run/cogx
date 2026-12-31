@@ -216,7 +216,7 @@ async fn request_auth_dialog_routes_through_message_bus_and_auth_change_pushes()
     for _ in 0..6 {
         let (kind, header, _) = recv_wire(&mut control).await?;
         if kind == FrameKind::Push
-            && header["event"] == "settings-open"
+            && header["event"] == "view.settings_requested"
             && header["data"]["workspace_id"] == "w-00"
             && header["data"]["plugin_id"] == "local.alpha"
             && header["data"]["panel"] == "permissions"

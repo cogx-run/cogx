@@ -112,8 +112,8 @@ pub async fn send_request(
     let frame = json!({
         "id": id,
         "token": token,
-        "method": method,
-        "params": params,
+        "event": method,
+        "data": params,
     });
     send_wire(ws, FrameKind::Request, &frame, &[]).await
 }
@@ -129,8 +129,8 @@ pub async fn send_request_binary(
     let frame = json!({
         "id": id,
         "token": token,
-        "method": method,
-        "params": params,
+        "event": method,
+        "data": params,
     });
     send_wire(ws, FrameKind::Request, &frame, payload).await
 }

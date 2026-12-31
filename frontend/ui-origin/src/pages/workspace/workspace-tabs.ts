@@ -1,4 +1,4 @@
-// 工作区标签页模块：标签状态完全由 Rust 维护，前端只调用标签 API 并响应 `workspace-tabs` 推送。
+// 工作区标签页模块：标签状态完全由 Rust 维护，前端只调用标签 API 并响应 `tab.changed` 推送。
 
 import { ref } from "vue";
 import type { Ref } from "vue";
@@ -88,7 +88,7 @@ export function parseWorkspaceTabsResult(raw: unknown): WorkspaceTabsResult {
   };
 }
 
-// 解析 `workspace-tabs` 推送：只接受属于当前工作区的载荷，返回 null 表示忽略。
+// 解析 `tab.changed` 推送：只接受属于当前工作区的载荷，返回 null 表示忽略。
 export function parseWorkspaceTabsPush(
   data: JsonValue,
   workspaceId: string,
@@ -103,7 +103,7 @@ export function parseWorkspaceTabsPush(
   return parseWorkspaceTabsResult(record);
 }
 
-/// 创建指定工作区的标签页控制器：订阅 `workspace-tabs` 并暴露标签动作。
+/// 创建指定工作区的标签页控制器：订阅 `tab.changed` 并暴露标签动作。
 export function createWorkspaceTabs(
   client: HostClient,
   workspaceId: string,
@@ -116,7 +116,7 @@ export function createWorkspaceTabs(
     activeTabId.value = result.active_tab_id;
   }
 
-  client.onPush("workspace-tabs", (data) => {
+  client.onPush("tab.changed", (data) => {
     const parsed = parseWorkspaceTabsPush(data, workspaceId);
     if (parsed !== null) {
       apply(parsed);

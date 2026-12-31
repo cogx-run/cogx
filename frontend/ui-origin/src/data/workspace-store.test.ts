@@ -155,23 +155,23 @@ describe("createWorkspaceStore", () => {
     const store = createWorkspaceStore(fake.client, "w-00");
     await store.refresh();
     const before = { ...fake.counts };
-    fake.emit("plugins-changed");
-    fake.emit("plugins-changed");
-    fake.emit("dock-changed");
+    fake.emit("plugin.changed");
+    fake.emit("plugin.changed");
+    fake.emit("dock.changed");
     await waitForRefresh();
     expect(fake.counts.plugins).toBe(before.plugins + 2);
     expect(fake.counts.dock).toBe(before.dock + 1);
     expect(fake.counts.presets).toBe(before.presets);
     expect(fake.handlerCount()).toBe(3);
 
-    fake.emit("presets-changed");
+    fake.emit("preset.changed");
     await waitForRefresh();
     expect(fake.counts.presets).toBe(before.presets + 1);
     expect(fake.counts.plugins).toBe(before.plugins + 3);
 
     store.dispose();
     const pluginsAfterDispose = fake.counts.plugins;
-    fake.emit("plugins-changed");
+    fake.emit("plugin.changed");
     await waitForRefresh();
     expect(fake.counts.plugins).toBe(pluginsAfterDispose);
     expect(fake.handlerCount()).toBe(0);

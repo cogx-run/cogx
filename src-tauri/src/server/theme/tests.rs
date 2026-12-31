@@ -128,7 +128,7 @@ fn push_theme_links_targets_matching_host_connections() -> anyhow::Result<()> {
         Some(cogx_core::CONTROL_WINDOW_LABEL),
     );
     let frame = control_rx.try_recv()?;
-    assert!(String::from_utf8_lossy(&frame).contains("theme-links"));
+    assert!(String::from_utf8_lossy(&frame).contains("theme.links_changed"));
     assert!(workspace_rx.try_recv().is_err());
     push_theme_links(&core, 4321, Some(&workspace_id), None);
     assert!(workspace_rx.try_recv().is_ok());

@@ -1,7 +1,7 @@
 // 宿主客户端推送订阅测试：校验按事件名分发、取消订阅与处理器异常隔离。
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { HostEventMap } from "./host-events";
+import type { HostPushMap } from "./host-events";
 import { createHostClient } from "./client";
 
 type Listener = (event: { data?: unknown }) => void;
@@ -110,12 +110,12 @@ describe("createHostClient", () => {
       return;
     }
     const received: string[] = [];
-    const unsubscribe = client.onPush("language-changed", (data) => {
-      const payload: HostEventMap["language-changed"] = data;
+    const unsubscribe = client.onPush("language.changed", (data) => {
+      const payload: HostPushMap["language.changed"] = data;
       received.push(payload.language);
     });
     socket.emitPush({
-      event: "language-changed",
+      event: "language.changed",
       sender: "CogX",
       data: { language: "en" },
       binary: false,
@@ -131,7 +131,7 @@ describe("createHostClient", () => {
     unsubscribe();
     unsubscribe();
     socket.emitPush({
-      event: "language-changed",
+      event: "language.changed",
       sender: "CogX",
       data: { language: "zh-cn" },
       binary: false,
@@ -151,14 +151,14 @@ describe("createHostClient", () => {
     const originalError = console.error;
     console.error = () => {};
     try {
-      client.onPush("language-changed", () => {
+      client.onPush("language.changed", () => {
         throw new Error("boom");
       });
-      client.onPush("language-changed", (data) => {
+      client.onPush("language.changed", (data) => {
         received.push(data.language);
       });
       socket.emitPush({
-        event: "language-changed",
+        event: "language.changed",
         sender: "CogX",
         data: { language: "en" },
         binary: false,

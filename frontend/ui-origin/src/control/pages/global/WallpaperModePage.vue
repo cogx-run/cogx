@@ -82,7 +82,7 @@ function stopSlot(slot: WallpaperSlotView): void {
 }
 
 const disposers = [
-  store.client.onPush("workspaces-changed", () => {
+  store.client.onPush("workspace.changed", () => {
     void loadSlots();
   }),
 ];

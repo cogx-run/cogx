@@ -58,8 +58,8 @@ class FakeBridge implements TauriIpcBridge {
 function decodeRequest(payload: unknown): {
   id: number;
   token: string;
-  method: string;
-  params: JsonValue;
+  event: string;
+  data: JsonValue;
 } {
   if (!(payload instanceof ArrayBuffer)) {
     throw new Error("request payload is not ArrayBuffer");
@@ -71,8 +71,8 @@ function decodeRequest(payload: unknown): {
   return JSON.parse(decoded.headerText) as {
     id: number;
     token: string;
-    method: string;
-    params: JsonValue;
+    event: string;
+    data: JsonValue;
   };
 }
 
@@ -112,7 +112,7 @@ describe("createIpcTransport", () => {
       const request = decodeRequest(payload);
       return Promise.resolve(
         encodeResponse(
-          { id: request.id, ok: true, result: { byte_length: 2 } },
+          { id: request.id, ok: true, data: { byte_length: 2 } },
           new Uint8Array([7, 8]).buffer,
         ),
       );
@@ -133,8 +133,8 @@ describe("createIpcTransport", () => {
     const request = decodeRequest(bridge.invocations[1].payload);
     expect(bridge.invocations[1].cmd).toBe("cogx_ipc");
     expect(request.token).toBe("");
-    expect(request.method).toBe("storage.read");
-    expect(request.params).toEqual({ path: "saves/slot1", response_type: "binary" });
+    expect(request.event).toBe("storage.read");
+    expect(request.data).toEqual({ path: "saves/slot1", response_type: "binary" });
     transport.dispose();
     expect(bridge.callbacks.size).toBe(0);
   });
@@ -217,7 +217,7 @@ describe("createIpcTransport", () => {
     bridge.responder = (_cmd, payload) => {
       const request = decodeRequest(payload);
       const encoded = encodeResponse(
-        { id: request.id, ok: true, result: { ok: true } },
+        { id: request.id, ok: true, data: { ok: true } },
         new Uint8Array([5, 6]).buffer,
       );
       return Promise.resolve(Array.from(new Uint8Array(encoded)));

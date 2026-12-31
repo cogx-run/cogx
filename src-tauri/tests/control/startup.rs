@@ -167,11 +167,11 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     let initial = request(&mut host, 1, &host_token, "settings.get", json!({})).await?;
     assert_eq!(initial["ok"], true);
     assert_eq!(
-        initial["result"]["settings"]["startup"]["open_control_center"],
+        initial["data"]["settings"]["startup"]["open_control_center"],
         true
     );
     assert_eq!(
-        initial["result"]["settings"]["startup"]["entries"]
+        initial["data"]["settings"]["startup"]["entries"]
             .as_array()
             .map(|items| items.len()),
         Some(0)
@@ -198,15 +198,15 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(updated["ok"], true);
     assert_eq!(
-        updated["result"]["settings"]["startup"]["open_control_center"],
+        updated["data"]["settings"]["startup"]["open_control_center"],
         false
     );
     assert_eq!(
-        updated["result"]["settings"]["startup"]["entries"][0]["workspace_id"],
+        updated["data"]["settings"]["startup"]["entries"][0]["workspace_id"],
         "w-00"
     );
     assert_eq!(
-        updated["result"]["settings"]["startup"]["entries"][0]["target"]["kind"],
+        updated["data"]["settings"]["startup"]["entries"][0]["target"]["kind"],
         "preset"
     );
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
@@ -228,12 +228,12 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     let (developer, pushes) = recv_response(&mut host, 6).await?;
     assert_eq!(developer["ok"], true);
-    assert_eq!(developer["result"]["settings"]["developer_mode"], true);
+    assert_eq!(developer["data"]["settings"]["developer_mode"], true);
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["developer_mode"], true);
     let push = pushes
         .iter()
-        .find(|item| item["event"] == "developer-mode-changed")
+        .find(|item| item["event"] == "developer_mode.changed")
         .ok_or_else(|| anyhow::anyhow!("developer-mode-changed push missing"))?;
     assert_eq!(push["data"]["enabled"], true);
 
@@ -248,12 +248,12 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     let (language, language_pushes) = recv_response(&mut host, 7).await?;
     assert_eq!(language["ok"], true);
-    assert_eq!(language["result"]["settings"]["language"], "en");
+    assert_eq!(language["data"]["settings"]["language"], "en");
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["language"], "en");
     let language_push = language_pushes
         .iter()
-        .find(|item| item["event"] == "language-changed")
+        .find(|item| item["event"] == "language.changed")
         .ok_or_else(|| anyhow::anyhow!("language-changed push missing"))?;
     assert_eq!(language_push["data"]["language"], "en");
 
@@ -295,16 +295,16 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(updated_workspace["ok"], true);
     assert_eq!(
-        updated_workspace["result"]["workspace"]["preferences"]["auto_start"][0]["kind"],
+        updated_workspace["data"]["workspace"]["preferences"]["auto_start"][0]["kind"],
         "plugin"
     );
     assert_eq!(
-        updated_workspace["result"]["workspace"]["preferences"]["auto_start"][1]["target_id"],
+        updated_workspace["data"]["workspace"]["preferences"]["auto_start"][1]["target_id"],
         "p-00"
     );
     let list = request(&mut host, 5, &host_token, "workspace.list", json!({})).await?;
     assert_eq!(
-        list["result"]["workspaces"][0]["preferences"]["auto_start"]
+        list["data"]["workspaces"][0]["preferences"]["auto_start"]
             .as_array()
             .map(|items| items.len()),
         Some(2)
@@ -358,7 +358,7 @@ async fn startup_duplicate_plugin_targets_merge() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(instances["ok"], true);
-    let alpha_count = instances["result"]["instances"]
+    let alpha_count = instances["data"]["instances"]
         .as_array()
         .map(|items| {
             items

@@ -37,11 +37,14 @@ impl EventName {
             )));
         }
         for byte in normalized.bytes() {
-            let allowed =
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_';
+            let allowed = byte.is_ascii_lowercase()
+                || byte.is_ascii_digit()
+                || byte == b'-'
+                || byte == b'_'
+                || byte == b'.';
             if !allowed {
                 return Err(invalid(
-                    "event name may only contain letters, digits, hyphens and underscores",
+                    "event name may only contain letters, digits, dots, hyphens and underscores",
                 ));
             }
         }

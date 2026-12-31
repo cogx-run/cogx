@@ -103,7 +103,7 @@ async fn batch_import_isolates_failures_per_staging() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(imported["ok"], true);
-    let outcomes = imported["result"]["outcomes"]
+    let outcomes = imported["data"]["outcomes"]
         .as_array()
         .context("outcomes missing")?;
     assert_eq!(outcomes.len(), 2);
@@ -170,7 +170,7 @@ async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
     let mut saw_progress = false;
     for _ in 0..8 {
         let push = recv_json(&mut observer).await?;
-        if push["event"] == "import-progress" {
+        if push["event"] == "import.progress" {
             assert_eq!(push["data"]["phase"], "extracting");
             assert_eq!(push["data"]["staging_id"], staging_id);
             saw_progress = true;
@@ -187,18 +187,18 @@ async fn import_broadcasts_progress_and_plugin_changes() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "staging_ids": [staging_id] }),
     )
     .await?;
-    assert_eq!(imported["result"]["outcomes"][0]["ok"], true);
+    assert_eq!(imported["data"]["outcomes"][0]["ok"], true);
     let mut saw_import_progress = false;
     let mut saw_plugins_changed = false;
     for _ in 0..12 {
         let push = recv_json(&mut observer).await?;
-        if push["event"] == "import-progress"
+        if push["event"] == "import.progress"
             && push["data"]["phase"] == "importing"
             && push["data"]["staging_id"] == staging_id
         {
             saw_import_progress = true;
         }
-        if push["event"] == "plugins-changed" {
+        if push["event"] == "plugin.changed" {
             assert_eq!(push["data"]["workspace_id"], "w-00");
             saw_plugins_changed = true;
         }

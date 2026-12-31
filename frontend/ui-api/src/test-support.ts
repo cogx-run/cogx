@@ -24,7 +24,7 @@ export function createFakeTransport(
 
   async function request<Method extends keyof HostMethodMap>(
     method: Method,
-    ...args: MethodArgs<HostMethodMap[Method]["params"]>
+    ...args: MethodArgs<HostMethodMap[Method]["data"]>
   ): Promise<HostMethodMap[Method]["result"]> {
     const params = (args[0] as object | undefined) ?? {};
     calls.push({ method, params });

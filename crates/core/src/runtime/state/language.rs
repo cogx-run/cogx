@@ -11,7 +11,7 @@ impl CoreRuntime {
         self.settings.get().language
     }
 
-    /// 更新界面语言：先落盘，再向宿主窗口与运行中插件广播 `language-changed`。
+    /// 更新界面语言：先落盘，再向宿主窗口与运行中插件广播 `language.changed`。
     pub fn set_language(&self, language: UiLanguage) -> anyhow::Result<()> {
         self.settings.set_language(language)?;
         self.logger.log_system(

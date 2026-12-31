@@ -8,6 +8,7 @@
   - 按 `doc/ui-api事件设计.md` 把 ui-api 改为事件表：`HostRequest` 带标签枚举、`business` / `ui` 两级 surface、`<域>.<动作>` 命名、统一列表与响应结构；typegen 生成 `HostEventMap` 与 `client.emit / on` 及命名空间薄封装。
   - 按 `doc/plugin-api设计.md` 收口 plugin-api：公开类型与 `cogx.d.ts` 由 Rust 契约生成、校验只留 Rust 一处、wire 名统一 snake_case、宿主事件名类型化。
   - 同步改写 `frontend/ui-api/src/ui-api.md`、《4.1.API详细设计》《2.插件规范》与 `assets/doc/plugin-api.md`。
+  - 进度：Rust 事件枚举与穷尽分发、新事件名、线协议 `event/data` 字段、推送事件新命名、`HostEventMap` 生成与 `emit/on` 入口、前端全部调用点已切换；剩余 plugin-api 收口（wire snake_case、类型生成、校验去重）与文档收尾。
   - 验收：`bun run check` 通过；生成物无漂移；业务代码无裸事件名字面量；未知事件与字段错误的运行时映射符合设计。
 
 - [ ] **GitHub Actions 自动发布与版本同步**

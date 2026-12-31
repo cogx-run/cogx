@@ -41,7 +41,7 @@ export function decodeIncomingFrame(raw: string): IncomingFrame | null {
     return parsed as unknown as PushFrame;
   }
   if (typeof parsed["id"] === "number" && typeof parsed["ok"] === "boolean") {
-    if (parsed["ok"] === true && "result" in parsed) {
+    if (parsed["ok"] === true && "data" in parsed) {
       return parsed as unknown as ResponseFrame;
     }
     if (parsed["ok"] === false && isRecord(parsed["error"])) {

@@ -40,7 +40,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(default_root_list["ok"], true);
-    assert_eq!(default_root_list["result"]["entries"], json!([]));
+    assert_eq!(default_root_list["data"]["entries"], json!([]));
 
     let denied_read = request(
         &mut plugin,
@@ -73,7 +73,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(fetched["ok"], true);
-    let record = &fetched["result"]["record"];
+    let record = &fetched["data"]["record"];
     assert_eq!(record["network"], json!([]));
     assert_eq!(record["workspace"]["read"], json!([]));
     assert_eq!(record["workspace"]["write"], json!([]));
@@ -91,7 +91,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     .await?;
     assert_eq!(granted["ok"], true);
     assert_eq!(
-        granted["result"]["record"]["workspace"]["read"],
+        granted["data"]["record"]["workspace"]["read"],
         json!(["notes"])
     );
     let auth_path = env
@@ -113,7 +113,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(root_list["ok"], true);
-    let entries = root_list["result"]["entries"]
+    let entries = root_list["data"]["entries"]
         .as_array()
         .context("root entries")?;
     assert_eq!(entries.len(), 1);
@@ -128,7 +128,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(read_ok["ok"], true);
-    assert_eq!(read_ok["result"]["content"], "hello");
+    assert_eq!(read_ok["data"]["content"], "hello");
     let read_denied = request(
         &mut plugin,
         6,
@@ -169,7 +169,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     .await?;
     assert_eq!(write_granted["ok"], true);
     assert_eq!(
-        write_granted["result"]["record"]["workspace"]["write"],
+        write_granted["data"]["record"]["workspace"]["write"],
         json!(["notes"])
     );
     let written = request(
@@ -181,7 +181,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(written["ok"], true);
-    assert_eq!(written["result"]["ok"], true);
+    assert_eq!(written["data"]["ok"], true);
     assert_eq!(
         fs::read_to_string(env.workspace.join("notes").join("sub").join("b.txt"))?,
         "world"
@@ -207,7 +207,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(binary_read["ok"], true);
-    assert_eq!(binary_read["result"]["byte_length"], 3);
+    assert_eq!(binary_read["data"]["byte_length"], 3);
     assert_eq!(payload, vec![0, 255, 1]);
 
     let listed_notes = request(
@@ -218,7 +218,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         json!({ "path": "notes" }),
     )
     .await?;
-    let note_entries = listed_notes["result"]["entries"]
+    let note_entries = listed_notes["data"]["entries"]
         .as_array()
         .context("notes entries")?;
     let note_paths: Vec<&str> = note_entries
@@ -259,7 +259,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let trash_entries = trash_list["result"]["entries"]
+    let trash_entries = trash_list["data"]["entries"]
         .as_array()
         .context("trash entries")?;
     let entry = trash_entries
@@ -291,10 +291,10 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(quota_set["ok"], true);
-    assert_eq!(quota_set["result"]["record"]["quota_mb"], 2);
+    assert_eq!(quota_set["data"]["record"]["quota_mb"], 2);
     let usage = request(&mut plugin, 15, &plugin_token, "storage.usage", json!({})).await?;
     assert_eq!(usage["ok"], true);
-    assert_eq!(usage["result"]["quota"], 2 * 1024 * 1024);
+    assert_eq!(usage["data"]["quota"], 2 * 1024 * 1024);
 
     // 7. 撤回 read 授权：同一实例同一令牌下一次调用立刻被拒，实例仍可调用存储
     let revoked = request(
@@ -306,7 +306,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(revoked["ok"], true);
-    assert_eq!(revoked["result"]["record"]["workspace"]["read"], json!([]));
+    assert_eq!(revoked["data"]["record"]["workspace"]["read"], json!([]));
     let after_revoke = request(
         &mut plugin,
         16,

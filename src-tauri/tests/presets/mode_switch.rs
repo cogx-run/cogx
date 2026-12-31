@@ -29,7 +29,7 @@ async fn workspace_tabs(
     )
     .await?;
     assert_eq!(response["ok"], true);
-    Ok(response["result"]["tabs"].clone())
+    Ok(response["data"]["tabs"].clone())
 }
 
 // 判断标签列表里是否存在指定插件标签。
@@ -303,7 +303,7 @@ async fn plugin_mode_switch_and_restart_keep_single_presentation() -> anyhow::Re
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    let preset_id = saved["result"]["preset"]["preset_id"]
+    let preset_id = saved["data"]["preset"]["preset_id"]
         .as_str()
         .context("preset id")?
         .to_string();

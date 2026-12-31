@@ -3,7 +3,8 @@
 export { createHostClient } from "./client";
 export type { HostClient, HostClientOptions, HostPushEvent } from "./client";
 export type { HostApi } from "./host";
-export type { HostEventMap, ImportProgressEvent } from "./host-events";
+export type { HostPushMap, ImportProgressEvent } from "./host-events";
+export type { HostEventMap } from "@cogx/shared/types/host_events";
 export { HOST_PUSH_EVENTS } from "@cogx/shared/types/events";
 export type {
   ImportUploadApi,

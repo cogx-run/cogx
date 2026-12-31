@@ -109,7 +109,7 @@ pub(crate) async fn handle_request(
 ) -> RequestResponse {
     // 第一道与第二道门：Host 已由中间件校验；一次 Core 往返完成令牌认证、连接挂接与限流判定。
     let token_text = frame.token.clone();
-    let method_text = frame.method.clone();
+    let method_text = frame.event.clone();
     let admission = match state
         .core
         .call(move |core| core.admit_request(&token_text, connection_id, &method_text))
@@ -166,7 +166,7 @@ pub(crate) async fn handle_request(
                 "warn",
                 None,
                 None,
-                frame.method.as_str(),
+                frame.event.as_str(),
                 "INVALID_ARGUMENT",
                 Some("host method does not accept binary payload"),
             );
@@ -178,9 +178,7 @@ pub(crate) async fn handle_request(
                 ),
             ));
         }
-        return match host::dispatch_host(state, &identity, frame.method.as_str(), frame.params)
-            .await
-        {
+        return match host::dispatch_host(state, &identity, frame.event.as_str(), frame.data).await {
             Ok(result) => RequestResponse::empty(ResponseFrame::ok(frame.id, result)),
             Err(error) => {
                 let host_error = host_error_from(error);
@@ -188,7 +186,7 @@ pub(crate) async fn handle_request(
                     log_level_for_error(host_error.code),
                     None,
                     None,
-                    frame.method.as_str(),
+                    frame.event.as_str(),
                     host_error.code.as_str(),
                     Some(host_error.message.as_str()),
                 );
@@ -201,7 +199,7 @@ pub(crate) async fn handle_request(
             "error",
             None,
             None,
-            frame.method.as_str(),
+            frame.event.as_str(),
             "INTERNAL",
             Some("token identity is incomplete"),
         );
@@ -213,17 +211,17 @@ pub(crate) async fn handle_request(
     let RequestFrame {
         id,
         token: _,
-        method,
-        params,
+        event,
+        data,
     } = frame;
-    let audit_target = audit_target_for(method.as_str(), &params);
-    let is_internal = method.starts_with("internal.");
+    let audit_target = audit_target_for(event.as_str(), &data);
+    let is_internal = event.starts_with("internal.");
     // 限流判定已在准入阶段完成：拒绝不重复写审计，合并调用按成功返回。
     if let Some(RateDecision::RateLimited { .. }) = rate_decision {
-        let limit_key = plugin_method(method.as_str())
+        let limit_key = plugin_method(event.as_str())
             .and_then(|spec| spec.rate_limit)
             .map(|limit| limit.key)
-            .unwrap_or(method.as_str());
+            .unwrap_or(event.as_str());
         return RequestResponse::empty(ResponseFrame::error(
             id,
             HostError::new(
@@ -234,11 +232,11 @@ pub(crate) async fn handle_request(
     }
     if let Some(RateDecision::Merge) = rate_decision {
         if !is_internal {
-            let authorization = authorization_label(method.as_str(), None);
+            let authorization = authorization_label(event.as_str(), None);
             log_api_audit(
                 state,
                 &identity,
-                method.as_str(),
+                event.as_str(),
                 "OK",
                 authorization,
                 &audit_target,
@@ -251,8 +249,8 @@ pub(crate) async fn handle_request(
         state,
         connection_id,
         &identity,
-        method.as_str(),
-        params,
+        event.as_str(),
+        data,
         payload,
     )
     .await;
@@ -260,11 +258,11 @@ pub(crate) async fn handle_request(
         Ok(output) => {
             // 审计只记录 window.cogx 公开 API 调用；内部握手与心跳不写审计日志。
             if !is_internal {
-                let authorization = authorization_label(method.as_str(), None);
+                let authorization = authorization_label(event.as_str(), None);
                 log_api_audit(
                     state,
                     &identity,
-                    method.as_str(),
+                    event.as_str(),
                     "OK",
                     authorization,
                     &audit_target,
@@ -280,11 +278,11 @@ pub(crate) async fn handle_request(
             let plugin_error = host_error_from(error);
             // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
             if plugin_error.code != ErrorCode::RateLimited && !is_internal {
-                let authorization = authorization_label(method.as_str(), Some(plugin_error.code));
+                let authorization = authorization_label(event.as_str(), Some(plugin_error.code));
                 log_api_audit(
                     state,
                     &identity,
-                    method.as_str(),
+                    event.as_str(),
                     plugin_error.code.as_str(),
                     authorization,
                     &audit_target,

@@ -63,7 +63,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(prepared["ok"], true);
-    let candidates = prepared["result"]["candidates"]
+    let candidates = prepared["data"]["candidates"]
         .as_array()
         .context("candidates missing")?;
     assert_eq!(candidates.len(), 2);
@@ -91,7 +91,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(imported["ok"], true);
-    let outcome = &imported["result"]["outcomes"][0];
+    let outcome = &imported["data"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
     assert_eq!(outcome["plugins"].as_array().context("plugins")?.len(), 1);
     assert_eq!(outcome["plugins"][0]["plugin_id"], "local.alpha");
@@ -127,7 +127,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(listed["ok"], true);
-    let themes = listed["result"]["themes"]
+    let themes = listed["data"]["themes"]
         .as_array()
         .context("themes missing")?;
     let imported_theme = themes
@@ -139,7 +139,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
 
     // 缓存会话历史同时记录插件与主题
     let cache = request(&mut host, 5, &host_token, "cache.list", json!({})).await?;
-    let sessions = cache["result"]["sessions"]
+    let sessions = cache["data"]["sessions"]
         .as_array()
         .context("sessions missing")?;
     let session = sessions
@@ -227,7 +227,7 @@ async fn import_suffixes_occupied_invalid_directories() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(imported["ok"], true);
-    let outcome = &imported["result"]["outcomes"][0];
+    let outcome = &imported["data"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
     assert_eq!(outcome["plugins"][0]["plugin_name"], "alpha-1");
     assert_eq!(outcome["themes"][0]["theme_name"], "warm-theme-1");

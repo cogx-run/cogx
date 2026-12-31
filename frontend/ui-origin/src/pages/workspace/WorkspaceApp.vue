@@ -509,13 +509,13 @@ async function focusPresetTab(_presetId: string): Promise<void> {
   await store.refreshPresets();
 }
 
-props.client.onPush("language-changed", () => {
+props.client.onPush("language.changed", () => {
   notice.value = null;
 });
-props.client.onPush("theme-links", (data) => {
+props.client.onPush("theme.links_changed", (data) => {
   applyThemeLinksEvent(data);
 });
-props.client.onPush("preset-focus", (data) => {
+props.client.onPush("view.focus_preset", (data) => {
   const presetId = pushPresetFocusId(data, props.workspaceId);
   if (presetId !== null) {
     void focusPresetTab(presetId);

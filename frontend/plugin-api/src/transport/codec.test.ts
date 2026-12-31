@@ -11,14 +11,14 @@ describe("encodeRequestFrame", () => {
     const frame: RequestFrame = {
       id: 7,
       token: "0123456789abcdef0123456789abcdef",
-      method: "events.on",
-      params: { id: 1, events: ["ping"] },
+      event: "events.on",
+      data: { id: 1, events: ["ping"] },
     };
     expect(JSON.parse(encodeRequestFrame(frame))).toEqual({
       id: 7,
       token: "0123456789abcdef0123456789abcdef",
-      method: "events.on",
-      params: { id: 1, events: ["ping"] },
+      event: "events.on",
+      data: { id: 1, events: ["ping"] },
     });
   });
 
@@ -27,8 +27,8 @@ describe("encodeRequestFrame", () => {
     const frame = {
       id: 1,
       token: "t",
-      method: "events.emit",
-      params: { data: BigInt(1) },
+      event: "events.emit",
+      data: { data: BigInt(1) },
     } as unknown as RequestFrame;
     expect(() => encodeRequestFrame(frame)).toThrow();
   });
@@ -38,14 +38,12 @@ describe("encodeRequestFrame", () => {
 describe("decodeIncomingFrame", () => {
   // 覆盖：解析成功响应与空 result
   test("解析成功响应与空 result", () => {
-    const frame = decodeIncomingFrame(
-      JSON.stringify({ id: 1, ok: true, result: { content: "1" } }),
-    );
-    expect(frame).toEqual({ id: 1, ok: true, result: { content: "1" } });
+    const frame = decodeIncomingFrame(JSON.stringify({ id: 1, ok: true, data: { content: "1" } }));
+    expect(frame).toEqual({ id: 1, ok: true, data: { content: "1" } });
 
-    const nullResult = decodeIncomingFrame(JSON.stringify({ id: 2, ok: true, result: null }));
+    const nullResult = decodeIncomingFrame(JSON.stringify({ id: 2, ok: true, data: null }));
     expect(nullResult).not.toBeNull();
-    expect(nullResult && "result" in nullResult ? nullResult.result : "bad").toBeNull();
+    expect(nullResult && "data" in nullResult ? nullResult.data : "bad").toBeNull();
   });
 
   // 覆盖：解析插件错误与宿主错误
@@ -92,7 +90,7 @@ describe("decodeIncomingFrame", () => {
       "[]",
       "1",
       '"text"',
-      JSON.stringify({ id: "1", ok: true, result: {} }),
+      JSON.stringify({ id: "1", ok: true, data: {} }),
       JSON.stringify({ id: 1, ok: true }),
       JSON.stringify({ id: 1, ok: false }),
       JSON.stringify({ id: 1, ok: false, error: null }),

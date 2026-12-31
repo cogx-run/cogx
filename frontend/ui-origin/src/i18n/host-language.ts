@@ -13,7 +13,7 @@ function bindLanguagePush(client: HostClient): void {
     return;
   }
   boundClients.add(client);
-  client.onPush("language-changed", (data) => {
+  client.onPush("language.changed", (data) => {
     applyLanguage(data.language);
   });
 }

@@ -138,7 +138,7 @@ describe("control store", () => {
     const { client, push } = createClient([makeWorkspace("w-00"), makeWorkspace("w-01")]);
     const store = createControlStore(client);
     const pending = store.initialize(store.selectedWorkspaceId.value);
-    push("settings-open", { workspace_id: "w-01", plugin_id: null, panel: "prefs" });
+    push("view.settings_requested", { workspace_id: "w-01", plugin_id: null, panel: "prefs" });
     await pending;
     expect(store.domain.value).toBe("workspace");
     expect(store.selectedWorkspaceId.value).toBe("w-01");

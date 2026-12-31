@@ -271,7 +271,7 @@ useActivePage({
   domain: "workspace",
   menu: "data",
   refresh: () => refresh(false),
-  pushEvents: ["plugins-changed"],
+  pushEvents: ["plugin.changed"],
 });
 </script>
 

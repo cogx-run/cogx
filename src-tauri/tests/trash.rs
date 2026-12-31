@@ -55,7 +55,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(deleted["ok"], true);
-    let entry = &deleted["result"]["entry"];
+    let entry = &deleted["data"]["entry"];
     let trash_name = entry["trash_name"]
         .as_str()
         .map(|value| value.to_string())
@@ -76,17 +76,17 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     .await?;
     assert_eq!(listed["ok"], true);
     assert_eq!(
-        listed["result"]["entries"].as_array().map(|v| v.len()),
+        listed["data"]["entries"].as_array().map(|v| v.len()),
         Some(1)
     );
-    let listed_total: u64 = listed["result"]["entries"]
+    let listed_total: u64 = listed["data"]["entries"]
         .as_array()
         .context("trash entries")?
         .iter()
         .map(|item| item["size_bytes"].as_u64().unwrap_or(0))
         .sum();
     assert_eq!(listed_total, 5);
-    assert_eq!(listed["result"]["warn_bytes"], 100 * 1024 * 1024);
+    assert_eq!(listed["data"]["warn_bytes"], 100 * 1024 * 1024);
 
     // 原父目录缺失时复原会自动重建
     fs::remove_dir_all(env.workspace.join("notes"))?;
@@ -99,10 +99,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(restored["ok"], true);
-    assert_eq!(
-        restored["result"]["entry"]["original_path"],
-        "notes/todo.md"
-    );
+    assert_eq!(restored["data"]["entry"]["original_path"], "notes/todo.md");
     assert_eq!(
         fs::read(env.workspace.join("notes").join("todo.md"))?,
         b"hello"
@@ -115,7 +112,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(empty_list["result"]["entries"], json!([]));
+    assert_eq!(empty_list["data"]["entries"], json!([]));
 
     // 原位置被占用时复原失败并保留条目
     let deleted_again = request(
@@ -126,7 +123,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "notes/todo.md" }),
     )
     .await?;
-    let second_name = deleted_again["result"]["entry"]["trash_name"]
+    let second_name = deleted_again["data"]["entry"]["trash_name"]
         .as_str()
         .map(|value| value.to_string())
         .unwrap_or_default();
@@ -156,7 +153,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(purged["ok"], true);
-    assert_eq!(purged["result"]["removed"], true);
+    assert_eq!(purged["data"]["removed"], true);
     let purged_again = request(
         &mut host,
         9,
@@ -165,7 +162,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "trash_name": second_name }),
     )
     .await?;
-    assert_eq!(purged_again["result"]["removed"], false);
+    assert_eq!(purged_again["data"]["removed"], false);
 
     // 清空回收站删除剩余条目
     write_workspace_file(&env.workspace, "b.txt", b"b")?;
@@ -195,7 +192,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(emptied["ok"], true);
-    assert_eq!(emptied["result"]["removed"], 2);
+    assert_eq!(emptied["data"]["removed"], 2);
     let final_list: Value = request(
         &mut host,
         13,
@@ -204,6 +201,6 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(final_list["result"]["entries"], json!([]));
+    assert_eq!(final_list["data"]["entries"], json!([]));
     Ok(())
 }

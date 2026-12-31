@@ -134,7 +134,7 @@ useActivePage({
   domain: "global",
   menu: "backups",
   refresh,
-  pushEvents: ["plugins-changed", "theme-changed"],
+  pushEvents: ["plugin.changed", "theme.changed"],
 });
 </script>
 

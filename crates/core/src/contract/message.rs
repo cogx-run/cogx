@@ -18,10 +18,10 @@ pub struct RequestFrame {
     pub id: u64,
     /// 线上传输用字符串；不落盘、不进日志。
     pub token: String,
-    /// 方法名，例如 `storage.read`、`events.emit`。
-    pub method: String,
-    /// 无参调用为 `null`，有参为对象。
-    pub params: Value,
+    /// 事件名，例如 `storage.read`、`workspace.create`。
+    pub event: String,
+    /// 无参事件为 `{}`，有参为对象。
+    pub data: Value,
 }
 
 impl fmt::Debug for RequestFrame {
@@ -30,13 +30,13 @@ impl fmt::Debug for RequestFrame {
             .debug_struct("RequestFrame")
             .field("id", &self.id)
             .field("token", &"***")
-            .field("method", &self.method)
-            .field("params", &self.params)
+            .field("event", &self.event)
+            .field("data", &self.data)
             .finish()
     }
 }
 
-/// 成功响应帧：`ok` 固定为 true，`result` 承载方法返回值。
+/// 成功响应帧：`ok` 固定为 true，`data` 承载事件返回值。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ResponseOkFrame {
@@ -44,18 +44,14 @@ pub struct ResponseOkFrame {
     pub id: u64,
     /// 固定为 true。
     pub ok: bool,
-    /// 方法返回的 JSON 结果。
-    pub result: Value,
+    /// 事件返回的 JSON 结果。
+    pub data: Value,
 }
 
 impl ResponseOkFrame {
     /// 构造成功响应帧：`ok` 固定为 true。
-    pub fn new(id: u64, result: Value) -> Self {
-        Self {
-            id,
-            ok: true,
-            result,
-        }
+    pub fn new(id: u64, data: Value) -> Self {
+        Self { id, ok: true, data }
     }
 }
 
@@ -93,8 +89,8 @@ pub enum ResponseFrame {
 
 impl ResponseFrame {
     /// 构造成功响应帧。
-    pub fn ok(id: u64, result: Value) -> Self {
-        Self::Ok(ResponseOkFrame::new(id, result))
+    pub fn ok(id: u64, data: Value) -> Self {
+        Self::Ok(ResponseOkFrame::new(id, data))
     }
 
     /// 构造错误响应帧。
@@ -159,8 +155,8 @@ mod tests {
         let frame = RequestFrame {
             id: 1,
             token: "0123456789abcdef0123456789abcdef".to_string(),
-            method: "storage.read".to_string(),
-            params: json!({ "path": "count" }),
+            event: "storage.read".to_string(),
+            data: json!({ "path": "count" }),
         };
         let debug_text = format!("{frame:?}");
         assert!(debug_text.contains("token: \"***\""));
@@ -170,8 +166,8 @@ mod tests {
             json!({
                 "id": 1,
                 "token": "0123456789abcdef0123456789abcdef",
-                "method": "storage.read",
-                "params": { "path": "count" }
+                "event": "storage.read",
+                "data": { "path": "count" }
             })
         );
         let reparsed: RequestFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;
@@ -180,15 +176,15 @@ mod tests {
         let no_args = RequestFrame {
             id: 2,
             token: "token".to_string(),
-            method: "plugin.exit".to_string(),
-            params: serde_json::Value::Null,
+            event: "plugin.exit".to_string(),
+            data: serde_json::Value::Null,
         };
         let value = serde_json::to_value(&no_args)?;
-        assert_eq!(value["params"], serde_json::Value::Null);
+        assert_eq!(value["data"], serde_json::Value::Null);
         Ok(())
     }
 
-    // 覆盖：成功响应帧固定输出 id、ok、result 三个字段。
+    // 覆盖：成功响应帧固定输出 id、ok、data 三个字段。
     #[test]
     fn response_ok_frame_matches_contract_shape() -> anyhow::Result<()> {
         let frame = ResponseFrame::ok(1, json!({ "content": "42" }));
@@ -197,7 +193,7 @@ mod tests {
             json!({
                 "id": 1,
                 "ok": true,
-                "result": { "content": "42" }
+                "data": { "content": "42" }
             })
         );
         let reparsed: ResponseFrame = serde_json::from_value(serde_json::to_value(&frame)?)?;

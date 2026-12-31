@@ -49,7 +49,7 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
-  client.onPush("theme-links", (data) => {
+  client.onPush("theme.links_changed", (data) => {
     applyThemeLinksEvent(data);
   });
   void setupDeveloperToolbar(client);

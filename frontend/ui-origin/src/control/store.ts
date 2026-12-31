@@ -11,7 +11,7 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
-import type { HostClient, HostEventMap } from "@cogx/ui-api";
+import type { HostClient, HostPushMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { createStoreSlices } from "@src/control/store-slices";
 import { EMPTY_DOCK } from "@src/control/store-types";
@@ -125,7 +125,7 @@ export function createControlStore(client: HostClient): ControlStore {
   }
 
   // 处理 settings-open 定位推送：切到对应工作区页面，有插件标识时高亮目标插件。
-  function applySettingsOpen(data: HostEventMap["settings-open"]): void {
+  function applySettingsOpen(data: HostPushMap["view.settings_requested"]): void {
     if (data.panel === "workshop-home") {
       switchDomain("workshop", null, "home");
       return;
@@ -168,39 +168,39 @@ export function createControlStore(client: HostClient): ControlStore {
 
   // 统一订阅宿主推送：数据刷新全部收口到仓库，按 ui-api 区域只刷相关分片。
   eventDisposers.push(
-    client.onPush("settings-open", (data) => {
+    client.onPush("view.settings_requested", (data) => {
       applySettingsOpen(data);
     }),
-    client.onPush("workspaces-changed", () => {
+    client.onPush("workspace.changed", () => {
       slices.refreshSlices("workspaces");
     }),
-    client.onPush("plugins-changed", (data) => {
+    client.onPush("plugin.changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
         slices.refreshSlices("plugins");
       }
     }),
-    client.onPush("presets-changed", (data) => {
+    client.onPush("preset.changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
         slices.refreshSlices("presets", "plugins");
       }
     }),
-    client.onPush("dock-changed", (data) => {
+    client.onPush("dock.changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
         slices.refreshSlices("dock");
       }
     }),
-    client.onPush("permissions-changed", (data) => {
+    client.onPush("permission.changed", (data) => {
       if (matchesSelectedWorkspace(data.workspace_id)) {
         slices.refreshSlices("plugins");
       }
     }),
-    client.onPush("theme-changed", () => {
+    client.onPush("theme.changed", () => {
       slices.refreshSlices("themes", "globalThemes", "settings");
     }),
-    client.onPush("language-changed", () => {
+    client.onPush("language.changed", () => {
       slices.refreshSlices("settings");
     }),
-    client.onPush("developer-mode-changed", () => {
+    client.onPush("developer_mode.changed", () => {
       slices.refreshSlices("settings");
     }),
   );

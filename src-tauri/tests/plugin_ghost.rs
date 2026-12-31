@@ -35,7 +35,7 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
     )
     .await?;
     assert_eq!(listed["ok"], true);
-    let plugins = listed["result"]["plugins"].as_array().context("plugins")?;
+    let plugins = listed["data"]["plugins"].as_array().context("plugins")?;
     assert_eq!(plugins.len(), 1);
     assert_eq!(plugins[0]["plugin_id"], "local.ghost");
     assert_eq!(plugins[0]["installed"], false);
@@ -49,9 +49,9 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
     )
     .await?;
     assert_eq!(cleared["ok"], true);
-    assert_eq!(cleared["result"]["plugin"]["plugin_id"], "local.ghost");
-    assert_eq!(cleared["result"]["plugin"]["installed"], false);
-    assert_eq!(cleared["result"]["plugin"]["record"], json!(null));
+    assert_eq!(cleared["data"]["plugin"]["plugin_id"], "local.ghost");
+    assert_eq!(cleared["data"]["plugin"]["installed"], false);
+    assert_eq!(cleared["data"]["plugin"]["record"], json!(null));
 
     let after = request(
         &mut host,
@@ -62,7 +62,7 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
     )
     .await?;
     assert_eq!(after["ok"], true);
-    let remaining = after["result"]["plugins"]
+    let remaining = after["data"]["plugins"]
         .as_array()
         .context("remaining plugins")?;
     assert!(remaining.is_empty());

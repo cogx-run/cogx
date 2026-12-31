@@ -346,10 +346,10 @@ watch([domain, selectedWorkspaceId], () => {
   syncThemeContext();
 });
 
-store.client.onPush("plugin-rate-limit", (data) => {
+store.client.onPush("plugin.rate_limited", (data) => {
   handleRateLimitAlert(data);
 });
-store.client.onPush("theme-links", (data) => {
+store.client.onPush("theme.links_changed", (data) => {
   applyThemeLinksEvent(data);
 });
 

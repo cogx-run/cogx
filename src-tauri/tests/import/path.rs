@@ -45,7 +45,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(from_paths["ok"], true, "{from_paths}");
-    let outcomes = from_paths["result"]["outcomes"]
+    let outcomes = from_paths["data"]["outcomes"]
         .as_array()
         .context("outcomes array")?;
     assert_eq!(outcomes.len(), 2);
@@ -70,7 +70,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     .await?;
     assert_eq!(prepared["ok"], true, "{prepared}");
     assert_eq!(
-        prepared["result"]["candidates"][0]["original_name"],
+        prepared["data"]["candidates"][0]["original_name"],
         "local-demo"
     );
 
@@ -83,7 +83,7 @@ async fn imports_from_local_path_without_http_upload() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(imported["ok"], true, "{imported}");
-    assert_eq!(imported["result"]["outcomes"][0]["ok"], true);
+    assert_eq!(imported["data"]["outcomes"][0]["ok"], true);
     assert_eq!(
         fs::read_to_string(env.plugins.join("local-demo").join("index.html"))?,
         "<html>local demo</html>"

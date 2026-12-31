@@ -126,7 +126,7 @@ async fn host_validation_static_injection_and_headers() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(granted["ok"], true);
-    assert_eq!(granted["result"]["record"]["csp"]["static"], true);
+    assert_eq!(granted["data"]["record"]["csp"]["static"], true);
     let response = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(response.status, 200);
     let csp = response

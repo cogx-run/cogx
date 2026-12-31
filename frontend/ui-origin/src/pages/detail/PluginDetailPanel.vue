@@ -404,10 +404,10 @@ function confirmDataAction(): void {
 }
 
 const eventDisposers = [
-  props.client.onPush("plugins-changed", () => {
+  props.client.onPush("plugin.changed", () => {
     void load(true);
   }),
-  props.client.onPush("permissions-changed", () => {
+  props.client.onPush("permission.changed", () => {
     void load(true);
   }),
 ];

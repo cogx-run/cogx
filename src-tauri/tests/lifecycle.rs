@@ -76,7 +76,7 @@ async fn page_state_timeout_reports_fault_without_closing_plugin() -> anyhow::Re
     )
     .await?;
     assert_eq!(ready["ok"], true);
-    assert_eq!(ready["result"]["state_sync_interval_ms"], 20);
+    assert_eq!(ready["data"]["state_sync_interval_ms"], 20);
 
     // 不再发送页面状态：超时后收到故障通知，但实例与页面都不关闭
     let fault = tokio::time::timeout(Duration::from_secs(2), faults.recv())

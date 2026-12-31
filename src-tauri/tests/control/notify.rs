@@ -160,7 +160,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
     let mut alert_found = false;
     for _ in 0..6 {
         let push = recv_json(&mut host).await?;
-        if push["event"] == "plugin-rate-limit"
+        if push["event"] == "plugin.rate_limited"
             && push["sender"] == "CogX"
             && push["data"]["workspace_id"] == "w-00"
             && push["data"]["plugin_id"] == "local.alpha"
@@ -212,10 +212,10 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         json!({ "kind": "confirm", "request_id": confirm_request_id, "confirmed": true }),
     )
     .await?;
-    assert_eq!(responded["result"]["resolved"], true);
+    assert_eq!(responded["data"]["resolved"], true);
     let (confirm_response, _pushes) = recv_response(&mut plugin, next_id).await?;
     assert_eq!(confirm_response["ok"], true);
-    assert_eq!(confirm_response["result"]["confirmed"], true);
+    assert_eq!(confirm_response["data"]["confirmed"], true);
     let close_confirm = recv_window_request(&mut window_rx).await?;
     assert!(matches!(close_confirm, WindowRequest::CloseConfirm { .. }));
     next_id += 1;
@@ -242,9 +242,9 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
         json!({ "kind": "confirm", "request_id": second_confirm_id, "confirmed": false }),
     )
     .await?;
-    assert_eq!(responded_false["result"]["resolved"], true);
+    assert_eq!(responded_false["data"]["resolved"], true);
     let (cancel_response, _pushes) = recv_response(&mut plugin, next_id).await?;
-    assert_eq!(cancel_response["result"]["confirmed"], false);
+    assert_eq!(cancel_response["data"]["confirmed"], false);
     let _close_confirm = recv_window_request(&mut window_rx).await?;
     next_id += 1;
 
@@ -274,7 +274,7 @@ async fn notify_and_confirm_flow_and_rate_limit() -> anyhow::Result<()> {
     assert_eq!(closed["ok"], true);
     let (third_response, _pushes) = recv_response(&mut plugin, next_id).await?;
     assert_eq!(third_response["ok"], true);
-    assert_eq!(third_response["result"]["confirmed"], false);
+    assert_eq!(third_response["data"]["confirmed"], false);
     let close_third = recv_window_request(&mut window_rx).await?;
     match close_third {
         WindowRequest::CloseConfirm { request_id } => {

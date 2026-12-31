@@ -319,7 +319,7 @@ pub enum WorkspaceTabKind {
     Preset,
 }
 
-/// 工作区标签页视图：由 Rust 维护并通过 `workspace-tabs` 推送。
+/// 工作区标签页视图：由 Rust 维护并通过 `tab.changed` 推送。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkspaceTabView {

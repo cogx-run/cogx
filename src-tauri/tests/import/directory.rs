@@ -86,7 +86,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(prepared["ok"], true);
-    assert_eq!(prepared["result"]["candidates"][0]["original_name"], "sub");
+    assert_eq!(prepared["data"]["candidates"][0]["original_name"], "sub");
     let imported = request(
         &mut host,
         3,
@@ -95,7 +95,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "staging_ids": [dir_staging] }),
     )
     .await?;
-    assert_eq!(imported["result"]["outcomes"][0]["ok"], true);
+    assert_eq!(imported["data"]["outcomes"][0]["ok"], true);
     assert_eq!(
         fs::read_to_string(env.plugins.join("sub").join("style.css"))?,
         "body{}"
@@ -135,7 +135,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(plain_prepared["ok"], true);
-    assert_eq!(plain_prepared["result"]["candidates"], json!([]));
+    assert_eq!(plain_prepared["data"]["candidates"], json!([]));
     let plain_imported = request(
         &mut host,
         5,
@@ -145,7 +145,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(plain_imported["ok"], true);
-    let failed_outcome = &plain_imported["result"]["outcomes"][0];
+    let failed_outcome = &plain_imported["data"]["outcomes"][0];
     assert_eq!(failed_outcome["ok"], false);
     assert_eq!(failed_outcome["error_code"], "INVALID_ARGUMENT");
     assert!(
@@ -190,10 +190,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(html_prepared["ok"], true);
-    assert_eq!(
-        html_prepared["result"]["candidates"][0]["title"],
-        "我的便签"
-    );
+    assert_eq!(html_prepared["data"]["candidates"][0]["title"], "我的便签");
     let html_imported = request(
         &mut host,
         7,
@@ -211,7 +208,7 @@ async fn directory_html_upload_and_missing_index_flows() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(html_imported["ok"], true);
-    let outcome = &html_imported["result"]["outcomes"][0];
+    let outcome = &html_imported["data"]["outcomes"][0];
     assert_eq!(outcome["ok"], true);
     assert_eq!(outcome["source_name"], "clipboard.html");
     assert_eq!(outcome["plugins"][0]["original_name"], "我的便签");

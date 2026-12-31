@@ -54,7 +54,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["result"]["plugins"]
+    let plugins = listed["data"]["plugins"]
         .as_array()
         .context("plugin list")?;
     assert_eq!(
@@ -128,7 +128,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    assert_eq!(updated["result"]["plugin"]["record"]["navbar"], false);
+    assert_eq!(updated["data"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], false);
 
@@ -141,7 +141,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         json!({ "workspace_id": "w-00", "plugin_id": "local.nav", "navbar": true }),
     )
     .await?;
-    assert_eq!(enabled["result"]["plugin"]["record"]["navbar"], true);
+    assert_eq!(enabled["data"]["plugin"]["record"]["navbar"], true);
     let state = recv_navbar_state(&mut nav_ws).await?;
     assert_eq!(state["enabled"], true);
     let entries = read_store_entries(&env)?;
@@ -161,7 +161,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         json!({ "workspace_id": "w-00", "plugin_id": "local.plain", "navbar": true }),
     )
     .await?;
-    assert_eq!(plain_on["result"]["plugin"]["record"]["navbar"], true);
+    assert_eq!(plain_on["data"]["plugin"]["record"]["navbar"], true);
     let state = recv_navbar_state(&mut plain_ws).await?;
     assert_eq!(state["enabled"], true);
 
@@ -190,7 +190,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         json!({ "workspace_id": "w-00", "plugin_id": "local.site", "navbar": false }),
     )
     .await?;
-    assert_eq!(weblet_off["result"]["plugin"]["record"]["navbar"], false);
+    assert_eq!(weblet_off["data"]["plugin"]["record"]["navbar"], false);
     let state = recv_navbar_state(&mut site_ws).await?;
     assert_eq!(state["enabled"], false);
 
@@ -204,8 +204,8 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
     )
     .await?;
     assert_eq!(built_in["ok"], true);
-    assert_eq!(built_in["result"]["plugin"]["record"]["navbar"], true);
-    assert_eq!(built_in["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(built_in["data"]["plugin"]["record"]["navbar"], true);
+    assert_eq!(built_in["data"]["plugin"]["record"]["enabled"], true);
     let entries = read_store_entries(&env)?;
     let clock_entry = entries
         .iter()

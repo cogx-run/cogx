@@ -180,7 +180,7 @@ useActivePage({
   domain: "workspace",
   menu: "plugins",
   refresh: () => refresh(true, false),
-  pushEvents: ["plugins-changed", "permissions-changed"],
+  pushEvents: ["plugin.changed", "permission.changed"],
 });
 
 // 搜索输入框保留短暂防抖；分类与下拉筛选点击后立即清空列表并加载。

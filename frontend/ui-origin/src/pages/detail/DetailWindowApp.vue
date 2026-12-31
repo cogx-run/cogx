@@ -50,10 +50,10 @@ function handleTargetTitle(title: string): void {
 void loadWorkspace();
 
 const eventDisposers = [
-  props.client.onPush("language-changed", () => {
+  props.client.onPush("language.changed", () => {
     notice.value = null;
   }),
-  props.client.onPush("theme-links", (data) => {
+  props.client.onPush("theme.links_changed", (data) => {
     applyThemeLinksEvent(data);
   }),
 ];

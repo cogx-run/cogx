@@ -129,7 +129,7 @@ async fn ws_auth_ready_events_off_targets_and_logs() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["id"], 1);
+    assert_eq!(response["data"]["id"], 1);
     let response = request(
         &mut beta,
         2,

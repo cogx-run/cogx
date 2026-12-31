@@ -60,7 +60,7 @@ async fn timer_every_after_at_and_clear_work_end_to_end() -> anyhow::Result<()> 
     )
     .await?;
     assert_eq!(registered["ok"], true);
-    assert_eq!(registered["result"]["id"], 1);
+    assert_eq!(registered["data"]["id"], 1);
     let fire = recv_timer_push(&mut plugin, Duration::from_secs(2))
         .await?
         .context("every callback missing")?;

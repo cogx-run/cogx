@@ -23,7 +23,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     // 测试环境不扫描系统应用，列表只包含内置启动器
     let initial = request(&mut host, 1, &host_token, "launcher.list", json!({})).await?;
     assert_eq!(initial["ok"], true);
-    let initial_list = initial["result"]["launchers"]
+    let initial_list = initial["data"]["launchers"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("launcher list missing"))?;
     assert_eq!(initial_list.len(), 2);
@@ -43,15 +43,15 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(added["ok"], true);
-    let launcher_id = added["result"]["launcher"]["launcher_id"]
+    let launcher_id = added["data"]["launcher"]["launcher_id"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("launcher id missing"))?
         .to_string();
     assert!(launcher_id.starts_with("manual."));
-    assert_eq!(added["result"]["launcher"]["sources"], json!(["manual"]));
-    assert_eq!(added["result"]["launcher"]["kind"], "exe");
-    assert_eq!(added["result"]["launcher"]["name"], "demo");
-    assert_eq!(added["result"]["launcher"]["open_directory"], false);
+    assert_eq!(added["data"]["launcher"]["sources"], json!(["manual"]));
+    assert_eq!(added["data"]["launcher"]["kind"], "exe");
+    assert_eq!(added["data"]["launcher"]["name"], "demo");
+    assert_eq!(added["data"]["launcher"]["open_directory"], false);
 
     // 重复添加同一路径被拒绝
     let duplicate = request(
@@ -80,10 +80,10 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    assert_eq!(updated["result"]["launcher"]["name"], "My Demo");
-    assert_eq!(updated["result"]["launcher"]["open_directory"], true);
+    assert_eq!(updated["data"]["launcher"]["name"], "My Demo");
+    assert_eq!(updated["data"]["launcher"]["open_directory"], true);
     assert_eq!(
-        updated["result"]["launcher"]["open_files"],
+        updated["data"]["launcher"]["open_files"],
         json!([".html", ".md"])
     );
     let saved: Value = serde_json::from_str(&fs::read_to_string(
@@ -95,7 +95,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
 
     // 列表反映覆盖后的名称
     let listed = request(&mut host, 5, &host_token, "launcher.list", json!({})).await?;
-    let names: Vec<String> = listed["result"]["launchers"]
+    let names: Vec<String> = listed["data"]["launchers"]
         .as_array()
         .map(|items| {
             items
@@ -128,10 +128,10 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(deleted["ok"], true);
-    assert_eq!(deleted["result"]["removed"], true);
+    assert_eq!(deleted["data"]["removed"], true);
     let after = request(&mut host, 8, &host_token, "launcher.list", json!({})).await?;
     assert_eq!(
-        after["result"]["launchers"]
+        after["data"]["launchers"]
             .as_array()
             .map(|items| items.len()),
         Some(2)
@@ -148,7 +148,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(open_with["ok"], true);
     assert_eq!(
-        open_with["result"]["workspace"]["preferences"]["open_with"],
+        open_with["data"]["workspace"]["preferences"]["open_with"],
         json!(["explorer", "manual.custom"])
     );
     let empty_open_with = request(
@@ -191,14 +191,14 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(html["ok"], true);
-    assert_eq!(html["result"]["kind"], "html");
+    assert_eq!(html["data"]["kind"], "html");
     assert!(
-        html["result"]["content"]
+        html["data"]["content"]
             .as_str()
             .map(|text| text.contains("<h1>demo</h1>"))
             .unwrap_or(false)
     );
-    assert_eq!(html["result"]["openers"], json!([]));
+    assert_eq!(html["data"]["openers"], json!([]));
 
     // 二进制文件默认不可预览
     let binary = request(
@@ -209,7 +209,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
-    assert_eq!(binary["result"]["kind"], "unsupported");
+    assert_eq!(binary["data"]["kind"], "unsupported");
 
     // 保存文件打开规则：固定预览后缀保留在最前，通用打开方式与自定义后缀生效
     let saved = request(
@@ -230,7 +230,7 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    let file_open = &saved["result"]["workspace"]["preferences"]["file_open"];
+    let file_open = &saved["data"]["workspace"]["preferences"]["file_open"];
     assert_eq!(file_open["default_launchers"], json!(["explorer"]));
     let rules = file_open["rules"]
         .as_array()
@@ -262,8 +262,8 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "notes.pdf" }),
     )
     .await?;
-    assert_eq!(pdf["result"]["kind"], "unsupported");
-    assert_eq!(pdf["result"]["openers"], json!(["explorer", "terminal"]));
+    assert_eq!(pdf["data"]["kind"], "unsupported");
+    assert_eq!(pdf["data"]["openers"], json!(["explorer", "terminal"]));
     let text = request(
         &mut host,
         5,
@@ -272,8 +272,8 @@ async fn workspace_file_open_rules_preview_and_window() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "readme.txt" }),
     )
     .await?;
-    assert_eq!(text["result"]["kind"], "text");
-    assert_eq!(text["result"]["openers"], json!(["explorer"]));
+    assert_eq!(text["data"]["kind"], "text");
+    assert_eq!(text["data"]["openers"], json!(["explorer"]));
 
     // 系统默认打开在测试环境静默成功；不存在的启动器返回 NOT_FOUND
     let system = request(

@@ -149,17 +149,17 @@ export function createWorkspaceStore(
   }
 
   const disposers: Array<() => void> = [
-    client.onPush("plugins-changed", (data) => {
+    client.onPush("plugin.changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
         refreshSlices("plugins");
       }
     }),
-    client.onPush("presets-changed", (data) => {
+    client.onPush("preset.changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
         refreshSlices("presets", "plugins");
       }
     }),
-    client.onPush("dock-changed", (data) => {
+    client.onPush("dock.changed", (data) => {
       if (matchesWorkspace(data.workspace_id)) {
         refreshSlices("dock");
       }

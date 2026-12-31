@@ -208,16 +208,16 @@ describe("createWsTransport", () => {
     expect(sent.header).toEqual({
       id: 1,
       token: "token-1",
-      method: "internal.ready",
-      params: {},
+      event: "internal.ready",
+      data: {},
     });
     // 未知 id 响应被忽略
-    emitResponse(socket, { id: 99, ok: true, result: {} });
-    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 99, ok: true, data: {} });
+    emitResponse(socket, { id: 1, ok: true, data: { ok: true } });
     expect(await pending).toEqual({ ok: true });
     const second = transport.request("events.off", { id: 2 });
     expect(socket.sent).toHaveLength(2);
-    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 2, ok: true, data: { ok: true } });
     expect(await second).toEqual({ ok: true });
     transport.dispose();
   });
@@ -236,10 +236,10 @@ describe("createWsTransport", () => {
     );
     const sent = decodeSent(socket, 0);
     expect(sent.kind).toBe(FRAME_KIND_REQUEST);
-    expect(sent.header.method).toBe("storage.write");
-    expect(sent.header.params).toEqual({ path: "saves/slot1", content_type: "binary" });
+    expect(sent.header.event).toBe("storage.write");
+    expect(sent.header.data).toEqual({ path: "saves/slot1", content_type: "binary" });
     expect(Array.from(new Uint8Array(sent.payload))).toEqual([1, 2, 3, 255]);
-    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 1, ok: true, data: { ok: true } });
     expect(await write).toEqual({ ok: true });
 
     const read = transport.requestWithPayload("storage.read", {
@@ -248,7 +248,7 @@ describe("createWsTransport", () => {
     });
     emitResponse(
       socket,
-      { id: 2, ok: true, result: { byte_length: 2 } },
+      { id: 2, ok: true, data: { byte_length: 2 } },
       new Uint8Array([7, 8]).buffer,
     );
     const outcome = await read;
@@ -360,7 +360,7 @@ describe("createWsTransport", () => {
     expect(socket.sent).toHaveLength(0);
     const ok = transport.request("events.emit", { event: "y" });
     expect(socket.sent).toHaveLength(1);
-    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 2, ok: true, data: { ok: true } });
     expect(await ok).toEqual({ ok: true });
     transport.dispose();
   });
@@ -375,7 +375,7 @@ describe("createWsTransport", () => {
     await expectApiError(transport.request("events.emit", { event: "x" }), "DISCONNECTED");
     socket.failSend = false;
     const ok = transport.request("events.emit", { event: "y" });
-    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 2, ok: true, data: { ok: true } });
     expect(await ok).toEqual({ ok: true });
     transport.dispose();
   });
@@ -414,9 +414,9 @@ describe("createWsTransport", () => {
     const timedOut = transport.request("events.emit", { event: "x" });
     await expectApiError(timedOut, "TIMEOUT");
     // 超时后迟到响应被忽略，下一个请求 id 正常递增
-    emitResponse(socket, { id: 1, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 1, ok: true, data: { ok: true } });
     const next = transport.request("events.emit", { event: "y" });
-    emitResponse(socket, { id: 2, ok: true, result: { ok: true } });
+    emitResponse(socket, { id: 2, ok: true, data: { ok: true } });
     expect(await next).toEqual({ ok: true });
     transport.dispose();
   });
@@ -436,8 +436,8 @@ describe("createWsTransport", () => {
     second.emitOpen();
     const pending = transport.request("events.emit", { event: "x" });
     first.emitClose();
-    emitResponse(first, { id: 1, ok: true, result: { stale: true } });
-    emitResponse(second, { id: 1, ok: true, result: { ok: true } });
+    emitResponse(first, { id: 1, ok: true, data: { stale: true } });
+    emitResponse(second, { id: 1, ok: true, data: { ok: true } });
     expect(await pending).toEqual({ ok: true });
     transport.dispose();
   });

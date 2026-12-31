@@ -116,13 +116,13 @@ describe("createHostTransport", () => {
     expect(header).toMatchObject({
       id: 1,
       token: "host-token",
-      method: "settings.get",
-      params: {},
+      event: "settings.get",
+      data: {},
     });
     socket.emitMessage(
       encodeBinaryFrame(
         FRAME_KIND_RESPONSE,
-        JSON.stringify({ id: 1, ok: true, result: { value: 7 } }),
+        JSON.stringify({ id: 1, ok: true, data: { value: 7 } }),
       ),
     );
     const result = (await pending) as unknown as { value: number };
@@ -163,11 +163,15 @@ describe("createHostTransport", () => {
     socket.emitMessage(
       encodeBinaryFrame(
         FRAME_KIND_PUSH,
-        JSON.stringify({ event: "settings-open", sender: "CogX", data: { panel: "config" } }),
+        JSON.stringify({
+          event: "view.settings_requested",
+          sender: "CogX",
+          data: { panel: "config" },
+        }),
       ),
     );
     expect(pushes).toHaveLength(1);
-    expect(pushes[0].event).toBe("settings-open");
+    expect(pushes[0].event).toBe("view.settings_requested");
 
     const pending = transport.request("workspace.list");
     transport.dispose();

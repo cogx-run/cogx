@@ -4,11 +4,15 @@ import { HOST_PUSH_EVENTS } from "@cogx/shared/types/events";
 import { readHostBootstrap } from "./bootstrap";
 import { createHostApi } from "./host";
 import type { HostApi } from "./host";
-import type { HostEventMap } from "./host-events";
+import type { HostEventMap } from "@cogx/shared/types/host_events";
+import type { HostPushMap } from "./host-events";
 import { createHostTransport } from "./transport";
 
 /// 宿主推送事件名联合类型。
-export type HostPushEvent = keyof HostEventMap;
+export type HostPushEvent = keyof HostPushMap;
+
+/// 无入参事件的 emit 调用参数：无参事件省略 data，其余事件必须传对象。
+export type EmitArgs<Data> = [Data] extends [void] ? [] : [data: Data];
 
 /// 宿主客户端可选配置：请求超时可由窗口按需覆盖。
 export interface HostClientOptions {
@@ -19,12 +23,22 @@ export interface HostClientOptions {
 /// 宿主客户端对外句柄：业务通过 api 调方法，通过 onOpen / onPush 订阅连接与推送。
 export interface HostClient {
   readonly api: HostApi;
+  /// 以事件方式调用宿主：事件名、入参与返回值均由生成的事件映射约束。
+  emit<Event extends keyof HostEventMap>(
+    event: Event,
+    ...args: EmitArgs<HostEventMap[Event]["data"]>
+  ): Promise<HostEventMap[Event]["result"]>;
+  /// 按事件名订阅宿主推送，与 `onPush` 等价，返回取消订阅函数。
+  on<Event extends HostPushEvent>(
+    event: Event,
+    handler: (data: HostPushMap[Event]) => void,
+  ): () => void;
   /// 注册 WS 连接建立或重连成功后的回调。
   onOpen(handler: () => void): void;
   /// 订阅指定宿主推送事件，返回取消订阅函数；同一事件可注册多个处理器。
   onPush<Event extends HostPushEvent>(
     event: Event,
-    handler: (data: HostEventMap[Event]) => void,
+    handler: (data: HostPushMap[Event]) => void,
   ): () => void;
   /// 停止重连、关闭连接并拒绝在途请求。
   dispose(): void;
@@ -66,33 +80,43 @@ export function createHostClient(options: HostClientOptions = {}): HostClient | 
   });
   transport.start();
 
+  function on<Event extends HostPushEvent>(
+    event: Event,
+    handler: (data: HostPushMap[Event]) => void,
+  ): () => void {
+    let listeners = handlers.get(event);
+    if (listeners === undefined) {
+      listeners = new Set();
+      handlers.set(event, listeners);
+    }
+    const wrapped = handler as (data: unknown) => void;
+    listeners.add(wrapped);
+    return () => {
+      const current = handlers.get(event);
+      if (current === undefined) {
+        return;
+      }
+      current.delete(wrapped);
+      if (current.size === 0) {
+        handlers.delete(event);
+      }
+    };
+  }
+
   return {
     api,
+    async emit<Event extends keyof HostEventMap>(
+      event: Event,
+      ...args: EmitArgs<HostEventMap[Event]["data"]>
+    ): Promise<HostEventMap[Event]["result"]> {
+      const data = (args[0] as object | undefined) ?? {};
+      return transport.request(event, data as HostEventMap[Event]["data"]);
+    },
+    on,
     onOpen(handler: () => void): void {
       transport.addOnOpen(handler);
     },
-    onPush<Event extends HostPushEvent>(
-      event: Event,
-      handler: (data: HostEventMap[Event]) => void,
-    ): () => void {
-      let listeners = handlers.get(event);
-      if (listeners === undefined) {
-        listeners = new Set();
-        handlers.set(event, listeners);
-      }
-      const wrapped = handler as (data: unknown) => void;
-      listeners.add(wrapped);
-      return () => {
-        const current = handlers.get(event);
-        if (current === undefined) {
-          return;
-        }
-        current.delete(wrapped);
-        if (current.size === 0) {
-          handlers.delete(event);
-        }
-      };
-    },
+    onPush: on,
     dispose(): void {
       handlers.clear();
       transport.dispose();

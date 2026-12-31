@@ -67,7 +67,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(report_resp["ok"], true);
-    let plugins = report_resp["result"]["report"]["plugins"]
+    let plugins = report_resp["data"]["report"]["plugins"]
         .as_array()
         .context("report plugins")?;
     let alpha = plugins
@@ -109,7 +109,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let entries = residual["result"]["report"]["entries"]
+    let entries = residual["data"]["report"]["entries"]
         .as_array()
         .context("residual entries")?;
     assert_eq!(entries.len(), 1);
@@ -131,7 +131,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(reset_config["ok"], true);
-    assert!(reset_config["result"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
+    assert!(reset_config["data"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
     assert!(!cogx_dir.join("config").join("local.ghost.json").exists());
 
     let delete_storage = request(
@@ -143,7 +143,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(delete_storage["ok"], true);
-    assert_eq!(delete_storage["result"]["freed_bytes"], 6);
+    assert_eq!(delete_storage["data"]["freed_bytes"], 6);
     assert!(!cogx_dir.join("storage").join("local.ghost").exists());
 
     let clear_auth = request(
@@ -167,8 +167,8 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(cleanup_all["ok"], true);
-    assert_eq!(cleanup_all["result"]["plugin_count"], 1);
-    assert!(cleanup_all["result"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(cleanup_all["data"]["plugin_count"], 1);
+    assert!(cleanup_all["data"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
     assert!(
         !cogx_dir
             .join("backups")
@@ -185,7 +185,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(residual_after["result"]["report"]["entries"], json!([]));
+    assert_eq!(residual_after["data"]["report"]["entries"], json!([]));
 
     // 添加到工作区插件的“重置数据”：清空存储目录并同步内存占用
     let reset_alpha = request(
@@ -197,7 +197,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(reset_alpha["ok"], true);
-    assert_eq!(reset_alpha["result"]["freed_bytes"], 10);
+    assert_eq!(reset_alpha["data"]["freed_bytes"], 10);
     assert!(!cogx_dir.join("storage").join("local.alpha").exists());
     let report_after = request(
         &mut host,
@@ -207,7 +207,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let alpha_after = report_after["result"]["report"]["plugins"]
+    let alpha_after = report_after["data"]["report"]["plugins"]
         .as_array()
         .context("report plugins after reset")?
         .iter()
@@ -224,7 +224,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )?;
     let cache_list = request(&mut host, 10, &host_token, "cache.list", json!({})).await?;
     assert_eq!(cache_list["ok"], true);
-    let sessions = cache_list["result"]["sessions"]
+    let sessions = cache_list["data"]["sessions"]
         .as_array()
         .context("cache sessions")?;
     assert_eq!(sessions.len(), 1);
@@ -239,10 +239,10 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(cache_clean["ok"], true);
-    assert_eq!(cache_clean["result"]["removed_sessions"], 1);
-    assert!(cache_clean["result"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(cache_clean["data"]["removed_sessions"], 1);
+    assert!(cache_clean["data"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
     assert!(!env.import_root().join(&staging_id).exists());
     let cache_empty = request(&mut host, 12, &host_token, "cache.list", json!({})).await?;
-    assert_eq!(cache_empty["result"]["sessions"], json!([]));
+    assert_eq!(cache_empty["data"]["sessions"], json!([]));
     Ok(())
 }

@@ -18,7 +18,7 @@ export async function setupDeveloperToolbar(client: HostClient): Promise<void> {
       });
     },
   });
-  client.onPush("developer-mode-changed", (data) => {
+  client.onPush("developer_mode.changed", (data) => {
     toolbar.setEnabled(data.enabled);
   });
   try {

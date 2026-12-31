@@ -83,7 +83,7 @@ pub(super) async fn handle_open_devtools(
 
 /// `internal.open_plugin_settings`：从插件页导航栏打开控制中心并定位当前插件设置。
 ///
-/// 与宿主 `ui.open_control_settings` 走同一套定位与主题上下文：先切主题上下文，再推送 `settings-open` 与 `theme-links`。
+/// 与宿主 `ui.open_control_settings` 走同一套定位与主题上下文：先切主题上下文，再推送 `view.settings_requested` 与 `theme.links_changed`。
 pub(super) async fn handle_open_plugin_settings(
     state: &std::sync::Arc<ServerState>,
     workspace_id: &WorkspaceId,

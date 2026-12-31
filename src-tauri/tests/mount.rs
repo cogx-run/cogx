@@ -108,7 +108,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
 
     let empty = request(&mut host, 1, &host_token, "source.list", json!({})).await?;
     assert_eq!(empty["ok"], true);
-    assert_eq!(empty["result"]["sources"], json!([]));
+    assert_eq!(empty["data"]["sources"], json!([]));
 
     let registered = request(
         &mut host,
@@ -119,7 +119,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(registered["ok"], true);
-    let source = &registered["result"]["source"];
+    let source = &registered["data"]["source"];
     let source_id = source["source_id"]
         .as_str()
         .context("source id")?
@@ -145,9 +145,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = list["result"]["plugins"]
-        .as_array()
-        .context("plugin list")?;
+    let plugins = list["data"]["plugins"].as_array().context("plugin list")?;
     let alpha = plugins
         .iter()
         .find(|item| item["plugin_id"] == plugin_id)
@@ -171,7 +169,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(added["ok"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
+    assert_eq!(added["data"]["plugin"]["record"]["added"], true);
     let enabled = request(
         &mut host,
         5,
@@ -180,7 +178,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00", "plugin_id": plugin_id, "enabled": true }),
     )
     .await?;
-    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(enabled["data"]["plugin"]["record"]["enabled"], true);
     let opened = request(
         &mut host,
         6,
@@ -190,7 +188,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    assert!(opened["result"]["plugin"].is_object());
+    assert!(opened["data"]["plugin"].is_object());
 
     let auto_reload = request(
         &mut host,
@@ -201,10 +199,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(auto_reload["ok"], true);
-    assert_eq!(
-        auto_reload["result"]["plugin"]["record"]["auto_reload"],
-        true
-    );
+    assert_eq!(auto_reload["data"]["plugin"]["record"]["auto_reload"], true);
 
     // 原路径加载：插件页与静态资源都能从挂载目录读取
     let plugin_host = format!("alpha.{source_id}.w-00.localhost:{port}");
@@ -231,7 +226,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     .await?;
     assert_eq!(rescanned["ok"], true);
     assert_eq!(
-        rescanned["result"]["source"]["plugins"]
+        rescanned["data"]["source"]["plugins"]
             .as_array()
             .context("plugins")?
             .len(),
@@ -245,7 +240,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins_after = list_after["result"]["plugins"]
+    let plugins_after = list_after["data"]["plugins"]
         .as_array()
         .context("plugin list after rescan")?;
     assert!(
@@ -266,7 +261,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(renamed["ok"], true);
-    assert_eq!(renamed["result"]["source"]["title"], "我的挂载源");
+    assert_eq!(renamed["data"]["source"]["title"], "我的挂载源");
     let searched = request(
         &mut host,
         31,
@@ -276,7 +271,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(
-        searched["result"]["sources"].as_array().map(Vec::len),
+        searched["data"]["sources"].as_array().map(Vec::len),
         Some(1)
     );
 
@@ -290,9 +285,9 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     )
     .await?;
     assert_eq!(removed["ok"], true);
-    assert_eq!(removed["result"]["removed"], true);
+    assert_eq!(removed["data"]["removed"], true);
     let list_removed = request(&mut host, 11, &host_token, "source.list", json!({})).await?;
-    assert_eq!(list_removed["result"]["sources"], json!([]));
+    assert_eq!(list_removed["data"]["sources"], json!([]));
     let list_after_remove = request(
         &mut host,
         12,
@@ -301,7 +296,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let alpha_after = list_after_remove["result"]["plugins"]
+    let alpha_after = list_after_remove["data"]["plugins"]
         .as_array()
         .context("plugin list after remove")?
         .iter()
@@ -335,7 +330,7 @@ async fn auto_reload_pushes_reload_on_save_and_switches_no_store() -> anyhow::Re
         json!({ "path": canonical_mount.to_string_lossy() }),
     )
     .await?;
-    let source_id = registered["result"]["source"]["source_id"]
+    let source_id = registered["data"]["source"]["source_id"]
         .as_str()
         .context("source id")?
         .to_string();

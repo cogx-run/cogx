@@ -88,7 +88,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["result"]["plugins"]
+    let plugins = listed["data"]["plugins"]
         .as_array()
         .context("plugin list")?;
     let pet = plugins
@@ -203,7 +203,7 @@ async fn dock_plugin_ignores_solo_window_and_drag_request() -> anyhow::Result<()
     )
     .await?;
     assert_eq!(dragging["ok"], true);
-    assert!(dragging["result"]["ok"].as_bool().unwrap_or(false));
+    assert!(dragging["data"]["ok"].as_bool().unwrap_or(false));
     assert!(
         windows.try_recv().is_err(),
         "dock drag request should not produce window operations"
@@ -255,7 +255,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(running["ok"], true);
-    let instances = running["result"]["instances"]
+    let instances = running["data"]["instances"]
         .as_array()
         .context("running list")?;
     assert_eq!(instances.len(), 1);
@@ -284,7 +284,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(updated["ok"], true);
-    let window = &updated["result"]["instance"]["solo_window"];
+    let window = &updated["data"]["instance"]["solo_window"];
     assert_eq!(window["always_on_top"], true);
     assert_eq!(window["click_through"], true);
     assert_eq!(window["titlebar"], true);
@@ -309,7 +309,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     .await?;
     assert_eq!(untouched["ok"], true);
     assert_eq!(
-        untouched["result"]["instance"]["solo_window"]["titlebar"],
+        untouched["data"]["instance"]["solo_window"]["titlebar"],
         true
     );
 
@@ -364,7 +364,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(switched["ok"], true);
-    assert!(switched["result"]["plugin"].is_object());
+    assert!(switched["data"]["plugin"].is_object());
     let closed = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::CloseSolo { .. })
     })
@@ -385,7 +385,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(dock_appearance["ok"], true);
-    assert_eq!(dock_appearance["result"]["state"]["always_on_top"], true);
-    assert!(dock_appearance["result"]["instance"].is_null());
+    assert_eq!(dock_appearance["data"]["state"]["always_on_top"], true);
+    assert!(dock_appearance["data"]["instance"].is_null());
     Ok(())
 }

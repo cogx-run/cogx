@@ -404,7 +404,7 @@ async function runBatchImport(): Promise<void> {
   await commitItems(items.value);
 }
 
-const disposeProgress = store.client.onPush("import-progress", (data) => {
+const disposeProgress = store.client.onPush("import.progress", (data) => {
   applyImportProgress(items.value, data);
 });
 

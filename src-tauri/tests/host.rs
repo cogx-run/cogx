@@ -31,7 +31,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
 
     let listed = request(&mut host, 1, &host_token, "workspace.list", json!({})).await?;
     assert_eq!(listed["ok"], true);
-    let workspaces = listed["result"]["workspaces"]
+    let workspaces = listed["data"]["workspaces"]
         .as_array()
         .context("workspaces")?;
     assert_eq!(workspaces.len(), 1);
@@ -47,7 +47,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    assert_eq!(opened["result"]["workspace"]["open"], true);
+    assert_eq!(opened["data"]["workspace"]["open"], true);
     let window_request = windows.recv().await.context("open window request")?;
     assert_eq!(
         window_request,
@@ -65,7 +65,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugin = &plugins["result"]["plugins"][0];
+    let plugin = &plugins["data"]["plugins"][0];
     assert_eq!(plugin["plugin_id"], "local.demo");
     assert_eq!(plugin["meta"]["title"], "Demo");
     assert_eq!(plugin["meta"]["version"], "1.2.3");
@@ -111,13 +111,13 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(added["ok"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(added["data"]["plugin"]["record"]["added"], true);
+    assert_eq!(added["data"]["plugin"]["record"]["enabled"], true);
     // 打开工作区已产生过推送，跳过它们直到本次添加到工作区触发的插件变化推送
     let mut found_plugin_push = false;
     for _ in 0..4 {
         let push = recv_json(&mut observer).await?;
-        if push["event"] == "plugins-changed" {
+        if push["event"] == "plugin.changed" {
             assert_eq!(push["sender"], "CogX");
             assert_eq!(push["data"]["workspace_id"], "w-00");
             found_plugin_push = true;
@@ -135,7 +135,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(enabled["data"]["plugin"]["record"]["enabled"], true);
 
     let opened_plugin = request(
         &mut host,
@@ -146,7 +146,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert!(opened_plugin["result"]["plugin"].is_object());
+    assert!(opened_plugin["data"]["plugin"].is_object());
 
     let plugin_token = fetch_plugin_token(port, "demo").await?;
     let mut plugin_ws = connect_ws(port, &host_host).await?;
@@ -176,7 +176,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "path": "count" }),
     )
     .await?;
-    assert_eq!(read["result"]["content"], "42");
+    assert_eq!(read["data"]["content"], "42");
 
     // 关闭实例后页面不可访问，重新打开拿到新实例且数据仍在
     let closed = request(
@@ -187,7 +187,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
-    assert_eq!(closed["result"]["ok"], true);
+    assert_eq!(closed["data"]["ok"], true);
     let plugin_host = format!("demo.local.w-00.localhost:{port}");
     let gone = http_request(port, "GET", Some(&plugin_host), "/", &[]).await?;
     assert_eq!(gone.status, 404);
@@ -200,7 +200,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo" }),
     )
     .await?;
-    assert!(reopened["result"]["plugin"].is_object());
+    assert!(reopened["data"]["plugin"].is_object());
     let second_token = fetch_plugin_token(port, "demo").await?;
     assert_ne!(second_token, plugin_token);
     let mut second_ws = connect_ws(port, &host_host).await?;
@@ -221,7 +221,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "path": "count" }),
     )
     .await?;
-    assert_eq!(read["result"]["content"], "42");
+    assert_eq!(read["data"]["content"], "42");
 
     // 禁用会结束实例并持久化插件状态
     let disabled = request(
@@ -232,7 +232,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00", "plugin_id": "local.demo", "enabled": false }),
     )
     .await?;
-    assert_eq!(disabled["result"]["plugin"]["record"]["enabled"], false);
+    assert_eq!(disabled["data"]["plugin"]["record"]["enabled"], false);
     let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;
     let entries: Vec<serde_json::Value> = serde_json::from_str(&raw_entries)?;
     assert_eq!(entries.len(), 1);
@@ -247,7 +247,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(closed_workspace["result"]["workspace"]["open"], false);
+    assert_eq!(closed_workspace["data"]["workspace"]["open"], false);
     let window_request = windows.recv().await.context("close window request")?;
     assert_eq!(
         window_request,
@@ -280,7 +280,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(registered["ok"], true);
-    let record = &registered["result"]["workspace"];
+    let record = &registered["data"]["workspace"];
     assert_eq!(record["workspace_id"], "w-01");
     assert_eq!(record["name"], "工作区二");
     assert_eq!(record["open"], false);
@@ -306,7 +306,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened["ok"], true);
-    assert_eq!(opened["result"]["workspace"]["open"], true);
+    assert_eq!(opened["data"]["workspace"]["open"], true);
     let window_request = windows.recv().await.context("open window request")?;
     match window_request {
         WindowRequest::OpenWorkspace { workspace_id, name } => {
@@ -323,7 +323,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-01" }),
     )
     .await?;
-    assert_eq!(plugins["result"]["plugins"], json!([]));
+    assert_eq!(plugins["data"]["plugins"], json!([]));
     Ok(())
 }
 
@@ -423,7 +423,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugin = &listed["result"]["plugins"][0];
+    let plugin = &listed["data"]["plugins"][0];
     assert_eq!(plugin["plugin_id"], "local.persist");
     assert_eq!(plugin["record"]["added"], true);
     assert_eq!(plugin["record"]["enabled"], true);
@@ -455,6 +455,6 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         json!({ "path": "data" }),
     )
     .await?;
-    assert_eq!(read["result"]["content"], "kept");
+    assert_eq!(read["data"]["content"], "kept");
     Ok(())
 }

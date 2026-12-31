@@ -113,7 +113,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     )
     .await?;
     assert_eq!(fetched["ok"], true);
-    assert_eq!(fetched["result"]["record"]["network"], json!([]));
+    assert_eq!(fetched["data"]["record"]["network"], json!([]));
     let detail = request(
         &mut host,
         10,
@@ -124,7 +124,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     .await?;
     assert_eq!(detail["ok"], true);
     assert_eq!(
-        detail["result"]["plugin"]["meta"]["permissions"]["network"][0]["host"],
+        detail["data"]["plugin"]["meta"]["permissions"]["network"][0]["host"],
         "127.0.0.1"
     );
 
@@ -172,8 +172,8 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     )
     .await?;
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["status"], 200);
-    assert_eq!(response["result"]["headers"]["x-echo"], "yes");
+    assert_eq!(response["data"]["status"], 200);
+    assert_eq!(response["data"]["headers"]["x-echo"], "yes");
     assert_eq!(payload, b"hello:hi");
 
     // 5. POST 文本请求体回显
@@ -189,7 +189,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
         }),
     )
     .await?;
-    assert_eq!(echo_response["result"]["status"], 201);
+    assert_eq!(echo_response["data"]["status"], 201);
     assert_eq!(echo_payload, b"text-body");
 
     // 6. POST 二进制请求体走原始载荷
@@ -207,7 +207,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     )
     .await?;
     assert_eq!(binary_response["ok"], true);
-    assert_eq!(binary_response["result"]["status"], 201);
+    assert_eq!(binary_response["data"]["status"], 201);
     assert_eq!(binary_payload, vec![1, 2, 3]);
 
     // 7. 同主机重定向自动跟随；跳出白名单的重定向抛 PERMISSION_DENIED
@@ -220,7 +220,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     )
     .await?;
     assert_eq!(
-        redirect_response["result"]["status"], 200,
+        redirect_response["data"]["status"], 200,
         "redirect response: {redirect_response}"
     );
     assert_eq!(redirect_payload, b"hello:");
@@ -374,7 +374,7 @@ async fn fetch_respects_port_in_network_permission() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["status"], 200);
+    assert_eq!(response["data"]["status"], 200);
     assert_eq!(payload, b"hello:");
 
     // 换一个端口仍被拒绝

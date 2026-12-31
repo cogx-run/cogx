@@ -17,7 +17,7 @@ export type MethodArgs<Data> = [Data] extends [void]
 
 /// 由事件映射推导出的强类型调用函数。
 export type MethodFn<Method extends keyof HostMethodMap> = (
-  ...args: MethodArgs<HostMethodMap[Method]["params"]>
+  ...args: MethodArgs<HostMethodMap[Method]["data"]>
 ) => Promise<HostMethodMap[Method]["result"]>;
 
 /// 由路由树递归推导的运行时 API 类型。

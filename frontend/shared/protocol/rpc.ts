@@ -129,8 +129,8 @@ export function createRpcClient(options: RpcClientOptions): RpcClient {
     if (entry.timer !== null) {
       clearTimeout(entry.timer);
     }
-    if ("result" in frame) {
-      entry.resolve({ result: frame.result, payload: incoming.payload });
+    if ("data" in frame) {
+      entry.resolve({ result: frame.data, payload: incoming.payload });
       return;
     }
     entry.reject(createError(frame.error.code, frame.error.message));
@@ -144,7 +144,7 @@ export function createRpcClient(options: RpcClientOptions): RpcClient {
   ): Promise<RpcOutcome> {
     const id = nextRequestId;
     nextRequestId += 1;
-    const frame: RequestFrame = { id, token, method, params };
+    const frame: RequestFrame = { id, token, event: method, data: params };
     let encoded: ArrayBuffer;
     try {
       encoded = encodeRequestBytes(frame, payload);

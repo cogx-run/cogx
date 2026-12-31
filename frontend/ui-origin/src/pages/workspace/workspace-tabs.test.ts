@@ -19,7 +19,7 @@ const FILE_TAB = {
   editable: false,
 };
 
-describe("workspace-tabs", () => {
+describe("tab.changed", () => {
   // 覆盖：合法标签解析为强类型视图，缺关键字段或未知类型被丢弃。
   test("parses tab views and drops invalid entries", () => {
     const parsed = parseWorkspaceTab(FILE_TAB);

@@ -56,7 +56,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["result"]["plugins"]
+    let plugins = listed["data"]["plugins"]
         .as_array()
         .context("plugin list")?;
     let clock = plugins
@@ -83,7 +83,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert!(opened_plugin["result"]["plugin"].is_object());
+    assert!(opened_plugin["data"]["plugin"].is_object());
     let page = http_request(
         port,
         "GET",
@@ -114,8 +114,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(disabled["ok"], true);
-    assert_eq!(disabled["result"]["plugin"]["record"]["enabled"], false);
-    assert_eq!(disabled["result"]["plugin"]["record"]["added"], false);
+    assert_eq!(disabled["data"]["plugin"]["record"]["enabled"], false);
+    assert_eq!(disabled["data"]["plugin"]["record"]["added"], false);
     let entries = read_store_entries(&env)?;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["source"], "built-in");
@@ -143,8 +143,8 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(added["ok"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["added"], true);
-    assert_eq!(added["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(added["data"]["plugin"]["record"]["added"], true);
+    assert_eq!(added["data"]["plugin"]["record"]["enabled"], true);
     let disabled_again = request(
         &mut host,
         8,
@@ -154,10 +154,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(disabled_again["ok"], true);
-    assert_eq!(
-        disabled_again["result"]["plugin"]["record"]["enabled"],
-        false
-    );
+    assert_eq!(disabled_again["data"]["plugin"]["record"]["enabled"], false);
     let enabled = request(
         &mut host,
         9,
@@ -167,7 +164,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["result"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(enabled["data"]["plugin"]["record"]["enabled"], true);
     let unadded = request(
         &mut host,
         10,
@@ -177,7 +174,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(unadded["ok"], true);
-    assert!(unadded["result"]["plugin"]["record"].is_null());
+    assert!(unadded["data"]["plugin"]["record"].is_null());
     assert!(read_store_entries(&env)?.is_empty());
     Ok(())
 }

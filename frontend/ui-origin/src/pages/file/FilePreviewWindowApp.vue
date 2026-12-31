@@ -44,10 +44,10 @@ function reveal(): void {
 void fileOpen.load().catch(reportError);
 
 const eventDisposers = [
-  props.client.onPush("language-changed", () => {
+  props.client.onPush("language.changed", () => {
     notice.value = null;
   }),
-  props.client.onPush("theme-links", (data) => {
+  props.client.onPush("theme.links_changed", (data) => {
     applyThemeLinksEvent(data);
   }),
 ];

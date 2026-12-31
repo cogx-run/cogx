@@ -126,7 +126,7 @@ pub enum WindowRequest {
         /// 已校验的 http/https 地址。
         url: String,
     },
-    /// 打开（或聚焦）控制中心窗口；定位数据由 `settings-open` 推送单独携带。
+    /// 打开（或聚焦）控制中心窗口；定位数据由 `view.settings_requested` 推送单独携带。
     OpenControl,
     /// 请求窗口层对指定标签的窗口调用系统拖动。
     StartDragging {

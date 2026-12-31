@@ -29,7 +29,7 @@ async fn helper_docs_returns_bundled_markdown_in_order() -> anyhow::Result<()> {
     let mut ws = connect_ws(port, &host).await?;
     let response = request(&mut ws, 1, &token, "helper.docs", json!({})).await?;
     assert_eq!(response["ok"], true);
-    let docs = response["result"]["docs"]
+    let docs = response["data"]["docs"]
         .as_array()
         .context("helper docs array")?;
     assert_eq!(docs.len(), file_names.len());

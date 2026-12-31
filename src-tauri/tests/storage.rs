@@ -49,7 +49,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
         json!({ "path": "notes/a" }),
     )
     .await?;
-    assert_eq!(read["result"]["content"], "42");
+    assert_eq!(read["data"]["content"], "42");
 
     // 对象由前端 JSON.stringify 后按文本写入
     let profile = "{\"name\":\"Alice\"}";
@@ -87,12 +87,12 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     )
     .await?;
     assert_eq!(read_response["ok"], true);
-    assert_eq!(read_response["result"]["byte_length"], 5);
+    assert_eq!(read_response["data"]["byte_length"], 5);
     assert_eq!(payload, binary_payload);
 
     // 列目录：按名称升序、目录 size/modified 为 null
     let list = request(&mut ws, 7, &token, "storage.list", json!({ "path": "" })).await?;
-    let entries = list["result"]["entries"].as_array().context("entries")?;
+    let entries = list["data"]["entries"].as_array().context("entries")?;
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0]["path"], "notes");
     assert_eq!(entries[0]["is_directory"], true);
@@ -102,7 +102,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     assert_eq!(entries[1]["is_directory"], false);
     assert_eq!(entries[1]["size"], profile.len() as u64);
     assert_eq!(entries[2]["path"], "saves");
-    assert_eq!(list["result"]["truncated"], false);
+    assert_eq!(list["data"]["truncated"], false);
 
     let sub_list = request(
         &mut ws,
@@ -112,14 +112,14 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
         json!({ "path": "saves" }),
     )
     .await?;
-    assert_eq!(sub_list["result"]["entries"][0]["path"], "saves/slot1");
-    assert_eq!(sub_list["result"]["entries"][0]["size"], 5);
+    assert_eq!(sub_list["data"]["entries"][0]["path"], "saves/slot1");
+    assert_eq!(sub_list["data"]["entries"][0]["size"], 5);
 
     // usage 与写入字节一致
     let expected_used = 2 + profile.len() as u64 + 5;
     let usage = request(&mut ws, 9, &token, "storage.usage", json!({})).await?;
-    assert_eq!(usage["result"]["used"], expected_used);
-    assert_eq!(usage["result"]["quota"], 1024 * 1024 * 1024u64);
+    assert_eq!(usage["data"]["used"], expected_used);
+    assert_eq!(usage["data"]["quota"], 1024 * 1024 * 1024u64);
 
     // 删除目录递归并扣减占用；删不存在幂等
     let deleted = request(
@@ -141,7 +141,7 @@ async fn storage_roundtrip_binary_list_usage_and_errors() -> anyhow::Result<()> 
     .await?;
     assert_eq!(deleted_again["ok"], true);
     let usage = request(&mut ws, 12, &token, "storage.usage", json!({})).await?;
-    assert_eq!(usage["result"]["used"], expected_used - 5);
+    assert_eq!(usage["data"]["used"], expected_used - 5);
 
     // 错误码：读不存在 NOT_FOUND，越界路径与删根 INVALID_ARGUMENT
     let missing = request(
@@ -204,7 +204,7 @@ async fn storage_payload_validation_and_non_utf8_text_errors() -> anyhow::Result
     )
     .await?;
     assert_eq!(response["ok"], true);
-    assert_eq!(response["result"]["byte_length"], 0);
+    assert_eq!(response["data"]["byte_length"], 0);
     assert!(payload.is_empty());
 
     // 非 UTF-8 字节按文本读取返回 INTERNAL，按二进制仍可拿回原始字节
@@ -239,7 +239,7 @@ async fn storage_payload_validation_and_non_utf8_text_errors() -> anyhow::Result
         json!({ "path": "raw.bin", "response_type": "binary" }),
     )
     .await?;
-    assert_eq!(response["result"]["byte_length"], 3);
+    assert_eq!(response["data"]["byte_length"], 3);
     assert_eq!(payload, vec![0xff, 0xfe, 0x00]);
 
     // 文本写入不能携带二进制载荷，二进制写入不能带 content 字段

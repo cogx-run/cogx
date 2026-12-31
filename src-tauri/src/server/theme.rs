@@ -160,7 +160,7 @@ pub fn host_theme_links_from_core(
     theme_link_urls(port, page, owner, &theme)
 }
 
-/// 主题变化或控制中心上下文变化后，向宿主窗口主动推送 `theme-links`。
+/// 主题变化或控制中心上下文变化后，向宿主窗口主动推送 `theme.links_changed`。
 ///
 /// `only_window` 为空时推给全部宿主窗口；控制中心窗口使用 `control_workspace` 覆盖主题来源。
 pub fn push_theme_links(

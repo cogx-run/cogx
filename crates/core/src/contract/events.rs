@@ -5,33 +5,33 @@
 use crate::contract::identifiers::EventName;
 
 /// 界面语言变化事件名。
-pub const HOST_EVENT_LANGUAGE_CHANGED: &str = "language-changed";
+pub const HOST_EVENT_LANGUAGE_CHANGED: &str = "language.changed";
 /// 工作区登记或运行状态变化事件名。
-pub const HOST_EVENT_WORKSPACES_CHANGED: &str = "workspaces-changed";
+pub const HOST_EVENT_WORKSPACES_CHANGED: &str = "workspace.changed";
 /// 工作区插件清单或运行状态变化事件名。
-pub const HOST_EVENT_PLUGINS_CHANGED: &str = "plugins-changed";
+pub const HOST_EVENT_PLUGINS_CHANGED: &str = "plugin.changed";
 /// 分屏预设变化事件名。
-pub const HOST_EVENT_PRESETS_CHANGED: &str = "presets-changed";
+pub const HOST_EVENT_PRESETS_CHANGED: &str = "preset.changed";
 /// 程序坞配置变化事件名。
-pub const HOST_EVENT_DOCK_CHANGED: &str = "dock-changed";
+pub const HOST_EVENT_DOCK_CHANGED: &str = "dock.changed";
 /// 聚焦分屏预设事件名。
-pub const HOST_EVENT_PRESET_FOCUS: &str = "preset-focus";
+pub const HOST_EVENT_PRESET_FOCUS: &str = "view.focus_preset";
 /// 控制中心定位设置面板事件名。
-pub const HOST_EVENT_SETTINGS_OPEN: &str = "settings-open";
+pub const HOST_EVENT_SETTINGS_OPEN: &str = "view.settings_requested";
 /// 插件授权变化事件名。
-pub const HOST_EVENT_PERMISSIONS_CHANGED: &str = "permissions-changed";
+pub const HOST_EVENT_PERMISSIONS_CHANGED: &str = "permission.changed";
 /// 导入进度事件名。
-pub const HOST_EVENT_IMPORT_PROGRESS: &str = "import-progress";
+pub const HOST_EVENT_IMPORT_PROGRESS: &str = "import.progress";
 /// 插件限流提示事件名。
-pub const HOST_EVENT_PLUGIN_RATE_LIMIT: &str = "plugin-rate-limit";
+pub const HOST_EVENT_PLUGIN_RATE_LIMIT: &str = "plugin.rate_limited";
 /// 主题变化事件名。
-pub const HOST_EVENT_THEME_CHANGED: &str = "theme-changed";
+pub const HOST_EVENT_THEME_CHANGED: &str = "theme.changed";
 /// 宿主窗口主题样式链接推送事件名；负载 `{ links }`。
-pub const HOST_EVENT_THEME_LINKS: &str = "theme-links";
+pub const HOST_EVENT_THEME_LINKS: &str = "theme.links_changed";
 /// 开发者模式变化事件名；负载 `{ enabled }`。
-pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer-mode-changed";
+pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer_mode.changed";
 /// 工作区标签页变化事件名；负载 `{ workspace_id, tabs, active_tab_id }`。
-pub const HOST_EVENT_WORKSPACE_TABS: &str = "workspace-tabs";
+pub const HOST_EVENT_WORKSPACE_TABS: &str = "tab.changed";
 
 /// 宿主 ui-api 可接收的全部推送事件名。
 pub const HOST_PUSH_EVENTS: [&str; 14] = [

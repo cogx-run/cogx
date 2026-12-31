@@ -84,7 +84,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         json!({}),
     )
     .await?;
-    let workspaces = listed["result"]["workspaces"]
+    let workspaces = listed["data"]["workspaces"]
         .as_array()
         .context("workspaces")?;
     assert_eq!(workspaces.len(), 2);
@@ -131,7 +131,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     let mut found_plugin_push = false;
     for _ in 0..4 {
         let push = recv_json(&mut observer).await?;
-        if push["event"] == "plugins-changed" && push["data"]["workspace_id"] == "w-00" {
+        if push["event"] == "plugin.changed" && push["data"]["workspace_id"] == "w-00" {
             found_plugin_push = true;
             break;
         }
@@ -257,7 +257,7 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     )
     .await?;
     assert_eq!(wrong["ok"], true);
-    assert_eq!(wrong["result"]["resolved"], false);
+    assert_eq!(wrong["data"]["resolved"], false);
     let right = request(
         &mut confirm_ws,
         2,
@@ -267,7 +267,7 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     )
     .await?;
     assert_eq!(right["ok"], true);
-    assert_eq!(right["result"]["resolved"], false);
+    assert_eq!(right["data"]["resolved"], false);
 
     let fault_token = server.state.core.call_blocking(|core| {
         core.ensure_host_window_token(
@@ -287,7 +287,7 @@ async fn dialog_tokens_share_host_permissions_and_upload_rule() -> anyhow::Resul
     )
     .await?;
     assert_eq!(missing["ok"], true);
-    assert_eq!(missing["result"]["resolved"], false);
+    assert_eq!(missing["data"]["resolved"], false);
 
     // 上传端点：统一要求宿主域与有效宿主窗口令牌，dialog 与工作区令牌都放行
     let dialog_auth = format!("Bearer {}", notify_token.as_str());
