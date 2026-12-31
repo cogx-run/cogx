@@ -1,6 +1,6 @@
 # plugin-api.md
 
-插件页加载时注入只读的 `window.cogx`。TypeScript 类型可把 `cogx.d.ts` 加入 `tsconfig.json` 的 `include`（或 `/// <reference path="..." />`）。
+插件页加载时注入只读的 `window.cogx`。
 
 ## 插件目录与 `index.html`
 
