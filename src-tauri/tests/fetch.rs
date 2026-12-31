@@ -113,7 +113,7 @@ async fn fetch_requires_declaration_and_grant_and_proxies_requests() -> anyhow::
     )
     .await?;
     assert_eq!(fetched["ok"], true);
-    assert_eq!(fetched["data"]["record"]["network"], json!([]));
+    assert_eq!(fetched["data"]["network"], json!([]));
     let detail = request(
         &mut host,
         10,

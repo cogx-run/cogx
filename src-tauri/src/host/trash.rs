@@ -8,7 +8,6 @@ use cogx_core::contract::SortOrder;
 use cogx_core::contract::SortRule;
 use cogx_core::contract::TrashEmptyResult;
 use cogx_core::contract::TrashEntryParams;
-use cogx_core::contract::TrashEntryResult;
 use cogx_core::contract::TrashEntryView;
 use cogx_core::contract::TrashListParams;
 use cogx_core::contract::TrashListView;
@@ -112,7 +111,7 @@ pub(super) async fn handle_trash_soft_delete(
             .as_str(),
         ),
     );
-    result_value(TrashEntryResult { entry })
+    result_value(entry)
 }
 
 /// 按原路径把回收站条目复原回工作区；原位置被占用时不覆盖。
@@ -142,7 +141,7 @@ pub(super) async fn handle_trash_restore(
             .as_str(),
         ),
     );
-    result_value(TrashEntryResult { entry })
+    result_value(entry)
 }
 
 /// 彻底删除单个回收站条目；条目不存在时返回 removed = false。

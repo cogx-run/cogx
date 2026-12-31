@@ -8,24 +8,13 @@ use serde::Deserialize;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::contract::auth::AuthRecord;
-use crate::contract::config::PluginConfig;
-use crate::contract::control::GlobalSettings;
 use crate::contract::control::RunningPluginView;
-use crate::contract::control::WorkspaceDataView;
-use crate::contract::dock::DockConfig;
-use crate::contract::host::PluginView;
 use crate::contract::host::WorkspaceView;
 use crate::contract::import::ImportCandidateView;
 use crate::contract::import::ImportOutcomeView;
 use crate::contract::import::ImportPathOutcomeView;
 use crate::contract::launcher::LauncherView;
-use crate::contract::preset::PresetView;
-use crate::contract::source::MountSourceView;
 use crate::contract::state::SoloWindowState;
-use crate::contract::theme::ThemeScheduleConfig;
-use crate::contract::theme::ThemeView;
-use crate::contract::trash::TrashEntryView;
 use crate::contract::workspace::WorkspaceFileEntry;
 
 pub use lists::{
@@ -68,14 +57,6 @@ pub struct ResolvedResult {
     pub resolved: bool,
 }
 
-/// `settings.get` / `settings.update` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct SettingsResult {
-    /// 完整全局设置。
-    pub settings: GlobalSettings,
-}
-
 /// `system.autostart.get` / `system.autostart.set` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -99,23 +80,7 @@ pub struct WorkspacePathCheckResult {
 #[ts(export)]
 pub struct WorkspaceCollectionResult {
     /// 重排后的全部工作区。
-    pub workspaces: Vec<WorkspaceView>,
-}
-
-/// `workspace.detail` / `create` / `update` / `open` / `close` / `move` / `relocate` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct WorkspaceResult {
-    /// 工作区资源。
-    pub workspace: WorkspaceView,
-}
-
-/// `data.report` 响应。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct DataReportResult {
-    /// 工作区数据占用报告。
-    pub report: WorkspaceDataView,
+    pub items: Vec<WorkspaceView>,
 }
 
 /// `data.cleanup` 响应：释放字节数、涉及插件数与残留主题备份数。
@@ -148,22 +113,6 @@ pub struct PluginCategoryCounts {
     pub added: u64,
     /// 未添加到工作区的插件数量。
     pub not_added: u64,
-}
-
-/// `plugin.update` / `plugin.clone` 响应。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PluginResult {
-    /// 插件资源。
-    pub plugin: PluginView,
-}
-
-/// `plugin.config.get` / `plugin.config.save` 响应。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PluginConfigResult {
-    /// 当前生效的插件配置。
-    pub config: PluginConfig,
 }
 
 /// `import.prepare` 响应。
@@ -204,14 +153,6 @@ pub struct ImportFromPathsResult {
     pub outcomes: Vec<ImportPathOutcomeView>,
 }
 
-/// `plugin.window.center` / `devtools` 响应。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PluginInstanceResult {
-    /// 更新后的运行中插件快照。
-    pub instance: RunningPluginView,
-}
-
 /// `plugin.window.get` / `plugin.window.update` 响应：Solo 外观状态与可选的运行中快照。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -244,14 +185,6 @@ pub struct LauncherListResult {
     pub scanned_at: Option<i64>,
 }
 
-/// `launcher.add` / `launcher.update` 响应：单个启动器最新视图。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct LauncherResult {
-    /// 启动器视图。
-    pub launcher: LauncherView,
-}
-
 /// `system.system_proxy.get` 响应。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -276,30 +209,6 @@ pub struct BackupDeleteResult {
     pub deleted: bool,
 }
 
-/// `preset.detail` / `preset.set` / `preset.open` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PresetResult {
-    /// 分屏预设资源。
-    pub preset: PresetView,
-}
-
-/// `dock.get` / `dock.set` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct DockResult {
-    /// 程序坞配置。
-    pub dock: DockConfig,
-}
-
-/// `permission.detail` / `permission.save` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PermissionRecordResult {
-    /// 用户授权记录。
-    pub record: AuthRecord,
-}
-
 /// `log.filters` 响应：日志筛选下拉选项，全部由 Rust 从日志中收集。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -314,14 +223,6 @@ pub struct LogFilterOptionsResult {
     pub sources: Vec<String>,
     /// 可用的日志分区。
     pub partitions: Vec<String>,
-}
-
-/// `trash.soft_delete` / `trash.restore` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct TrashEntryResult {
-    /// 回收站条目。
-    pub entry: TrashEntryView,
 }
 
 /// `trash.empty` 响应。
@@ -340,30 +241,6 @@ pub struct CacheCleanResult {
     pub removed_sessions: u64,
     /// 实际释放的磁盘字节数。
     pub freed_bytes: u64,
-}
-
-/// `source.register` / `source.rescan` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct MountSourceResult {
-    /// 挂载源。
-    pub source: MountSourceView,
-}
-
-/// `theme.clone` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct ThemeResult {
-    /// 主题资源。
-    pub theme: ThemeView,
-}
-
-/// `theme.schedule.set` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct ThemeScheduleResult {
-    /// 主题时间表配置。
-    pub schedule: ThemeScheduleConfig,
 }
 
 /// `dialog.pick_directory` 响应。

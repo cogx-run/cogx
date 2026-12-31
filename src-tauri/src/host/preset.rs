@@ -6,7 +6,6 @@ use cogx_core::CogxError;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::PresetListParams;
 use cogx_core::contract::PresetListResult;
-use cogx_core::contract::PresetResult;
 use cogx_core::contract::PresetRunParams;
 use cogx_core::contract::PresetSaveParams;
 use cogx_core::contract::PresetSlotParams;
@@ -92,7 +91,7 @@ pub(super) async fn handle_preset_detail(
         .await??;
     for preset in presets {
         if preset.preset_id == preset_id {
-            return result_value(PresetResult { preset });
+            return result_value(preset);
         }
     }
     Err(CogxError::not_found("preset not found").into())
@@ -107,7 +106,7 @@ pub(super) async fn handle_preset_save(
         .core
         .call(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))
         .await??;
-    result_value(PresetResult { preset })
+    result_value(preset)
 }
 
 /// 删除分屏预设。
@@ -139,7 +138,7 @@ pub(super) async fn handle_preset_run(
         .core
         .call(move |core| core.run_preset_mode(&workspace_id, &preset_id, mode, &monitors))
         .await??;
-    result_value(PresetResult { preset })
+    result_value(preset)
 }
 
 /// 关闭分屏预设：撤销预设能力、终止槽位插件并返回最新预设视图。
@@ -151,7 +150,7 @@ pub(super) async fn handle_preset_close(
         .core
         .call(move |core| core.close_preset(&parsed.workspace_id, &parsed.preset_id))
         .await??;
-    result_value(PresetResult { preset })
+    result_value(preset)
 }
 
 /// 槽位占位页【在此处重新打开】：已运行则先弹确认窗，确认后保留令牌重启到该槽位。

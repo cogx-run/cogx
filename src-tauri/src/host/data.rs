@@ -9,7 +9,6 @@ use cogx_core::ResidualCleanupOutcome;
 use cogx_core::contract::DataCleanupResult;
 use cogx_core::contract::DataClearSiteDataResult;
 use cogx_core::contract::DataReportParams;
-use cogx_core::contract::DataReportResult;
 use cogx_core::contract::DataResidualsParams;
 use cogx_core::contract::DataResidualsResult;
 use cogx_core::contract::ErrorCode;
@@ -112,7 +111,7 @@ pub(super) async fn handle_data_report(
             })
             .await?;
     }
-    result_value(DataReportResult { report })
+    result_value(report)
 }
 
 /// 扫描工作区残留数据（未添加到工作区插件的存储、授权、配置与备份）。

@@ -67,7 +67,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(report_resp["ok"], true);
-    let plugins = report_resp["data"]["report"]["plugins"]
+    let plugins = report_resp["data"]["plugins"]
         .as_array()
         .context("report plugins")?;
     let alpha = plugins
@@ -207,7 +207,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let alpha_after = report_after["data"]["report"]["plugins"]
+    let alpha_after = report_after["data"]["plugins"]
         .as_array()
         .context("report plugins after reset")?
         .iter()

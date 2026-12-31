@@ -78,7 +78,7 @@ function openPreset(preset: PresetView): void {
       workspace_id: workspaceId,
       preset_id: preset.preset_id,
     });
-    if (result.preset.running_place === "embedded") {
+    if (result.running_place === "embedded") {
       await api.workspace.open({ workspace_id: workspaceId });
     }
   });

@@ -7,7 +7,7 @@ use cogx_core::CogxError;
 use cogx_core::contract::LauncherView;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::host_api::{
-    LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherListResult, LauncherResult,
+    LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherListResult,
     LauncherUpdateParams, RemovedResult,
 };
 use serde_json::Value;
@@ -172,7 +172,7 @@ pub(super) async fn handle_launcher_add(
         "ADDED",
         Some(format!("id={} name={}", launcher.launcher_id, launcher.name).as_str()),
     );
-    result_value(LauncherResult { launcher })
+    result_value(launcher)
 }
 
 /// `launcher.update`：合并更新启动器名称、图标、参数与能力。
@@ -192,7 +192,7 @@ pub(super) async fn handle_launcher_update(
         "UPDATED",
         Some(format!("id={}", launcher.launcher_id).as_str()),
     );
-    result_value(LauncherResult { launcher })
+    result_value(launcher)
 }
 
 /// `launcher.delete`：删除手动或扫描到的启动器；内置项拒绝删除。

@@ -84,8 +84,8 @@ async function saveProxy(): Promise<void> {
     const result = await api.settings.update({
       network_proxy: trimmed.length > 0 ? trimmed : null,
     });
-    store.settings.value = result.settings;
-    proxy.value = result.settings.network_proxy ?? "";
+    store.settings.value = result;
+    proxy.value = result.network_proxy ?? "";
     syncedProxy.value = proxy.value;
     notice.value = t("globalProxy.saved");
   } catch (error) {
@@ -103,7 +103,7 @@ async function clearProxy(): Promise<void> {
   notice.value = null;
   try {
     const result = await api.settings.update({ network_proxy: null });
-    store.settings.value = result.settings;
+    store.settings.value = result;
     proxy.value = "";
     syncedProxy.value = "";
     notice.value = t("globalProxy.cleared");

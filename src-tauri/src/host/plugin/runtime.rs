@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use cogx_core::contract::PluginInstanceListParams;
 use cogx_core::contract::PluginInstanceListResult;
-use cogx_core::contract::PluginInstanceResult;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginWindowDevtoolsParams;
@@ -145,7 +144,7 @@ pub(crate) async fn handle_plugin_window_center(
         .core
         .call(move |core| core.center_plugin_window(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
-    result_value(PluginInstanceResult { instance })
+    result_value(instance)
 }
 
 /// 控制 Solo/Weblet 窗口开发者工具开关。
@@ -159,5 +158,5 @@ pub(crate) async fn handle_plugin_window_devtools(
             core.set_plugin_window_devtools(&parsed.workspace_id, &parsed.plugin_id, parsed.open)
         })
         .await??;
-    result_value(PluginInstanceResult { instance })
+    result_value(instance)
 }

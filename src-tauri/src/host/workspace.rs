@@ -17,7 +17,6 @@ use cogx_core::contract::WorkspacePathCheckParams;
 use cogx_core::contract::WorkspacePathCheckResult;
 use cogx_core::contract::WorkspacePathParams;
 use cogx_core::contract::WorkspaceReorderParams;
-use cogx_core::contract::WorkspaceResult;
 use cogx_core::contract::WorkspaceUpdateParams;
 use cogx_core::contract::WorkspaceView;
 use cogx_core::contract::apply_sort;
@@ -109,7 +108,7 @@ pub(super) async fn handle_workspace_detail(
             Ok::<_, anyhow::Error>(core.workspace_view(&record, open))
         })
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 检查工作区目录是否可用于登记。
@@ -134,7 +133,7 @@ pub(super) async fn handle_workspace_create(
         .core
         .call(move |core| core.register_workspace(&parsed.path, parsed.name.as_deref()))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 打开指定工作区并加载运行时。
@@ -147,7 +146,7 @@ pub(super) async fn handle_workspace_open(
         .core
         .call(move |core| core.open_workspace(&workspace_id))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 合并更新工作区信息与偏好：只改传入的字段，返回最新工作区资源。
@@ -159,7 +158,7 @@ pub(super) async fn handle_workspace_set(
         .core
         .call(move |core| core.update_workspace(&parsed))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 关闭指定工作区主窗；不关闭 Solo、独立预设与独立 Dock 等独立窗口。
@@ -173,7 +172,7 @@ pub(super) async fn handle_workspace_close(
         .core
         .call(move |core| core.close_workspace_main_window(&workspace_id, stop_plugins))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 注销工作区：移除索引并回收短 ID，磁盘文件保留。
@@ -198,7 +197,7 @@ pub(super) async fn handle_workspace_move(
         .core
         .call(move |core| core.move_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 重新定位失效工作区。
@@ -210,7 +209,7 @@ pub(super) async fn handle_workspace_relocate(
         .core
         .call(move |core| core.relocate_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
         .await??;
-    result_value(WorkspaceResult { workspace })
+    result_value(workspace)
 }
 
 /// 重排工作区顺序；数组顺序即启动顺序。
@@ -222,7 +221,7 @@ pub(super) async fn handle_workspace_reorder(
         .core
         .call(move |core| core.reorder_workspaces(&parsed.workspace_ids))
         .await??;
-    result_value(WorkspaceCollectionResult { workspaces })
+    result_value(WorkspaceCollectionResult { items: workspaces })
 }
 
 /// 用工作区设置的程序（可多选）打开工作区目录。

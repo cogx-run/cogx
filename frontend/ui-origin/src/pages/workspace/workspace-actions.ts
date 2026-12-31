@@ -20,7 +20,7 @@ export async function openWorkspacePreset(
   presetId: string,
 ): Promise<PresetView> {
   const result = await api.preset.run({ workspace_id: workspaceId, preset_id: presetId });
-  return result.preset;
+  return result;
 }
 
 // 关闭分屏预设及其槽位实例。

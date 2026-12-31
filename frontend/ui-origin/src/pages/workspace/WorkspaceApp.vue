@@ -141,7 +141,7 @@ async function saveDockItems(items: DockItem[]): Promise<void> {
       workspace_id: props.workspaceId,
       dock: { ...dockConfig.value, items },
     });
-    dockConfig.value = result.dock;
+    dockConfig.value = result;
   } catch (error) {
     reportError(error);
   }
@@ -202,7 +202,7 @@ async function handleToggleCategory(categoryId: string, collapsed: boolean): Pro
       workspace_id: props.workspaceId,
       dock: next,
     });
-    dockConfig.value = result.dock;
+    dockConfig.value = result;
   } catch (error) {
     reportError(error);
   }
@@ -462,7 +462,7 @@ async function detachDock(): Promise<void> {
       workspace_id: props.workspaceId,
       dock: { ...dockConfig.value, detached: true },
     });
-    dockConfig.value = result.dock;
+    dockConfig.value = result;
   } catch (error) {
     reportError(error);
   }
@@ -529,7 +529,7 @@ onMounted(() => {
   void props.client.api.workspace
     .get({ workspace_id: props.workspaceId })
     .then((result) => {
-      workspaceName.value = result.workspace.name;
+      workspaceName.value = result.name;
     })
     .catch(() => {
       // 读取工作区名称失败时保留短 ID 作为标题。

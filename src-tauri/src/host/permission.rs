@@ -9,7 +9,6 @@ use cogx_core::contract::PermissionEntriesResult;
 use cogx_core::contract::PermissionListParams;
 use cogx_core::contract::PermissionListResult;
 use cogx_core::contract::PermissionPathParams;
-use cogx_core::contract::PermissionRecordResult;
 use cogx_core::contract::PermissionRecordView;
 use cogx_core::contract::PermissionSaveParams;
 use cogx_core::contract::PluginScopedParams;
@@ -71,7 +70,7 @@ pub(super) async fn handle_permission_detail(
         .core
         .call(move |core| core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
-    result_value(PermissionRecordResult { record })
+    result_value(record)
 }
 
 /// 列出授权文件树的直接子项（不含点开头项）。
@@ -121,5 +120,5 @@ pub(super) async fn handle_permission_save(
         .core
         .call(move |core| core.save_permission_record(&workspace_id, &plugin_id, record))
         .await??;
-    result_value(PermissionRecordResult { record })
+    result_value(record)
 }

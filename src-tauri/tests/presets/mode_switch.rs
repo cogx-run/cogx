@@ -303,7 +303,7 @@ async fn plugin_mode_switch_and_restart_keep_single_presentation() -> anyhow::Re
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    let preset_id = saved["data"]["preset"]["preset_id"]
+    let preset_id = saved["data"]["preset_id"]
         .as_str()
         .context("preset id")?
         .to_string();

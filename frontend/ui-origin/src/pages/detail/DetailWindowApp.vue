@@ -37,7 +37,7 @@ const windowTitle = computed(() => {
 async function loadWorkspace(): Promise<void> {
   try {
     const result = await props.client.api.workspace.get({ workspace_id: props.workspaceId });
-    workspaceName.value = result.workspace.name;
+    workspaceName.value = result.name;
   } catch (error) {
     notice.value = errorMessage(error);
   }

@@ -123,7 +123,7 @@ async function register(): Promise<void> {
   registering.value = true;
   try {
     const created = await api.workspace.create({ path: pathValue.value.trim() });
-    const workspace = created.workspace;
+    const workspace = created;
     await api.workspace.open({ workspace_id: workspace.workspace_id });
     pathValue.value = "";
     pathValid.value = false;

@@ -72,8 +72,8 @@ async function savePreset(input: PresetInput): Promise<void> {
       await api.window.close();
       return;
     }
-    preset.value = result.preset;
-    emit("title", result.preset.name);
+    preset.value = result;
+    emit("title", result.name);
     saved.value = true;
   } catch (cause) {
     error.value = errorMessage(cause);

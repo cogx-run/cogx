@@ -97,7 +97,7 @@ async function load(): Promise<void> {
       workspace_id: props.workspaceId,
       plugin_id: props.plugin.plugin_id,
     });
-    record.value = result.record;
+    record.value = result;
     loaded.value = true;
   } catch (error) {
     message.value = errorMessage(error);

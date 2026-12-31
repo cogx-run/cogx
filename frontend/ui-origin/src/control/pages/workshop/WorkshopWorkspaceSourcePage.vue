@@ -127,7 +127,7 @@ async function openDockWindow(): Promise<void> {
     const result = await api.dock.get({ workspace_id: props.workspaceId });
     await api.dock.save({
       workspace_id: props.workspaceId,
-      dock: { ...result.dock, detached: true },
+      dock: { ...result, detached: true },
     });
   } catch (error) {
     notice.value = errorMessage(error);

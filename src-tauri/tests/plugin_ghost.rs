@@ -49,9 +49,9 @@ async fn unfavorite_ghost_plugin_without_local_code_succeeds() -> anyhow::Result
     )
     .await?;
     assert_eq!(cleared["ok"], true);
-    assert_eq!(cleared["data"]["plugin"]["plugin_id"], "local.ghost");
-    assert_eq!(cleared["data"]["plugin"]["installed"], false);
-    assert_eq!(cleared["data"]["plugin"]["record"], json!(null));
+    assert_eq!(cleared["data"]["plugin_id"], "local.ghost");
+    assert_eq!(cleared["data"]["installed"], false);
+    assert_eq!(cleared["data"]["record"], json!(null));
 
     let after = request(
         &mut host,

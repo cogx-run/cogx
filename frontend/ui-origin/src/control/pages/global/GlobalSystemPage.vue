@@ -56,7 +56,7 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
   notice.value = null;
   try {
     const result = await api.settings.update({ developer_mode: next });
-    store.settings.value = result.settings;
+    store.settings.value = result;
     notice.value = next
       ? t("globalSystem.developerModeOnNotice")
       : t("globalSystem.developerModeOffNotice");

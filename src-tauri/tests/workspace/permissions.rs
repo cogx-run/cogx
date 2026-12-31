@@ -73,7 +73,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(fetched["ok"], true);
-    let record = &fetched["data"]["record"];
+    let record = &fetched["data"];
     assert_eq!(record["network"], json!([]));
     assert_eq!(record["workspace"]["read"], json!([]));
     assert_eq!(record["workspace"]["write"], json!([]));
@@ -90,10 +90,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(granted["ok"], true);
-    assert_eq!(
-        granted["data"]["record"]["workspace"]["read"],
-        json!(["notes"])
-    );
+    assert_eq!(granted["data"]["workspace"]["read"], json!(["notes"]));
     let auth_path = env
         .workspace
         .join(".cogx")
@@ -169,7 +166,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     .await?;
     assert_eq!(write_granted["ok"], true);
     assert_eq!(
-        write_granted["data"]["record"]["workspace"]["write"],
+        write_granted["data"]["workspace"]["write"],
         json!(["notes"])
     );
     let written = request(
@@ -291,7 +288,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(quota_set["ok"], true);
-    assert_eq!(quota_set["data"]["record"]["quota_mb"], 2);
+    assert_eq!(quota_set["data"]["quota_mb"], 2);
     let usage = request(&mut plugin, 15, &plugin_token, "storage.usage", json!({})).await?;
     assert_eq!(usage["ok"], true);
     assert_eq!(usage["data"]["quota"], 2 * 1024 * 1024);
@@ -306,7 +303,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
     )
     .await?;
     assert_eq!(revoked["ok"], true);
-    assert_eq!(revoked["data"]["record"]["workspace"]["read"], json!([]));
+    assert_eq!(revoked["data"]["workspace"]["read"], json!([]));
     let after_revoke = request(
         &mut plugin,
         16,

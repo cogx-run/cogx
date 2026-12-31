@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use cogx_core::contract::ExitMode;
-use cogx_core::contract::SettingsResult;
 use cogx_core::contract::SettingsUpdateParams;
 use serde_json::Value;
 
@@ -13,7 +12,7 @@ use crate::state::ServerState;
 /// 读取当前全局设置。
 pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     let settings = state.core.call(|core| core.settings().get()).await?;
-    result_value(SettingsResult { settings })
+    result_value(settings)
 }
 
 /// 更新全局设置字段；写盘成功后返回最新设置，语言变化时同步刷新托盘与窗口。
@@ -89,7 +88,7 @@ pub(super) async fn handle_settings_update(
             .as_str(),
         ),
     );
-    result_value(SettingsResult { settings: updated })
+    result_value(updated)
 }
 
 // 退出偏好的稳定文本，与契约序列化保持一致。

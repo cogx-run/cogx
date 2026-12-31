@@ -97,7 +97,7 @@ async function loadConfig(): Promise<void> {
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
     });
-    config.value = result.config;
+    config.value = result;
   } catch (cause) {
     notice.value = errorMessage(cause);
   }
@@ -123,9 +123,9 @@ async function load(silent = false): Promise<void> {
     const runtime = instances.items.find((item) => item.plugin_id === props.pluginId) ?? null;
     const usage =
       report !== null
-        ? (report.report.plugins.find((item) => item.plugin_id === props.pluginId) ?? null)
+        ? (report.plugins.find((item) => item.plugin_id === props.pluginId) ?? null)
         : null;
-    const permissionRecord = permission !== null ? permission.record : null;
+    const permissionRecord = permission;
     const next = buildPluginModel(detail.plugin, {
       runtime,
       permission: permissionRecord,
@@ -336,7 +336,7 @@ async function saveConfigValue(key: string, value: JsonValue): Promise<void> {
       plugin_id: props.pluginId,
       config: next,
     });
-    config.value = result.config;
+    config.value = result;
   } catch (cause) {
     notice.value = errorMessage(cause);
   } finally {

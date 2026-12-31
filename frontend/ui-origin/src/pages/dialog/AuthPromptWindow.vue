@@ -226,11 +226,11 @@ async function load(): Promise<void> {
       props.client.api.permission.get({ workspace_id: workspaceId, plugin_id: pluginId }),
       props.client.api.plugin.get({ workspace_id: workspaceId, plugin_id: pluginId }),
     ]);
-    record.value = recordResult.record;
-    draftNetwork.value = new Set(recordResult.record.network);
-    draftRead.value = new Set(recordResult.record.workspace.read);
-    draftWrite.value = new Set(recordResult.record.workspace.write);
-    draftQuota.value = String(recordResult.record.quota_mb);
+    record.value = recordResult;
+    draftNetwork.value = new Set(recordResult.network);
+    draftRead.value = new Set(recordResult.workspace.read);
+    draftWrite.value = new Set(recordResult.workspace.write);
+    draftQuota.value = String(recordResult.quota_mb);
     entriesByDir.value = {};
     expandedDirs.value = {};
     loadingDirs.value = {};
@@ -283,7 +283,7 @@ async function save(): Promise<void> {
       plugin_id: pluginId,
       record: nextRecord,
     });
-    record.value = saved.record;
+    record.value = saved;
     await api.dialog.resolve({ kind: "auth_dismiss" });
   } catch (error) {
     errorText.value = errorMessage(error);

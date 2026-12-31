@@ -77,7 +77,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(first["ok"], true);
-    let first_plugin = &first["data"]["plugin"];
+    let first_plugin = &first["data"];
     assert_eq!(first_plugin["plugin_id"], "local.demo-1");
     assert_eq!(first_plugin["plugin_name"], "demo-1");
     assert_eq!(first_plugin["source"], "local");
@@ -128,12 +128,12 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(
-        permission["data"]["record"]["network"]
+        permission["data"]["network"]
             .as_array()
             .map(|items| items.len()),
         Some(0)
     );
-    assert_ne!(permission["data"]["record"]["quota_mb"], 512);
+    assert_ne!(permission["data"]["quota_mb"], 512);
 
     // 勾选连同数据克隆时复制 storage 数据，继续追号
     let second = request(
@@ -145,7 +145,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(second["ok"], true);
-    let second_plugin = &second["data"]["plugin"];
+    let second_plugin = &second["data"];
     assert_eq!(second_plugin["plugin_id"], "local.demo-2");
     assert_eq!(second_plugin["record"]["added"], true);
     assert_eq!(second_plugin["record"]["enabled"], false);
@@ -184,7 +184,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(enabled["ok"], true);
-    assert_eq!(enabled["data"]["plugin"]["record"]["enabled"], true);
+    assert_eq!(enabled["data"]["record"]["enabled"], true);
     let opened_plugin = request(
         &mut host,
         6,
@@ -194,7 +194,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened_plugin["ok"], true);
-    assert!(opened_plugin["data"]["plugin"].is_object());
+    assert!(opened_plugin["data"].is_object());
     let page = http_request(
         port,
         "GET",
@@ -216,7 +216,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(built_in["ok"], true);
-    assert_eq!(built_in["data"]["plugin"]["plugin_id"], "local.clock-1");
+    assert_eq!(built_in["data"]["plugin_id"], "local.clock-1");
     assert!(env.plugins.join("clock-1").exists());
     let missing = request(
         &mut host,

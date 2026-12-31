@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::MountSourceListResult;
-use cogx_core::contract::MountSourceResult;
 use cogx_core::contract::MountSourceView;
 use cogx_core::contract::RemovedResult;
 use cogx_core::contract::SortOrder;
@@ -128,7 +127,7 @@ pub(super) async fn handle_source_register(
             .as_str(),
         ),
     );
-    result_value(MountSourceResult { source })
+    result_value(source)
 }
 
 /// 重新扫描指定挂载源并刷新工作区插件列表。
@@ -160,7 +159,7 @@ pub(super) async fn handle_source_rescan(
             .as_str(),
         ),
     );
-    result_value(MountSourceResult { source })
+    result_value(source)
 }
 
 /// 修改挂载源名称：只更新登记文件中的 title 字段，不重新扫描目录。
@@ -189,7 +188,7 @@ pub(super) async fn handle_source_rename(
             .as_str(),
         ),
     );
-    result_value(MountSourceResult { source })
+    result_value(source)
 }
 
 /// 在系统文件管理器中打开挂载源目录。

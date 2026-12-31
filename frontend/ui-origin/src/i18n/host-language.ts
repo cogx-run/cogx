@@ -21,7 +21,7 @@ function bindLanguagePush(client: HostClient): void {
 // 通过 settings.get 读取当前设置的语言并绑定后续推送；控制中心与其他宿主窗口共用这一入口。
 async function loadLanguage(client: HostClient): Promise<UiLanguage> {
   const result = await client.api.settings.get();
-  const language = result.settings.language ?? "zh-cn";
+  const language = result.language ?? "zh-cn";
   applyLanguage(language);
   bindLanguagePush(client);
   return language;
@@ -38,7 +38,7 @@ export async function switchLanguage(
   language: UiLanguage,
 ): Promise<UiLanguage> {
   const result = await client.api.settings.update({ language });
-  const next = result.settings.language ?? language;
+  const next = result.language ?? language;
   applyLanguage(next);
   return next;
 }

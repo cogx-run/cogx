@@ -23,7 +23,7 @@ export async function setupDeveloperToolbar(client: HostClient): Promise<void> {
   });
   try {
     const result = await client.api.settings.get();
-    toolbar.setEnabled(result.settings.developer_mode);
+    toolbar.setEnabled(result.developer_mode);
   } catch (error) {
     console.warn("[cogx] load developer mode failed", error);
   }

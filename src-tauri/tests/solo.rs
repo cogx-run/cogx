@@ -362,7 +362,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(switched["ok"], true);
-    assert!(switched["data"]["plugin"].is_object());
+    assert!(switched["data"].is_object());
     let closed = wait_for_request(&mut windows, |request| {
         matches!(request, WindowRequest::CloseSolo { .. })
     })

@@ -238,7 +238,7 @@ async function toggleCategory(categoryId: string, collapsed: boolean): Promise<v
       workspace_id: props.workspaceId,
       dock: next,
     });
-    dock.value = result.dock;
+    dock.value = result;
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -254,7 +254,7 @@ async function saveOrder(items: DockItem[]): Promise<void> {
       workspace_id: props.workspaceId,
       dock: { ...dock.value, items },
     });
-    dock.value = result.dock;
+    dock.value = result;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

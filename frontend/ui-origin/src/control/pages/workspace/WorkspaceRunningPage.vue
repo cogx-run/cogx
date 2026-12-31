@@ -176,7 +176,7 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
     });
-    replaceItem(result.instance);
+    replaceItem(result);
   });
 }
 
@@ -191,7 +191,7 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
       plugin_id: plugin.plugin_id,
       open,
     });
-    replaceItem(result.instance);
+    replaceItem(result);
   });
 }
 

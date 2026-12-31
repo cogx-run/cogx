@@ -166,12 +166,9 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
 
     let initial = request(&mut host, 1, &host_token, "settings.get", json!({})).await?;
     assert_eq!(initial["ok"], true);
+    assert_eq!(initial["data"]["startup"]["open_control_center"], true);
     assert_eq!(
-        initial["data"]["settings"]["startup"]["open_control_center"],
-        true
-    );
-    assert_eq!(
-        initial["data"]["settings"]["startup"]["entries"]
+        initial["data"]["startup"]["entries"]
             .as_array()
             .map(|items| items.len()),
         Some(0)
@@ -197,16 +194,13 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(updated["ok"], true);
+    assert_eq!(updated["data"]["startup"]["open_control_center"], false);
     assert_eq!(
-        updated["data"]["settings"]["startup"]["open_control_center"],
-        false
-    );
-    assert_eq!(
-        updated["data"]["settings"]["startup"]["entries"][0]["workspace_id"],
+        updated["data"]["startup"]["entries"][0]["workspace_id"],
         "w-00"
     );
     assert_eq!(
-        updated["data"]["settings"]["startup"]["entries"][0]["target"]["kind"],
+        updated["data"]["startup"]["entries"][0]["target"]["kind"],
         "preset"
     );
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
@@ -228,7 +222,7 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     let (developer, pushes) = recv_response(&mut host, 6).await?;
     assert_eq!(developer["ok"], true);
-    assert_eq!(developer["data"]["settings"]["developer_mode"], true);
+    assert_eq!(developer["data"]["developer_mode"], true);
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["developer_mode"], true);
     let push = pushes
@@ -248,7 +242,7 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     let (language, language_pushes) = recv_response(&mut host, 7).await?;
     assert_eq!(language["ok"], true);
-    assert_eq!(language["data"]["settings"]["language"], "en");
+    assert_eq!(language["data"]["language"], "en");
     let saved: Value = serde_json::from_str(&fs::read_to_string(env.settings_path())?)?;
     assert_eq!(saved["language"], "en");
     let language_push = language_pushes
@@ -295,11 +289,11 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     .await?;
     assert_eq!(updated_workspace["ok"], true);
     assert_eq!(
-        updated_workspace["data"]["workspace"]["preferences"]["auto_start"][0]["kind"],
+        updated_workspace["data"]["preferences"]["auto_start"][0]["kind"],
         "plugin"
     );
     assert_eq!(
-        updated_workspace["data"]["workspace"]["preferences"]["auto_start"][1]["target_id"],
+        updated_workspace["data"]["preferences"]["auto_start"][1]["target_id"],
         "p-00"
     );
     let list = request(&mut host, 5, &host_token, "workspace.list", json!({})).await?;

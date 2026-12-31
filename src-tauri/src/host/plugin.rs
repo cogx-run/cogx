@@ -6,13 +6,11 @@ use std::sync::Arc;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::PluginCategoryCounts;
 use cogx_core::contract::PluginCloneParams;
-use cogx_core::contract::PluginConfigResult;
 use cogx_core::contract::PluginConfigSaveParams;
 use cogx_core::contract::PluginListParams;
 use cogx_core::contract::PluginListResult;
 use cogx_core::contract::PluginMode;
 use cogx_core::contract::PluginRestartParams;
-use cogx_core::contract::PluginResult;
 use cogx_core::contract::PluginRunParams;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::PluginUpdateParams;
@@ -201,7 +199,7 @@ pub(super) async fn handle_plugin_set(
         .core
         .call(move |core| core.update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed))
         .await??;
-    result_value(PluginResult { plugin })
+    result_value(plugin)
 }
 
 /// 按目标模式运行插件：Rust 统一处理首次启动、聚焦、形态切换与壁纸槽位轮转。
@@ -221,7 +219,7 @@ pub(super) async fn handle_plugin_run(
         .core
         .call(move |core| core.run_plugin_mode(&workspace_id, &plugin_id, mode, &monitors))
         .await??;
-    result_value(PluginResult { plugin })
+    result_value(plugin)
 }
 
 /// 按当前或指定形态彻底重启插件实例：关闭旧展示面、重读磁盘数据后重新启动。
@@ -241,7 +239,7 @@ pub(super) async fn handle_plugin_restart(
         .core
         .call(move |core| core.restart_plugin_mode(&workspace_id, &plugin_id, mode, &monitors))
         .await??;
-    result_value(PluginResult { plugin })
+    result_value(plugin)
 }
 
 /// 关闭插件实例，添加到工作区与启用状态保持不变。
@@ -267,7 +265,7 @@ pub(super) async fn handle_plugin_clone(
             core.clone_plugin(&parsed.workspace_id, &parsed.plugin_id, parsed.copy_data)
         })
         .await??;
-    result_value(PluginResult { plugin })
+    result_value(plugin)
 }
 
 /// 读取插件配置当前生效值；配置 schema 从插件详情的 meta.config 读取。
@@ -279,7 +277,7 @@ pub(super) async fn handle_plugin_get_config(
         .core
         .call(move |core| core.plugin_config(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
-    result_value(PluginConfigResult { config })
+    result_value(config)
 }
 
 /// 保存插件配置：校验归一化、写盘并推送运行中实例。
@@ -293,7 +291,7 @@ pub(super) async fn handle_plugin_set_config(
             core.save_plugin_config(&parsed.workspace_id, &parsed.plugin_id, &parsed.config)
         })
         .await??;
-    result_value(PluginConfigResult { config })
+    result_value(config)
 }
 
 /// 删除私有插件：快照源码后删除代码与清单，数据保留。

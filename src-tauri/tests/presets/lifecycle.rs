@@ -123,9 +123,9 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(saved["ok"], true);
-    assert_eq!(saved["data"]["preset"]["preset_id"], "p-00");
-    assert_eq!(saved["data"]["preset"]["running"], false);
-    assert_eq!(saved["data"]["preset"]["running_place"], Value::Null);
+    assert_eq!(saved["data"]["preset_id"], "p-00");
+    assert_eq!(saved["data"]["running"], false);
+    assert_eq!(saved["data"]["running_place"], Value::Null);
 
     let listed = request(
         &mut host,
@@ -147,8 +147,8 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(opened_preset["ok"], true);
-    assert_eq!(opened_preset["data"]["preset"]["running"], true);
-    assert_eq!(opened_preset["data"]["preset"]["running_place"], "embedded");
+    assert_eq!(opened_preset["data"]["running"], true);
+    assert_eq!(opened_preset["data"]["running_place"], "embedded");
 
     // 批量启动不等待 ready：普通槽 alpha 与 Solo 槽 beta 依次创建令牌并立即唤醒。
     let instances = running_instances(&mut host, &host_token, 12).await?;
@@ -179,7 +179,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         }),
     )
     .await?;
-    assert_eq!(second["data"]["preset"]["preset_id"], "p-01");
+    assert_eq!(second["data"]["preset_id"], "p-01");
     let opened_second = request(
         &mut host,
         15,

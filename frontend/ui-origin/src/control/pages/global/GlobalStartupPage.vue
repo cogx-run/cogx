@@ -38,7 +38,7 @@ async function saveStartup(next: StartupPreferences): Promise<void> {
   pending.value = true;
   try {
     const result = await api.settings.update({ startup: next });
-    store.settings.value = result.settings;
+    store.settings.value = result;
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

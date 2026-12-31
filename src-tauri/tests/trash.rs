@@ -55,7 +55,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(deleted["ok"], true);
-    let entry = &deleted["data"]["entry"];
+    let entry = &deleted["data"];
     let trash_name = entry["trash_name"]
         .as_str()
         .map(|value| value.to_string())
@@ -96,7 +96,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(restored["ok"], true);
-    assert_eq!(restored["data"]["entry"]["original_path"], "notes/todo.md");
+    assert_eq!(restored["data"]["original_path"], "notes/todo.md");
     assert_eq!(
         fs::read(env.workspace.join("notes").join("todo.md"))?,
         b"hello"
@@ -120,7 +120,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "path": "notes/todo.md" }),
     )
     .await?;
-    let second_name = deleted_again["data"]["entry"]["trash_name"]
+    let second_name = deleted_again["data"]["trash_name"]
         .as_str()
         .map(|value| value.to_string())
         .unwrap_or_default();

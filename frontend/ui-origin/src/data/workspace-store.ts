@@ -108,7 +108,7 @@ export function createWorkspaceStore(
   async function fetchDock(): Promise<void> {
     try {
       const result = await api.dock.get({ workspace_id: workspaceId });
-      dock.value = result.dock;
+      dock.value = result;
     } catch (error) {
       notice.value = errorMessage(error);
     }

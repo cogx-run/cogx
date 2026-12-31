@@ -38,16 +38,14 @@ pub use params::{
 };
 pub use results::{
     AutostartResult, BackupDeleteResult, BackupListResult, BackupRestoreResult, CacheCleanResult,
-    DataCleanupResult, DataClearSiteDataResult, DataReportResult, DataResidualsResult,
-    DialogPickDirectoryResult, DialogPickFilesResult, DockResult, ImportClipboardResult,
-    ImportCommitResult, ImportFromPathsResult, ImportPrepareResult, LauncherListResult,
-    LauncherResult, LogFilterOptionsResult, MountSourceListResult, MountSourceResult, OkResult,
-    PermissionEntriesResult, PermissionListResult, PermissionRecordResult, PluginCategoryCounts,
-    PluginConfigResult, PluginInstanceListResult, PluginInstanceResult, PluginListResult,
-    PluginResult, PluginWindowResult, PresetListResult, PresetResult, RemovedResult,
-    ResolvedResult, SettingsResult, SystemProxyResult, ThemeListResult, ThemeResult,
-    ThemeScheduleResult, TrashEmptyResult, TrashEntryResult, UiListResult, WindowStateResult,
-    WorkspaceCollectionResult, WorkspaceListResult, WorkspacePathCheckResult, WorkspaceResult,
+    DataCleanupResult, DataClearSiteDataResult, DataResidualsResult, DialogPickDirectoryResult,
+    DialogPickFilesResult, ImportClipboardResult, ImportCommitResult, ImportFromPathsResult,
+    ImportPrepareResult, LauncherListResult, LogFilterOptionsResult, MountSourceListResult,
+    OkResult, PermissionEntriesResult, PermissionListResult, PluginCategoryCounts,
+    PluginInstanceListResult, PluginListResult, PluginWindowResult, PresetListResult,
+    RemovedResult, ResolvedResult, SystemProxyResult, ThemeListResult, TrashEmptyResult,
+    UiListResult, WindowStateResult, WorkspaceCollectionResult, WorkspaceListResult,
+    WorkspacePathCheckResult,
 };
 
 #[cfg(test)]

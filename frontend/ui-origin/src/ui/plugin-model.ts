@@ -204,7 +204,7 @@ export async function loadPluginUsageMap(
 ): Promise<Map<string, PluginUsageView>> {
   const result = await api.data.report({ workspace_id: workspaceId });
   const usageMap = new Map<string, PluginUsageView>();
-  for (const item of result.report.plugins) {
+  for (const item of result.plugins) {
     usageMap.set(item.plugin_id, item);
   }
   return usageMap;

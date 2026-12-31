@@ -78,7 +78,7 @@ export function useSidebarPreference(
   async function load(): Promise<void> {
     try {
       const result = await client.api.settings.get();
-      width.value = clampSidebarWidth(result.settings[config.widthKey]);
+      width.value = clampSidebarWidth(result[config.widthKey]);
     } catch {
       // 读取失败保持默认展开与默认宽度，不阻塞窗口。
     }

@@ -90,7 +90,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "record_usage": true }),
     )
     .await?;
-    let alpha = report["data"]["report"]["plugins"]
+    let alpha = report["data"]["plugins"]
         .as_array()
         .context("report plugins")?
         .iter()

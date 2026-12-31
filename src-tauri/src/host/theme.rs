@@ -15,8 +15,6 @@ use cogx_core::contract::ThemeDeleteParams;
 use cogx_core::contract::ThemeDetailParams;
 use cogx_core::contract::ThemeListParams;
 use cogx_core::contract::ThemeListResult;
-use cogx_core::contract::ThemeResult;
-use cogx_core::contract::ThemeScheduleResult;
 use cogx_core::contract::ThemeScheduleSaveParams;
 use cogx_core::contract::ThemeSelectParams;
 use cogx_core::contract::ThemeView;
@@ -185,7 +183,7 @@ pub(super) async fn handle_theme_schedule_save(
         .core
         .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
         .await??;
-    result_value(ThemeScheduleResult { schedule })
+    result_value(schedule)
 }
 
 /// `theme.clone`：把主题克隆到工作区私有目录并返回新主题资源。
@@ -197,7 +195,7 @@ pub(super) async fn handle_theme_clone(
         .core
         .call(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))
         .await??;
-    result_value(ThemeResult { theme })
+    result_value(theme)
 }
 
 /// `theme.delete`：删除全局或工作区私有主题，删除前自动备份并清空引用。

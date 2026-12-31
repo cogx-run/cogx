@@ -63,7 +63,7 @@ export function useWorkspaceFileOpen(
     ]);
     launchers.value = launcherResult.items;
     syncFileManagerName(launcherResult.items);
-    fileOpen.value = detail.workspace.preferences.file_open;
+    fileOpen.value = detail.preferences.file_open;
   }
 
   // 按标识顺序映射为启动器，缺失或去重后跳过。

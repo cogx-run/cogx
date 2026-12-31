@@ -146,7 +146,7 @@ export function createStoreSlices(
     try {
       const result = await api.dock.get({ workspace_id: workspaceId });
       if (state.selectedWorkspaceId.value === workspaceId) {
-        state.dock.value = result.dock;
+        state.dock.value = result;
       }
     } catch (error) {
       hooks.setNotice(errorMessage(error));
@@ -184,7 +184,7 @@ export function createStoreSlices(
   async function fetchSettings(): Promise<void> {
     try {
       const result = await api.settings.get();
-      state.settings.value = result.settings;
+      state.settings.value = result;
     } catch (error) {
       hooks.setNotice(errorMessage(error));
     }
