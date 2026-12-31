@@ -7,7 +7,6 @@ use cogx_core::contract::SystemAutostartSetParams;
 use cogx_core::contract::SystemProxyResult;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -28,9 +27,8 @@ pub(super) async fn handle_system_autostart_get(state: &Arc<ServerState>) -> any
 /// 开启或关闭开机自启；立即生效并返回最新状态。
 pub(super) async fn handle_system_autostart_set(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: SystemAutostartSetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: SystemAutostartSetParams = parse_params(params, "system.set_autostart")?;
     crate::platform::autostart::set_enabled(parsed.enabled)?;
     state.logger().log_system(
         "info",

@@ -14,16 +14,14 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 列出备份快照：可按工作区、类别与目标标识过滤。
 pub(super) async fn handle_backup_list(
     state: &ServerState,
-    params: Value,
+    parsed: BackupListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: BackupListParams = parse_params(params, "backup.list")?;
     let mut backups = state
         .core
         .call(move |core| {
@@ -82,9 +80,8 @@ fn backup_kind_rank(kind: BackupKind) -> u8 {
 /// 回退插件源码或主题到指定备份快照。
 pub(super) async fn handle_backup_restore(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: BackupRestoreParams,
 ) -> anyhow::Result<Value> {
-    let parsed: BackupRestoreParams = parse_params(params, "backup.restore")?;
     state
         .core
         .call(move |core| {
@@ -102,9 +99,8 @@ pub(super) async fn handle_backup_restore(
 /// 删除单份源码备份快照。
 pub(super) async fn handle_backup_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: BackupDeleteParams,
 ) -> anyhow::Result<Value> {
-    let parsed: BackupDeleteParams = parse_params(params, "backup.delete")?;
     state
         .core
         .call(move |core| {
@@ -122,9 +118,8 @@ pub(super) async fn handle_backup_delete(
 /// 清理过期备份：按保留条数或天数删除。
 pub(super) async fn handle_backup_cleanup(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: BackupCleanupParams,
 ) -> anyhow::Result<Value> {
-    let parsed: BackupCleanupParams = parse_params(params, "backup.cleanup")?;
     let result = state
         .core
         .call(move |core| {

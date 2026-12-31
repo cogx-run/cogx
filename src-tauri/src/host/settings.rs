@@ -7,7 +7,6 @@ use cogx_core::contract::SettingsResult;
 use cogx_core::contract::SettingsUpdateParams;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -20,9 +19,8 @@ pub(super) async fn handle_settings_get(state: &Arc<ServerState>) -> anyhow::Res
 /// 更新全局设置字段；写盘成功后返回最新设置，语言变化时同步刷新托盘与窗口。
 pub(super) async fn handle_settings_update(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: SettingsUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: SettingsUpdateParams = parse_params(params, "settings.update")?;
     let startup = parsed.startup;
     let exit_mode = parsed.exit_mode;
     let network_proxy = parsed.network_proxy;

@@ -12,7 +12,6 @@ use cogx_core::contract::host_api::{
 };
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -105,9 +104,8 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
 /// `launcher.unhide`：把指定程序启动器从隐藏列表移出，恢复出现在列表与下拉框中。
 pub(super) async fn handle_launcher_unhide(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LauncherIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LauncherIdParams = parse_params(params, "launcher.unhide")?;
     let launcher_id = parsed.launcher_id.clone();
     let removed = state
         .core
@@ -127,9 +125,8 @@ pub(super) async fn handle_launcher_unhide(
 /// `launcher.launch`：直接启动指定程序启动器（不附带文件或目录路径）。
 pub(super) async fn handle_launcher_launch(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LauncherLaunchParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LauncherLaunchParams = parse_params(params, "launcher.launch")?;
     let launcher_id = parsed.launcher_id.clone();
     let launchers = resolve_launchers(state, std::slice::from_ref(&launcher_id)).await?;
     let Some(launcher) = launchers
@@ -153,9 +150,8 @@ pub(super) async fn handle_launcher_launch(
 /// `launcher.add`：解析手动路径后交给 Core 落盘并返回解析后的记录。
 pub(super) async fn handle_launcher_add(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LauncherAddParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LauncherAddParams = parse_params(params, "launcher.add")?;
     let path = parsed.path.clone();
     let name = parsed.name.clone();
     let cache_dir = launcher_cache_dir(state);
@@ -182,9 +178,8 @@ pub(super) async fn handle_launcher_add(
 /// `launcher.update`：合并更新启动器名称、图标、参数与能力。
 pub(super) async fn handle_launcher_update(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LauncherUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LauncherUpdateParams = parse_params(params, "launcher.update")?;
     let launcher = state
         .core
         .call(move |core| core.launcher_update(&parsed))
@@ -203,9 +198,8 @@ pub(super) async fn handle_launcher_update(
 /// `launcher.delete`：删除手动或扫描到的启动器；内置项拒绝删除。
 pub(super) async fn handle_launcher_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LauncherIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LauncherIdParams = parse_params(params, "launcher.delete")?;
     let launcher_id = parsed.launcher_id.clone();
     let removed = state
         .core

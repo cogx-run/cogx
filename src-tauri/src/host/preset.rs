@@ -23,16 +23,14 @@ use cogx_core::contract::resolve_page;
 use cogx_core::runtime::workspace::PresetReopenStep;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区分屏预设：支持搜索、排序与分页。
 pub(super) async fn handle_preset_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetListParams = parse_params(params, "preset.list")?;
     let mut presets = state
         .core
         .call(move |core| core.list_presets(&parsed.workspace_id))
@@ -84,9 +82,8 @@ pub(super) async fn handle_preset_list(
 /// 读取单个分屏预设。
 pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetTargetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetTargetParams = parse_params(params, "preset.get")?;
     let preset_id = parsed.preset_id.clone();
     let workspace_id = parsed.workspace_id;
     let presets = state
@@ -104,9 +101,8 @@ pub(super) async fn handle_preset_detail(
 /// 新建或更新分屏预设。
 pub(super) async fn handle_preset_save(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetSaveParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetSaveParams = parse_params(params, "preset.save")?;
     let preset = state
         .core
         .call(move |core| core.save_preset(&parsed.workspace_id, parsed.preset))
@@ -117,9 +113,8 @@ pub(super) async fn handle_preset_save(
 /// 删除分屏预设。
 pub(super) async fn handle_preset_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetTargetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetTargetParams = parse_params(params, "preset.delete")?;
     let removed = state
         .core
         .call(move |core| core.delete_preset(&parsed.workspace_id, &parsed.preset_id))
@@ -130,9 +125,8 @@ pub(super) async fn handle_preset_delete(
 /// 按目标模式运行分屏预设：缺省沿用保存模式，wallpaper 走全局槽位轮转。
 pub(super) async fn handle_preset_run(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetRunParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetRunParams = parse_params(params, "preset.run")?;
     let monitors = if parsed.mode == Some(cogx_core::contract::PluginMode::Wallpaper) {
         crate::platform::display::list_monitors(state.app_handle.as_ref())
     } else {
@@ -151,9 +145,8 @@ pub(super) async fn handle_preset_run(
 /// 关闭分屏预设：撤销预设能力、终止槽位插件并返回最新预设视图。
 pub(super) async fn handle_preset_close(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetTargetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetTargetParams = parse_params(params, "preset.close")?;
     let preset = state
         .core
         .call(move |core| core.close_preset(&parsed.workspace_id, &parsed.preset_id))
@@ -164,9 +157,8 @@ pub(super) async fn handle_preset_close(
 /// 槽位占位页【在此处重新打开】：已运行则先弹确认窗，确认后保留令牌重启到该槽位。
 pub(super) async fn handle_preset_reopen_slot(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PresetSlotParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PresetSlotParams = parse_params(params, "preset.reopen")?;
     let workspace_id = parsed.workspace_id;
     let preset_id = parsed.preset_id;
     let plugin_id = parsed.plugin_id;

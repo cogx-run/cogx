@@ -9,16 +9,14 @@ use cogx_core::contract::WallpaperListResult;
 use cogx_core::contract::WallpaperUpdateParams;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 读取全局显示器槽位列表：枚举当前显示器并交给 Core 合并配置与运行状态。
 pub(super) async fn handle_wallpaper_list(
     state: &Arc<ServerState>,
-    params: Value,
+    _parsed: WallpaperListParams,
 ) -> anyhow::Result<Value> {
-    let _parsed: WallpaperListParams = parse_params(params, "wallpaper.list")?;
     let result = list_result(state).await?;
     result_value(result)
 }
@@ -26,9 +24,8 @@ pub(super) async fn handle_wallpaper_list(
 /// 保存指定显示器槽位目标；更换或清空时停止当前壁纸；返回最新槽位列表。
 pub(super) async fn handle_wallpaper_update(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WallpaperUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WallpaperUpdateParams = parse_params(params, "wallpaper.update")?;
     let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
     if !monitors
         .iter()
@@ -49,9 +46,8 @@ pub(super) async fn handle_wallpaper_update(
 /// 在指定显示器启动已选中的壁纸目标。
 pub(super) async fn handle_wallpaper_start(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WallpaperDisplayParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WallpaperDisplayParams = parse_params(params, "wallpaper.start")?;
     let monitors = crate::platform::display::list_monitors(state.app_handle.as_ref());
     if !monitors
         .iter()
@@ -71,9 +67,8 @@ pub(super) async fn handle_wallpaper_start(
 /// 停止指定显示器的壁纸，保留槽位选择；返回最新槽位列表。
 pub(super) async fn handle_wallpaper_stop(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WallpaperDisplayParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WallpaperDisplayParams = parse_params(params, "wallpaper.stop")?;
     let display_id = parsed.display_id;
     state
         .core

@@ -10,9 +10,11 @@ use cogx_core::contract::DataCleanupResult;
 use cogx_core::contract::DataClearSiteDataResult;
 use cogx_core::contract::DataReportParams;
 use cogx_core::contract::DataReportResult;
+use cogx_core::contract::DataResidualsParams;
 use cogx_core::contract::DataResidualsResult;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
+use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::ResidualEntryView;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::SortRule;
@@ -28,8 +30,6 @@ use cogx_core::runtime::workspace::build_data_report;
 use cogx_core::runtime::workspace::build_residual_report;
 use serde_json::Value;
 
-use super::params::parse_workspace_plugin;
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -37,9 +37,8 @@ use crate::state::ServerState;
 /// 仅在 `record_usage` 为真时写入 usage 快照日志，普通读取不产生写盘副作用。
 pub(super) async fn handle_data_report(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DataReportParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DataReportParams = parse_params(params, "data.report")?;
     let workspace_id = parsed.workspace_id;
     let snapshot = {
         let workspace_id = workspace_id.clone();
@@ -119,9 +118,8 @@ pub(super) async fn handle_data_report(
 /// 扫描工作区残留数据（未添加到工作区插件的存储、授权、配置与备份）。
 pub(super) async fn handle_data_residuals(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DataResidualsParams,
 ) -> anyhow::Result<Value> {
-    let parsed: cogx_core::contract::DataResidualsParams = parse_params(params, "data.residuals")?;
     let workspace_id = parsed.workspace_id;
     let snapshot_workspace = workspace_id.clone();
     let snapshot = state
@@ -180,9 +178,8 @@ pub(super) async fn handle_data_residuals(
 /// 合并清理入口：按目标选择重置配置、删除数据、清除授权或清理全部残留。
 pub(super) async fn handle_data_cleanup(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceCleanupParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceCleanupParams = parse_params(params, "data.cleanup")?;
     let target = parsed.target;
     if target == WorkspaceCleanupTarget::All {
         let outcome = cleanup_residuals(state, &parsed.workspace_id).await?;
@@ -222,9 +219,10 @@ pub(super) async fn handle_data_cleanup(
 /// 清除单个 Weblet 插件按工作区隔离的站点数据 profile；先结束运行实例再清理。
 pub(super) async fn handle_data_clear_site_data(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let (workspace_id, plugin_id) = parse_workspace_plugin(params, "data.clear_site_data")?;
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
     {
         let check_workspace = workspace_id.clone();
         let check_plugin = plugin_id.clone();

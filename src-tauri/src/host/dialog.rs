@@ -19,7 +19,6 @@ use cogx_core::plugin_domain;
 use serde_json::Value;
 use serde_json::json;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
@@ -27,9 +26,8 @@ use crate::window::WindowRequest;
 /// 弹出系统原生消息框；供宿主页面与启动/崩溃提示共用。
 pub(super) async fn handle_dialog_native_alert(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DialogNativeAlertParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DialogNativeAlertParams = parse_params(params, "dialog.alert")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -58,9 +56,8 @@ pub(super) async fn handle_dialog_native_alert(
 /// 调用系统原生文件夹选择器，返回用户选中的目录绝对路径；取消返回 null。
 pub(super) async fn handle_dialog_pick_directory(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DialogPickDirectoryParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DialogPickDirectoryParams = parse_params(params, "dialog.pick_directory")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -75,9 +72,8 @@ pub(super) async fn handle_dialog_pick_directory(
 /// `dialog.pick_files`：打开系统原生文件选择器，返回选中文件的绝对路径列表。
 pub(super) async fn handle_dialog_pick_files(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DialogPickFilesParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DialogPickFilesParams = parse_params(params, "dialog.pick_files")?;
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(
             ErrorCode::NotSupported,
@@ -98,9 +94,8 @@ pub(super) async fn handle_dialog_pick_files(
 pub(super) async fn handle_dialog_resolve(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    params: Value,
+    parsed: DialogResolveParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DialogResolveParams = parse_params(params, "dialog.resolve")?;
     match parsed {
         DialogResolveParams::Notify {
             notification_id,

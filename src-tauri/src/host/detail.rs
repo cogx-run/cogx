@@ -9,16 +9,14 @@ use cogx_core::contract::host_api::DetailOpenParams;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// `detail.open`：打开插件详情、分屏预设编辑或说明书独立窗口。
 pub(super) async fn handle_detail_open(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: DetailOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: DetailOpenParams = parse_params(params, "view.open_detail")?;
     let kind = parsed.kind;
     let target_id = parsed.target_id.trim().to_string();
     if kind != DetailKind::Preset && target_id.is_empty() {

@@ -6,7 +6,6 @@ use cogx_core::contract::OkResult;
 use cogx_core::contract::WindowDevtoolsOpenParams;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
@@ -15,9 +14,8 @@ use crate::window::WindowRequest;
 pub(super) async fn handle_window_devtools_open(
     state: &Arc<ServerState>,
     identity: &cogx_core::identity::TokenIdentity,
-    params: Value,
+    parsed: WindowDevtoolsOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WindowDevtoolsOpenParams = parse_params(params, "window.open_devtools")?;
     let label = match parsed
         .window_label
         .as_deref()

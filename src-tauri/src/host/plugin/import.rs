@@ -29,16 +29,14 @@ use cogx_core::time::now_unix_ms;
 use serde_json::Value;
 use serde_json::json;
 
-use crate::host::parse_params;
 use crate::host::result_value;
 use crate::state::ServerState;
 
 /// 准备暂存会话：zip 解压到 `content/` 并返回候选预览，进度通过宿主推送更新。
 pub(crate) async fn handle_import_prepare_staging(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ImportPrepareParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportPrepareParams = parse_params(params, "import.prepare")?;
     validate_staging_id(&parsed.staging_id)?;
     let staging_id = parsed.staging_id;
     let before = load_session_meta(&state.import_root, &staging_id)?;
@@ -121,9 +119,8 @@ pub(crate) async fn handle_import_prepare_staging(
 /// 批量导入暂存会话到指定工作区：串行执行，逐项返回成功/失败结果并推送进度。
 pub(crate) async fn handle_import_commit(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ImportCommitParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportCommitParams = parse_params(params, "import.commit")?;
     let workspace_id = parsed.workspace_id;
     for staging_id in &parsed.staging_ids {
         validate_staging_id(staging_id)?;
@@ -199,9 +196,8 @@ pub(crate) async fn handle_import_clipboard(state: &Arc<ServerState>) -> anyhow:
 /// `import.prepare` 与 `import.commit`。
 pub(crate) async fn handle_import_from_paths(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ImportFromPathsParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ImportFromPathsParams = parse_params(params, "import.from_paths")?;
     if parsed.paths.is_empty() {
         return Err(CogxError::invalid_argument("paths must not be empty").into());
     }

@@ -12,16 +12,14 @@ use cogx_core::contract::CacheListParams;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 分页列出导入会话与缓存总占用；排序、分页与统计均由 Core 完成。
 pub(super) async fn handle_cache_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: CacheListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: CacheListParams = parse_params(params, "cache.list")?;
     let window = resolve_page(parsed.page, parsed.page_size);
     let cache_root = state.cache_root.clone();
     let import_root = state.import_root.clone();
@@ -45,9 +43,8 @@ pub(super) async fn handle_cache_list(
 /// 清理指定导入会话、程序启动器扫描缓存，或清空整个缓存目录。
 pub(super) async fn handle_cache_clean(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: CacheCleanParams,
 ) -> anyhow::Result<Value> {
-    let parsed: CacheCleanParams = parse_params(params, "cache.clean")?;
     if !parsed.clear_all && !parsed.clear_launchers && parsed.staging_ids.is_empty() {
         return Err(CogxError::invalid_argument(
             "cache.clean requires staging_ids, clear_launchers or clear_all",

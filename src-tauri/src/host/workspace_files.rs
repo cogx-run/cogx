@@ -18,7 +18,6 @@ use cogx_core::contract::host_api::WorkspaceTabsReorderParams;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -77,9 +76,8 @@ async fn resolve_workspace_file(
 /// `workspace.files.list`：列出指定工作区目录的单层内容。
 pub(super) async fn handle_workspace_files_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileListParams = parse_params(params, "file.list")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -92,9 +90,8 @@ pub(super) async fn handle_workspace_files_list(
 /// `workspace.files.read`：读取工作区文件的只读预览。
 pub(super) async fn handle_workspace_files_read(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileReadParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileReadParams = parse_params(params, "file.read")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -107,9 +104,8 @@ pub(super) async fn handle_workspace_files_read(
 /// `workspace.files.search`：搜索工作区文件名与文本内容。
 pub(super) async fn handle_workspace_files_search(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileSearchParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileSearchParams = parse_params(params, "file.search")?;
     let workspace_id = parsed.workspace_id;
     let query = parsed.query;
     let limit = parsed.limit;
@@ -123,9 +119,8 @@ pub(super) async fn handle_workspace_files_search(
 /// `workspace.files.open`：由 Rust 解析文件处理器、打开或激活文件标签页并推送变化。
 pub(super) async fn handle_workspace_files_open(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "file.open")?;
     let workspace_id = parsed.workspace_id;
     let path = parsed.path;
     let result = state
@@ -138,9 +133,8 @@ pub(super) async fn handle_workspace_files_open(
 /// `workspace.files.open_with`：用指定启动器或系统默认程序打开工作区文件。
 pub(super) async fn handle_workspace_files_open_with(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileOpenWithParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenWithParams = parse_params(params, "file.open_with")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
         resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
@@ -174,9 +168,8 @@ pub(super) async fn handle_workspace_files_open_with(
 /// `workspace.files.open_window`：请求窗口层打开独立文件预览窗口。
 pub(super) async fn handle_workspace_files_open_window(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "view.open_preview")?;
     let workspace_id = parsed.workspace_id.clone();
     let (_resolved, name) =
         resolve_workspace_file(state, workspace_id.clone(), &parsed.path).await?;
@@ -206,9 +199,8 @@ pub(super) async fn handle_workspace_files_open_window(
 /// `workspace.files.reveal`：在系统文件管理器中显示并选中工作区文件。
 pub(super) async fn handle_workspace_files_reveal(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceFileOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceFileOpenParams = parse_params(params, "file.reveal")?;
     let workspace_id = parsed.workspace_id.clone();
     let (resolved, _name) =
         resolve_workspace_entry(state, workspace_id.clone(), &parsed.path, false).await?;
@@ -227,9 +219,8 @@ pub(super) async fn handle_workspace_files_reveal(
 /// `workspace.tabs.list`：读取工作区标签页列表与当前激活项。
 pub(super) async fn handle_workspace_tabs_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "tab.list")?;
     let workspace_id = parsed.workspace_id;
     let result = state
         .core
@@ -241,9 +232,8 @@ pub(super) async fn handle_workspace_tabs_list(
 /// `workspace.tabs.activate`：激活工作区指定标签页并推送变化。
 pub(super) async fn handle_workspace_tabs_activate(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceTabTargetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabTargetParams = parse_params(params, "tab.activate")?;
     let workspace_id = parsed.workspace_id;
     let tab_id = parsed.tab_id;
     let result = state
@@ -256,9 +246,8 @@ pub(super) async fn handle_workspace_tabs_activate(
 /// `workspace.tabs.close`：关闭工作区指定标签页并推送变化。
 pub(super) async fn handle_workspace_tabs_close(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceTabTargetParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabTargetParams = parse_params(params, "tab.close")?;
     let workspace_id = parsed.workspace_id;
     let tab_id = parsed.tab_id;
     let result = state
@@ -271,9 +260,8 @@ pub(super) async fn handle_workspace_tabs_close(
 /// `workspace.tabs.reorder`：调整标签页顺序（仅内存）并推送变化。
 pub(super) async fn handle_workspace_tabs_reorder(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceTabsReorderParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabsReorderParams = parse_params(params, "tab.reorder")?;
     let workspace_id = parsed.workspace_id;
     let tab_ids = parsed.tab_ids;
     let result = state
@@ -286,9 +274,8 @@ pub(super) async fn handle_workspace_tabs_reorder(
 /// `workspace.tabs.close_all`：关闭工作区全部标签页（含文件预览）并推送变化。
 pub(super) async fn handle_workspace_tabs_close_all(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceTabsCloseAllParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceTabsCloseAllParams = parse_params(params, "tab.close_all")?;
     let workspace_id = parsed.workspace_id;
     let result = state
         .core

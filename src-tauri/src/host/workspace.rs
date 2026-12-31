@@ -27,16 +27,14 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区及打开状态：支持按名称/短 ID/路径搜索，按登记顺序、名称、短 ID 或最近打开时间排序与分页。
 pub(super) async fn handle_workspace_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceListParams = parse_params(params, "workspace.list")?;
     let mut workspaces = state.core.call(|core| core.list_workspaces()).await??;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         workspaces.retain(|workspace| {
@@ -97,9 +95,8 @@ pub(super) async fn handle_workspace_list(
 /// 读取单个工作区资源。
 pub(super) async fn handle_workspace_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.get")?;
     let workspace_id = parsed.workspace_id;
     let workspace = state
         .core
@@ -118,9 +115,8 @@ pub(super) async fn handle_workspace_detail(
 /// 检查工作区目录是否可用于登记。
 pub(super) async fn handle_workspace_check_path(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspacePathCheckParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspacePathCheckParams = parse_params(params, "workspace.check_path")?;
     let path = parsed.path;
     let result: WorkspacePathCheckResult = state
         .core
@@ -132,9 +128,8 @@ pub(super) async fn handle_workspace_check_path(
 /// 登记工作区目录并初始化 `.cogx/`。
 pub(super) async fn handle_workspace_create(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceCreateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceCreateParams = parse_params(params, "workspace.create")?;
     let workspace = state
         .core
         .call(move |core| core.register_workspace(&parsed.path, parsed.name.as_deref()))
@@ -145,9 +140,8 @@ pub(super) async fn handle_workspace_create(
 /// 打开指定工作区并加载运行时。
 pub(super) async fn handle_workspace_open(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.open")?;
     let workspace_id = parsed.workspace_id;
     let workspace = state
         .core
@@ -159,9 +153,8 @@ pub(super) async fn handle_workspace_open(
 /// 合并更新工作区信息与偏好：只改传入的字段，返回最新工作区资源。
 pub(super) async fn handle_workspace_set(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceUpdateParams = parse_params(params, "workspace.update")?;
     let workspace = state
         .core
         .call(move |core| core.update_workspace(&parsed))
@@ -172,9 +165,8 @@ pub(super) async fn handle_workspace_set(
 /// 关闭指定工作区主窗；不关闭 Solo、独立预设与独立 Dock 等独立窗口。
 pub(super) async fn handle_workspace_close(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceCloseParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceCloseParams = parse_params(params, "workspace.close")?;
     let workspace_id = parsed.workspace_id;
     let stop_plugins = parsed.stop_plugins.unwrap_or(false);
     let workspace = state
@@ -187,9 +179,8 @@ pub(super) async fn handle_workspace_close(
 /// 注销工作区：移除索引并回收短 ID，磁盘文件保留。
 pub(super) async fn handle_workspace_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.delete")?;
     let workspace_id = parsed.workspace_id;
     state
         .core
@@ -201,9 +192,8 @@ pub(super) async fn handle_workspace_delete(
 /// 移动工作区目录并更新索引。
 pub(super) async fn handle_workspace_move(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspacePathParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspacePathParams = parse_params(params, "workspace.move")?;
     let workspace = state
         .core
         .call(move |core| core.move_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
@@ -214,9 +204,8 @@ pub(super) async fn handle_workspace_move(
 /// 重新定位失效工作区。
 pub(super) async fn handle_workspace_relocate(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspacePathParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspacePathParams = parse_params(params, "workspace.relocate")?;
     let workspace = state
         .core
         .call(move |core| core.relocate_workspace(&parsed.workspace_id, Path::new(&parsed.path)))
@@ -227,9 +216,8 @@ pub(super) async fn handle_workspace_relocate(
 /// 重排工作区顺序；数组顺序即启动顺序。
 pub(super) async fn handle_workspace_reorder(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceReorderParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceReorderParams = parse_params(params, "workspace.reorder")?;
     let workspaces = state
         .core
         .call(move |core| core.reorder_workspaces(&parsed.workspace_ids))
@@ -240,9 +228,8 @@ pub(super) async fn handle_workspace_reorder(
 /// 用工作区设置的程序（可多选）打开工作区目录。
 pub(super) async fn handle_workspace_open_dir(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WorkspaceIdParams = parse_params(params, "workspace.open_dir")?;
     let workspace_id = parsed.workspace_id;
     let record = state
         .core

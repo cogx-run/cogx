@@ -15,16 +15,14 @@ use cogx_core::contract::LogOpenDirParams;
 use cogx_core::contract::OkResult;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 分页查询日志：按时间倒序返回匹配记录，由 Rust 完成筛选与分页。
 pub(super) async fn handle_log_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LogListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LogListParams = parse_params(params, "log.list")?;
     let filter = LogFilter::from_input(LogFilterInput::from(&parsed))?;
     let page = parsed.page.unwrap_or(1).max(1) as usize;
     let page_size = parsed.page_size.unwrap_or(30).clamp(1, 1000) as usize;
@@ -40,9 +38,8 @@ pub(super) async fn handle_log_list(
 /// 导出当前筛选结果到 `<logs>/exports/` 下的 JSONL 文件。
 pub(super) async fn handle_log_export(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LogExportParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LogExportParams = parse_params(params, "log.export")?;
     let filter = LogFilter::from_input(LogFilterInput::from(&parsed))?;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || {
@@ -92,9 +89,8 @@ pub(super) async fn handle_log_filters(state: &Arc<ServerState>) -> anyhow::Resu
 /// 在系统文件管理器中打开日志存储目录或导出目录。
 pub(super) async fn handle_log_open_dir(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LogOpenDirParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LogOpenDirParams = parse_params(params, "log.reveal")?;
     let directory = match parsed.target.unwrap_or_default() {
         LogDirTarget::Root => state.logger().root().to_path_buf(),
         LogDirTarget::Exports => state.logger().root().join(LOG_DIR_EXPORTS),
@@ -107,9 +103,8 @@ pub(super) async fn handle_log_open_dir(
 /// 按完整筛选条件逐条清理日志。
 pub(super) async fn handle_log_cleanup(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: LogCleanupParams,
 ) -> anyhow::Result<Value> {
-    let parsed: LogCleanupParams = parse_params(params, "log.cleanup")?;
     let filter = LogFilter::from_input(LogFilterInput::from(&parsed))?;
     let task_state = Arc::clone(state);
     let result = tokio::task::spawn_blocking(move || task_state.logger().cleanup_logs(&filter))

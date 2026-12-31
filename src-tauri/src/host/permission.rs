@@ -23,16 +23,14 @@ use cogx_core::contract::resolve_page;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区全部已落盘授权记录。
 pub(super) async fn handle_permission_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PermissionListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionListParams = parse_params(params, "permission.list")?;
     let workspace_id = parsed.workspace_id;
     let mut records = state
         .core
@@ -67,9 +65,8 @@ pub(super) async fn handle_permission_list(
 /// 读取插件的当前授权记录；未登记时返回默认记录。
 pub(super) async fn handle_permission_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "permission.get")?;
     let record = state
         .core
         .call(move |core| core.read_permission_record(&parsed.workspace_id, &parsed.plugin_id))
@@ -80,9 +77,8 @@ pub(super) async fn handle_permission_detail(
 /// 列出授权文件树的直接子项（不含点开头项）。
 pub(super) async fn handle_permission_list_entries(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PermissionPathParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionPathParams = parse_params(params, "permission.entries")?;
     let entries = state
         .core
         .call(move |core| {
@@ -96,9 +92,8 @@ pub(super) async fn handle_permission_list_entries(
 /// 打开指定插件的独立授权弹窗。
 pub(super) async fn handle_permission_open_dialog(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "view.open_permission")?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     state
@@ -117,9 +112,8 @@ pub(super) async fn handle_permission_open_dialog(
 /// 保存完整授权记录：一次性校验落盘并返回归一化后的最新记录。
 pub(super) async fn handle_permission_save(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PermissionSaveParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PermissionSaveParams = parse_params(params, "permission.save")?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     let record = parsed.record;

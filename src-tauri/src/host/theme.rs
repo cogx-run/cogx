@@ -32,16 +32,14 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
 /// `theme.list`：返回当前作用域可见的主题资源，支持搜索、排序与分页。
 pub(super) async fn handle_theme_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeListParams = parse_params(params, "theme.list")?;
     let (mut themes, base_preview) = state
         .core
         .call(move |core| {
@@ -103,9 +101,8 @@ pub(super) async fn handle_theme_list(
 /// `theme.detail`：读取主题资源与说明书原文。
 pub(super) async fn handle_theme_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeDetailParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeDetailParams = parse_params(params, "theme.get")?;
     let detail = state
         .core
         .call(move |core| core.theme_detail(parsed.workspace_id.as_ref(), &parsed.theme_id))
@@ -116,9 +113,8 @@ pub(super) async fn handle_theme_detail(
 /// `theme.select`：设置控制中心或工作区主题；空字符串表示清空。
 pub(super) async fn handle_theme_select(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeSelectParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeSelectParams = parse_params(params, "theme.select")?;
     state
         .core
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
@@ -129,9 +125,8 @@ pub(super) async fn handle_theme_select(
 /// `theme.context.update`：宿主窗口上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
 pub(super) async fn handle_theme_context_update(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeContextUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeContextUpdateParams = parse_params(params, "view.theme_context")?;
     if !matches!(parsed.domain.as_str(), "global" | "workshop" | "workspace") {
         return Err(CogxError::invalid_argument(format!(
             "unsupported control domain: {}",
@@ -184,9 +179,8 @@ pub(super) async fn handle_theme_context_update(
 /// `theme.schedule.save`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
 pub(super) async fn handle_theme_schedule_save(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeScheduleSaveParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeScheduleSaveParams = parse_params(params, "theme.save_schedule")?;
     let schedule = state
         .core
         .call(move |core| core.set_theme_schedule(parsed.workspace_id.as_ref(), parsed.schedule))
@@ -197,9 +191,8 @@ pub(super) async fn handle_theme_schedule_save(
 /// `theme.clone`：把主题克隆到工作区私有目录并返回新主题资源。
 pub(super) async fn handle_theme_clone(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeCloneParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeCloneParams = parse_params(params, "theme.clone")?;
     let theme = state
         .core
         .call(move |core| core.clone_theme(&parsed.workspace_id, &parsed.theme_id))
@@ -210,9 +203,8 @@ pub(super) async fn handle_theme_clone(
 /// `theme.delete`：删除全局或工作区私有主题，删除前自动备份并清空引用。
 pub(super) async fn handle_theme_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ThemeDeleteParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ThemeDeleteParams = parse_params(params, "theme.delete")?;
     state
         .core
         .call(move |core| core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id))
@@ -223,9 +215,8 @@ pub(super) async fn handle_theme_delete(
 /// `ui.list`：列出内置与全局 UI 资源，支持搜索、排序与分页。
 pub(super) async fn handle_ui_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: UiListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: UiListParams = parse_params(params, "interface.list")?;
     let mut uis = state.core.call(|core| core.list_uis()).await?;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         uis.retain(|ui| {
@@ -273,9 +264,8 @@ pub(super) async fn handle_ui_list(
 /// `ui.detail`：读取 UI 资源与说明书原文。
 pub(super) async fn handle_ui_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: UiDetailParams,
 ) -> anyhow::Result<Value> {
-    let parsed: UiDetailParams = parse_params(params, "interface.get")?;
     let detail = state
         .core
         .call(move |core| core.ui_detail(&parsed.ui_id))
@@ -286,9 +276,8 @@ pub(super) async fn handle_ui_detail(
 /// `ui.select`：切换 UI；成功后切换 host_root 并重载所有窗口，失败时弹系统提示并回落内置 UI。
 pub(super) async fn handle_ui_select(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: UiSelectParams,
 ) -> anyhow::Result<Value> {
-    let parsed: UiSelectParams = parse_params(params, "interface.select")?;
     let ui_id = parsed.ui_id;
     let select_id = ui_id.clone();
     match state

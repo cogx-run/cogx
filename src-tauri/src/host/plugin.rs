@@ -27,7 +27,6 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -74,9 +73,8 @@ fn plugin_category(plugin: &PluginView) -> &'static str {
 /// 列出工作区插件资源：筛选、排序与分页在 Rust 端完成，同时返回全部插件来源供筛选使用。
 pub(super) async fn handle_plugin_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginListParams = parse_params(params, "plugin.list")?;
     let mut plugins = state
         .core
         .call(move |core| core.list_plugins(&parsed.workspace_id))
@@ -185,9 +183,8 @@ pub(super) async fn handle_plugin_list(
 /// 读取插件详情：原始资源加说明书原文。
 pub(super) async fn handle_plugin_detail(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.get")?;
     let detail = state
         .core
         .call(move |core| core.plugin_detail(&parsed.workspace_id, &parsed.plugin_id))
@@ -198,9 +195,8 @@ pub(super) async fn handle_plugin_detail(
 /// 合并更新插件状态与偏好：只处理传入的字段，返回最新插件资源。
 pub(super) async fn handle_plugin_set(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginUpdateParams = parse_params(params, "plugin.update")?;
     let plugin = state
         .core
         .call(move |core| core.update_plugin(&parsed.workspace_id, &parsed.plugin_id, &parsed))
@@ -211,9 +207,8 @@ pub(super) async fn handle_plugin_set(
 /// 按目标模式运行插件：Rust 统一处理首次启动、聚焦、形态切换与壁纸槽位轮转。
 pub(super) async fn handle_plugin_run(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginRunParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginRunParams = parse_params(params, "plugin.run")?;
     let monitors = if parsed.mode == Some(PluginMode::Wallpaper) {
         crate::platform::display::list_monitors(state.app_handle.as_ref())
     } else {
@@ -232,9 +227,8 @@ pub(super) async fn handle_plugin_run(
 /// 按当前或指定形态彻底重启插件实例：关闭旧展示面、重读磁盘数据后重新启动。
 pub(super) async fn handle_plugin_restart(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginRestartParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginRestartParams = parse_params(params, "plugin.restart")?;
     let monitors = if parsed.mode == Some(PluginMode::Wallpaper) {
         crate::platform::display::list_monitors(state.app_handle.as_ref())
     } else {
@@ -253,9 +247,8 @@ pub(super) async fn handle_plugin_restart(
 /// 关闭插件实例，添加到工作区与启用状态保持不变。
 pub(super) async fn handle_plugin_close(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.close")?;
     state
         .core
         .call(move |core| core.close_plugin(&parsed.workspace_id, &parsed.plugin_id))
@@ -266,9 +259,8 @@ pub(super) async fn handle_plugin_close(
 /// 克隆插件为新的本地插件；内置插件拒绝克隆。
 pub(super) async fn handle_plugin_clone(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginCloneParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginCloneParams = parse_params(params, "plugin.clone")?;
     let plugin = state
         .core
         .call(move |core| {
@@ -281,9 +273,8 @@ pub(super) async fn handle_plugin_clone(
 /// 读取插件配置当前生效值；配置 schema 从插件详情的 meta.config 读取。
 pub(super) async fn handle_plugin_get_config(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.get_config")?;
     let (config, _schema) = state
         .core
         .call(move |core| core.plugin_config(&parsed.workspace_id, &parsed.plugin_id))
@@ -294,9 +285,8 @@ pub(super) async fn handle_plugin_get_config(
 /// 保存插件配置：校验归一化、写盘并推送运行中实例。
 pub(super) async fn handle_plugin_set_config(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginConfigSaveParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginConfigSaveParams = parse_params(params, "plugin.save_config")?;
     let config = state
         .core
         .call(move |core| {
@@ -309,9 +299,8 @@ pub(super) async fn handle_plugin_set_config(
 /// 删除私有插件：快照源码后删除代码与清单，数据保留。
 pub(super) async fn handle_plugin_delete(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.delete")?;
     state
         .core
         .call(move |core| core.delete_plugin(&parsed.workspace_id, &parsed.plugin_id))
@@ -322,9 +311,8 @@ pub(super) async fn handle_plugin_delete(
 /// 在系统文件管理器中打开私有插件源码目录。
 pub(super) async fn handle_plugin_open_source_dir(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "plugin.reveal")?;
     let directory = state
         .core
         .call(move |core| core.plugin_source_directory(&parsed.workspace_id, &parsed.plugin_id))

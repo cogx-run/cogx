@@ -17,7 +17,6 @@ use serde_json::json;
 use tauri::Manager;
 use tauri::WebviewWindow;
 
-use super::parse_params;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -41,7 +40,6 @@ fn current_window(
 pub(super) async fn handle_window_minimize(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    _params: Value,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
     window
@@ -54,7 +52,6 @@ pub(super) async fn handle_window_minimize(
 pub(super) async fn handle_window_toggle_maximize(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    _params: Value,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
     let maximized = window
@@ -82,7 +79,6 @@ pub(super) async fn handle_window_toggle_maximize(
 pub(super) async fn handle_window_close(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    _params: Value,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
     window
@@ -95,7 +91,6 @@ pub(super) async fn handle_window_close(
 pub(super) async fn handle_window_start_dragging(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    _params: Value,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
     window
@@ -110,10 +105,8 @@ pub(super) async fn handle_window_start_dragging(
 pub(super) async fn handle_window_start_resize_dragging(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    params: Value,
+    parsed: WindowStartResizeDraggingParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WindowStartResizeDraggingParams =
-        parse_params(params, "window.start_resize_dragging")?;
     let direction = resize_direction(parsed.direction);
     let webview_window = current_window(state, identity)?;
     webview_window
@@ -142,9 +135,8 @@ fn resize_direction(direction: WindowResizeDirection) -> tauri_runtime::ResizeDi
 pub(super) async fn handle_window_set_always_on_top(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    params: Value,
+    parsed: WindowAlwaysOnTopParams,
 ) -> anyhow::Result<Value> {
-    let parsed: WindowAlwaysOnTopParams = parse_params(params, "window.set_always_on_top")?;
     let window = current_window(state, identity)?;
     window
         .set_always_on_top(parsed.always_on_top)
@@ -156,7 +148,6 @@ pub(super) async fn handle_window_set_always_on_top(
 pub(super) async fn handle_window_state(
     state: &Arc<ServerState>,
     identity: &TokenIdentity,
-    _params: Value,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
     let maximized = window
@@ -211,9 +202,8 @@ pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> any
 /// 控制中心已打开时同时推送一次 `theme.links_changed`，避免沿用上一次的全局主题。
 pub(super) async fn handle_window_open_control_settings(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: ControlSettingsOpenParams,
 ) -> anyhow::Result<Value> {
-    let parsed: ControlSettingsOpenParams = parse_params(params, "view.open_control_settings")?;
     let panel = parsed.panel.unwrap_or_else(|| "prefs".to_string());
     let workspace_id = parsed.workspace_id.clone();
     {

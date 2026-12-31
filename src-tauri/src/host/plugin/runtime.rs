@@ -21,16 +21,14 @@ use cogx_core::contract::resolve_page;
 use cogx_core::window_state::SoloAppearancePatch;
 use serde_json::Value;
 
-use super::super::parse_params;
 use super::super::result_value;
 use crate::state::ServerState;
 
 /// 列出工作区运行中的插件实例：支持搜索、排序与分页。
 pub(crate) async fn handle_plugin_instances_list(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginInstanceListParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginInstanceListParams = parse_params(params, "instance.list")?;
     let mut instances = state
         .core
         .call(move |core| core.list_running_plugins(&parsed.workspace_id))
@@ -104,9 +102,8 @@ pub(crate) async fn handle_plugin_instances_list(
 /// 读取插件 Solo 窗口外观设置与可选运行中快照。
 pub(crate) async fn handle_plugin_window_get(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "instance.get_window")?;
     let (state_value, instance) = state
         .core
         .call(move |core| core.plugin_window_state(&parsed.workspace_id, &parsed.plugin_id))
@@ -120,9 +117,8 @@ pub(crate) async fn handle_plugin_window_get(
 /// 更新插件 Solo 窗口外观设置：写盘并在运行中 Solo 实例上实时应用。
 pub(crate) async fn handle_plugin_window_update(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginWindowUpdateParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginWindowUpdateParams = parse_params(params, "instance.set_window")?;
     let patch = SoloAppearancePatch {
         always_on_top: parsed.always_on_top,
         click_through: parsed.click_through,
@@ -143,9 +139,8 @@ pub(crate) async fn handle_plugin_window_update(
 /// 把 Solo/Weblet 窗口拉回主显示器中央。
 pub(crate) async fn handle_plugin_window_center(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginScopedParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginScopedParams = parse_params(params, "instance.center")?;
     let instance = state
         .core
         .call(move |core| core.center_plugin_window(&parsed.workspace_id, &parsed.plugin_id))
@@ -156,9 +151,8 @@ pub(crate) async fn handle_plugin_window_center(
 /// 控制 Solo/Weblet 窗口开发者工具开关。
 pub(crate) async fn handle_plugin_window_devtools(
     state: &Arc<ServerState>,
-    params: Value,
+    parsed: PluginWindowDevtoolsParams,
 ) -> anyhow::Result<Value> {
-    let parsed: PluginWindowDevtoolsParams = parse_params(params, "instance.devtools")?;
     let instance = state
         .core
         .call(move |core| {
