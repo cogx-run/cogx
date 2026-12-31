@@ -56,9 +56,7 @@ async fn built_in_plugin_is_visible_enabled_and_manageable() -> anyhow::Result<(
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["data"]["plugins"]
-        .as_array()
-        .context("plugin list")?;
+    let plugins = listed["data"]["items"].as_array().context("plugin list")?;
     let clock = plugins
         .iter()
         .find(|item| item["plugin_id"] == "built-in.clock")

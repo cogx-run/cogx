@@ -4,8 +4,9 @@ use serde::Deserialize;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::contract::control::ResidualReportView;
+use crate::contract::control::ResidualEntryView;
 use crate::contract::control::RunningPluginView;
+use crate::contract::control::ThemeBackupResidualView;
 use crate::contract::host::BackupView;
 use crate::contract::host::PermissionRecordView;
 use crate::contract::host::PluginView;
@@ -23,7 +24,7 @@ use super::PluginCategoryCounts;
 #[ts(export)]
 pub struct WorkspaceListResult {
     /// 工作区资源列表（当前页）。
-    pub workspaces: Vec<WorkspaceView>,
+    pub items: Vec<WorkspaceView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -34,12 +35,16 @@ pub struct WorkspaceListResult {
     pub has_more: bool,
 }
 
-/// `data.residuals` 响应。
+/// `data.residuals` 响应：当前页残留条目与报告摘要。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct DataResidualsResult {
-    /// 工作区残留数据报告（entries 为当前页）。
-    pub report: ResidualReportView,
+    /// 当前页的残留条目列表。
+    pub items: Vec<ResidualEntryView>,
+    /// 主题已不存在的备份目录列表（不随分页变化）。
+    pub theme_backups: Vec<ThemeBackupResidualView>,
+    /// 本次扫描时间（Unix 毫秒）。
+    pub collected_at: i64,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -55,7 +60,7 @@ pub struct DataResidualsResult {
 #[ts(export)]
 pub struct PluginListResult {
     /// 插件资源列表（当前页）。
-    pub plugins: Vec<PluginView>,
+    pub items: Vec<PluginView>,
     /// 当前工作区全部插件的来源清单，供前端来源筛选使用。
     pub sources: Vec<String>,
     /// 按分类统计的插件数量（搜索、来源与启用筛选之后，分类筛选之前）。
@@ -75,7 +80,7 @@ pub struct PluginListResult {
 #[ts(export)]
 pub struct PluginInstanceListResult {
     /// 运行中插件实例列表（当前页）。
-    pub instances: Vec<RunningPluginView>,
+    pub items: Vec<RunningPluginView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -91,7 +96,7 @@ pub struct PluginInstanceListResult {
 #[ts(export)]
 pub struct BackupListResult {
     /// 当前页的备份快照列表。
-    pub backups: Vec<BackupView>,
+    pub items: Vec<BackupView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -107,7 +112,7 @@ pub struct BackupListResult {
 #[ts(export)]
 pub struct PresetListResult {
     /// 分屏预设列表（当前页）。
-    pub presets: Vec<PresetView>,
+    pub items: Vec<PresetView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -123,7 +128,7 @@ pub struct PresetListResult {
 #[ts(export)]
 pub struct PermissionListResult {
     /// 授权记录条目（当前页）。
-    pub records: Vec<PermissionRecordView>,
+    pub items: Vec<PermissionRecordView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -139,7 +144,7 @@ pub struct PermissionListResult {
 #[ts(export)]
 pub struct MountSourceListResult {
     /// 挂载源列表（当前页）。
-    pub sources: Vec<MountSourceView>,
+    pub items: Vec<MountSourceView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。
@@ -155,7 +160,7 @@ pub struct MountSourceListResult {
 #[ts(export)]
 pub struct ThemeListResult {
     /// 主题资源列表（当前页）。
-    pub themes: Vec<ThemeView>,
+    pub items: Vec<ThemeView>,
     /// 默认基调色阶预览。
     pub base_preview: ThemePreviewView,
     /// 当前页码，从 1 开始。
@@ -173,7 +178,7 @@ pub struct ThemeListResult {
 #[ts(export)]
 pub struct UiListResult {
     /// UI 资源列表（当前页）。
-    pub uis: Vec<UiView>,
+    pub items: Vec<UiView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。

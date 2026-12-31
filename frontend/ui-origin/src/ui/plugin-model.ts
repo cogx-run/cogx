@@ -163,21 +163,21 @@ export async function loadPluginModelsBundle(
     api.plugin.list({ page_size: 200, ...options.listParams, workspace_id: workspaceId }),
     includePermissions
       ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
-      : Promise.resolve({ records: [] }),
+      : Promise.resolve({ items: [] }),
     includeRuntime
       ? api.instance.list({ workspace_id: workspaceId, page_size: 200 })
-      : Promise.resolve({ instances: [] }),
+      : Promise.resolve({ items: [] }),
   ]);
   const permissionMap = new Map<string, AuthRecord>();
-  for (const item of permissions.records) {
+  for (const item of permissions.items) {
     permissionMap.set(item.plugin_id, item.record);
   }
   const instanceMap = new Map<string, RunningPluginView>();
-  for (const item of instances.instances) {
+  for (const item of instances.items) {
     instanceMap.set(item.plugin_id, item);
   }
   const models: PluginViewModel[] = [];
-  for (const plugin of plugins.plugins) {
+  for (const plugin of plugins.items) {
     models.push(
       buildPluginModel(plugin, {
         permission: permissionMap.get(plugin.plugin_id) ?? null,
@@ -187,7 +187,7 @@ export async function loadPluginModelsBundle(
   }
   return {
     models,
-    instances: instances.instances,
+    instances: instances.items,
     sources: plugins.sources,
     category_counts: plugins.category_counts,
     page: plugins.page,

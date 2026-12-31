@@ -16,13 +16,13 @@
 - **重计算留在 Rust**：磁盘占用扫描、内存采样、日志读写、缓存会话扫描、导入解压、主题与 UI 扫描、运行实例快照、跨窗口主题清空与窗口重载由 Rust 执行；前端按需调用，不在页面里重复扫描。
 - **前端组合优先**：插件有效开关、授权标记、工作区插件数量与标题、主题兼容性、内置与可删除判断、时间表编辑、说明书渲染与清洗、图标兜底色与统计合计都由前端从原始资源组合；列表搜索、筛选、排序与分页不在此列，统一走 Rust。
 - **写入仍由 Rust 校验**：所有 `update`、`save`、`select`、`create`、`delete` 与动作事件都在 Rust 侧做参数、权限、存在性与兼容性校验；前端组合出的结果不能绕过 Rust 约束。
-- **响应直接给资源**：集合响应使用资源复数键（如 `{ workspaces, page, page_size, total, has_more }`），单条响应使用资源单数键（如 `{ workspace }`），动作响应使用 `{ ok: true }` 或最小结果字段；错误统一为 `{ code, message }`。
+- **响应直接给资源**：所有列表响应统一使用 `items` 字段承载当前页数组（如 `{ items, page, page_size, total, has_more }`），其余域内元数据仍作为同级字段返回；单条响应使用资源单数键（如 `{ workspace }`），动作响应使用 `{ ok: true }` 或最小结果字段；错误统一为 `{ code, message }`。
 - **存储全部落盘**：宿主前端不使用 `localStorage`、`sessionStorage`、IndexedDB 或 Cookie 保存业务状态；需要持久化的设置、时间表与界面偏好统一写回 Rust 管理的文件。
 
 ## 列表查询约定
 
 - 所有集合 `list` 入参都接受可选字段：`page`（从 1 开始，缺省 1）、`page_size`（缺省 30，最大 200）、`search`（搜索关键字）、`sort`（各自声明的排序键）与 `order`（`"asc"` / `"desc"`）；具体方法另有来源、启用状态等工作区相关筛选字段。
-- 所有集合 `list` 响应都在资源数组之外附带 `page`、`page_size`、`total` 与 `has_more`；后端返回已切片后的当前页数组。
+- 所有集合列表响应都在 `items` 之外附带 `page`、`page_size`、`total` 与 `has_more`；后端返回已切片后的当前页数组。
 - 前端决定每页条数：普通管理页使用 `DEFAULT_PAGE_SIZE = 30`（`frontend/ui-origin/src/ui/pagination.ts`），需要一次性拿到完整切片供切换器、插件坞等共享使用的内部拉取使用 `ALL_ITEMS_PAGE_SIZE = 200`。
 - 搜索、筛选、排序与分页逻辑全部在 Rust 端，前端不再对列表结果做二次过滤或排序。
 
@@ -58,7 +58,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 - `workspace.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的 `search`、`sort`（`default` 登记顺序 / `name` / `id` / `last_opened`）、`order`、`page`、`page_size`。
-  - 返回：`{ workspaces: WorkspaceView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: WorkspaceView[], page, page_size, total, has_more }`。
   - 行为：返回已登记工作区及打开状态；“已打开”表示工作区主窗已打开，若运行时仅因 Solo 窗口按需加载而主窗尚未打开仍视为未打开；搜索、排序与分页由 Rust 完成，`sort=default` 沿用登记顺序（`workspace.reorder` 持久化的顺序）。
 - `workspace.get({ workspace_id })`
   - 入参：`workspace_id` 必填。
@@ -98,7 +98,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：用工作区设置里的全部“打开工作区”启动器（`preferences.open_with`，可同时多个，标识来自 `launcher.list`）打开工作区目录；目录不可用返回 `NOT_FOUND`，任一启动器缺失或启动失败返回带标识的错误。
 - `tab.reorder({ workspace_id, tab_ids })`
   - 入参：`workspace_id` 与新的标签页标识顺序。
-  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
+  - 返回：`{ items: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：仅调整内存中的标签顺序并推送 `tab.changed`，不落盘。
 - `tab.close_all({ workspace_id })`
   - 入参：`workspace_id` 必填。
@@ -106,7 +106,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：关闭全部标签（含文件预览）；插件标签结束对应实例并推送 `plugin.changed`，预设标签关闭对应预设，随后推送 `tab.changed`。
 - `file.list({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的目录路径，空字符串表示根目录。
-  - 返回：`{ entries: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
+  - 返回：`{ items: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
 - `file.read({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
@@ -114,11 +114,11 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：只读预览；文本按 UTF-8 返回原文，图片与音视频转 data URL，HTML 返回原文由前端沙箱 iframe（`sandbox=""`，禁用脚本）渲染，二进制或超过上限（文本/图片 2 MB，音视频 16 MB）的文件返回 `unsupported` 占位；规则中关闭预览的非固定后缀也返回 `unsupported` 并携带 `openers`；目录、越界路径与不存在返回对应错误。
 - `file.search({ workspace_id, query, limit? })`
   - 入参：`workspace_id` 与 `query` 必填；`query` 为搜索关键字（忽略大小写，空串返回空结果）；`limit` 可选，默认 50、范围 1–200。
-  - 返回：`{ hits: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
+  - 返回：`{ items: WorkspaceFileSearchHit[], truncated: boolean }`；命中含 `path`、`name`、`kind`（`name` / `content`）、`line` 与 `snippet`。
   - 行为：递归搜索工作区文件名与文本内容，跳过符号链接、`.cogx` 与 `.git` 目录；文件名命中排在内容命中之前，再按路径与行号排序；单次最多扫描 4000 个文件、深度 12 层，超过 2 MB 或非 UTF-8 的文件只匹配文件名。
 - `file.open({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
-  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
+  - 返回：`{ items: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：由 Rust 校验文件存在并解析渲染处理器（当前内置只读预览为 `renderer = "builtin.preview"`、`editable = false`），打开或激活 `file:<path>` 标签页并推送 `tab.changed`；目录、越界路径与不存在返回对应错误。未来点击文件可由 Rust 改派给插件处理器，前端只按标签的 `renderer` 渲染。
 - `file.open_with({ workspace_id, path, launcher_id? })`
   - 入参：`workspace_id` 与 `path` 必填（文件或目录均可）；`launcher_id` 可选，省略表示用系统默认程序打开。
@@ -134,15 +134,15 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：校验文件存在后向窗口层发送 `OpenFilePreview` 请求，按工作区与相对路径打开单例 `file.html` 独立预览窗口并聚焦已有窗口。
 - `tab.list({ workspace_id })`
   - 入参：`workspace_id` 必填。
-  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`；标签字段含 `tab_id`、`kind`（`file` / `plugin` / `preset`）、`title`、`path`、`plugin_id`、`preset_id`、`renderer`、`editable`。
+  - 返回：`{ items: WorkspaceTabView[], active_tab_id: string | null }`；标签字段含 `tab_id`、`kind`（`file` / `plugin` / `preset`）、`title`、`path`、`plugin_id`、`preset_id`、`renderer`、`editable`。
   - 行为：读取 Rust 内存里的工作区标签页；首次读取时把运行中的嵌入式预设与 Dock 插件补成初始标签（预设在前、插件在后）；标签顺序可调整但仅保存在内存中，关闭工作区主窗时按 `keep_tabs_on_close` 写入或清空 `workspace.json` 的 `tabs` 快照。
 - `tab.activate({ workspace_id, tab_id })`
   - 入参：`workspace_id`、`tab_id` 必填。
-  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
+  - 返回：`{ items: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：激活指定标签并推送 `tab.changed`；标签不存在时保持当前激活项。
 - `tab.close({ workspace_id, tab_id })`
   - 入参：`workspace_id`、`tab_id` 必填。
-  - 返回：`{ tabs: WorkspaceTabView[], active_tab_id: string | null }`。
+  - 返回：`{ items: WorkspaceTabView[], active_tab_id: string | null }`。
   - 行为：移除标签并推送 `tab.changed`；关闭激活标签时优先激活右侧相邻标签，其次左侧；关闭插件标签会结束对应运行实例并推送 `plugin.changed`，关闭预设标签会关闭对应预设并推送 `preset.changed`，文件标签只移除标签。
 
 ### data
@@ -153,8 +153,8 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：重计算接口，异步扫描各插件源码与数据占用、汇总启动阶段与内存采样；`plugins` 由 Rust 按数据占用、代码占用从大到小排序，最后按插件标识升序；合计由前端累加；普通读取不落盘。
 - `data.residuals({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页。
-  - 返回：`{ report: ResidualReportView, page, page_size, total, has_more }`，`report` 含 `workspace_id`、`entries`（当前页）、`theme_backups`、`collected_at`；不返回聚合字段。
-  - 行为：扫描未添加到工作区的插件存储、授权、配置、备份与已删除主题的备份目录；`entries` 支持 `search`、`sort`（`default` 插件标识升序 / `size`）、`order`、`page`、`page_size`，搜索、排序与分页由 Rust 完成；总容量由前端累加 `entries[].size_bytes` 与 `theme_backups[].size_bytes`。
+  - 返回：`{ items: ResidualEntryView[], theme_backups: ThemeBackupResidualView[], collected_at, page, page_size, total, has_more }`；不返回聚合字段。
+  - 行为：扫描未添加到工作区的插件存储、授权、配置、备份与已删除主题的备份目录；`items` 支持 `search`、`sort`（`default` 插件标识升序 / `size`）、`order`、`page`、`page_size`，搜索、排序与分页由 Rust 完成；总容量由前端累加 `items[].size_bytes` 与 `theme_backups[].size_bytes`。
 - `data.cleanup({ workspace_id, plugin_id?, target })`
   - 入参：`target` 取 `config` / `storage` / `auth` / `all`；前三个必须带 `plugin_id`，`all` 忽略 `plugin_id`。
   - 返回：`{ freed_bytes, plugin_count, theme_backup_count }`。
@@ -168,7 +168,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 - `plugin.list({ workspace_id, search?, source?, enabled?, category?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、来源筛选、有效启用状态筛选、分类筛选（`private` 工作区私有 / `added` 已添加到工作区 / `not_added` 未添加到工作区）、排序与分页。
-  - 返回：`{ plugins: PluginView[], sources: string[], category_counts: PluginCategoryCounts, page, page_size, total, has_more }`。
+  - 返回：`{ items: PluginView[], sources: string[], category_counts: PluginCategoryCounts, page, page_size, total, has_more }`。
   - 行为：先重扫工作区源码，再合并 `plugins.json` 登记项；搜索、筛选、排序与分页在 Rust 端完成，`category_counts` 为搜索/来源/启用筛选后、分类筛选前的三类数量；不返回有效开关、运行状态、授权标记或磁盘占用，前端按需关联其它接口。
 - `plugin.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
@@ -212,7 +212,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 行为：在系统文件管理器中打开该私有插件的源码目录；非私有或不存在返回 `NOT_FOUND` / `NOT_SUPPORTED`。
 - `instance.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索（插件标识、名称与运行形态）、排序（`default` / `name` / `id` / `started`）与分页；工作区运行时未加载时返回空列表，仅打开 Solo 窗口时运行时已按需加载，仍会列出运行实例。
-  - 返回：`{ instances: RunningPluginView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: RunningPluginView[], page, page_size, total, has_more }`。
   - 行为：返回当前运行实例快照（当前页）（运行形态、生命周期状态、启动时间、启动代次 `launch_id`、承载预设、Solo/Weblet 窗口状态、`transparent_allowed`、开发者工具开关、内存估算，以及 `token_ready` / `api_ready` / `page_ready` 三项就绪状态；前端以 `launch_id` 变化判断承载 iframe 需要重建）；一般 Solo 插件的 `transparent_allowed` 为 `true`，Weblet 的 `transparent_allowed` 为 `false`；Weblet 的 `solo_window.titlebar` 恒为 `true`；插件标题、Weblet 标记与授权从 `plugin.list` / `permission.list` 由前端关联。
 - `instance.get_window({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
@@ -254,7 +254,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 - `permission.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序（`default` / `id`，均按插件标识升序）与分页。
-  - 返回：`{ records: PermissionRecordView[], page, page_size, total, has_more }`，每条为 `{ plugin_id, record: AuthRecord }`。
+  - 返回：`{ items: PermissionRecordView[], page, page_size, total, has_more }`，每条为 `{ plugin_id, record: AuthRecord }`。
   - 行为：返回工作区已落盘授权记录（当前页）；未落盘插件不出现在列表里；搜索、排序与分页由 Rust 完成。
 - `permission.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
@@ -277,7 +277,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 - `theme.list({ workspace_id?, search?, sort?, order?, page?, page_size? })`
   - 入参：不带 `workspace_id` 为控制中心视角，只含内置与全局主题；带 `workspace_id` 时追加该工作区私有主题；其余可选字段控制搜索、排序与分页。
-  - 返回：`{ themes: ThemeView[], base_preview: ThemePreviewView, page, page_size, total, has_more }`；每个 `ThemeView` 含 `preview` 色阶（`background`、`foreground`、`card`、`primary`、`primary_foreground`、`secondary`、`accent`、`muted`、`sidebar`、`border`、`chart`）。
+  - 返回：`{ items: ThemeView[], base_preview: ThemePreviewView, page, page_size, total, has_more }`；每个 `ThemeView` 含 `preview` 色阶（`background`、`foreground`、`card`、`primary`、`primary_foreground`、`secondary`、`accent`、`muted`、`sidebar`、`border`、`chart`）。
   - 行为：扫描可用主题并由 Rust 从 `common.css` 提取色阶，按主题目录与文件指纹缓存解析结果；同时读取默认基调 `cogx-base.css` 返回 `base_preview`；搜索、排序与分页在 Rust 完成（默认按 `theme_id` 升序），是否内置、是否可删除与兼容性由前端完成。
 - `theme.get({ workspace_id?, theme_id })`
   - 入参：`theme_id` 必填，`workspace_id` 可选。
@@ -308,7 +308,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 - `interface.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序与分页字段。
-  - 返回：`{ uis: UiView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: UiView[], page, page_size, total, has_more }`。
   - 行为：扫描内置与全局 UI 资源，搜索、排序与分页由 Rust 完成（默认按 `ui_id` 升序）；当前启用 UI 从 `settings.get().settings.ui` 读取，是否内置由来源前缀判断。
 - `interface.get({ ui_id })`
   - 入参：`ui_id` 必填。
@@ -383,7 +383,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 - `preset.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、排序与分页。
-  - 返回：`{ presets: PresetView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: PresetView[], page, page_size, total, has_more }`。
   - 行为：按持久化清单顺序返回分屏预设资源（当前页）；搜索、排序与分页由 Rust 完成。
 - `preset.get({ workspace_id, preset_id })`
   - 入参：`workspace_id`、`preset_id` 必填。
@@ -425,7 +425,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 - `backup.list({ workspace_id?, kind?, target_id?, page?, page_size? })`
   - 入参：可选按工作区、类别（`plugin` / `theme`）与目标标识过滤；不带 `workspace_id` 时同时返回全局主题备份；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
-  - 返回：`{ backups: BackupView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: BackupView[], page, page_size, total, has_more }`。
   - 行为：扫描插件与主题备份索引，由 Rust 按插件优先、工作区、目标标识、时间倒序与名称倒序排序并分页；每项含 `in_use`（插件运行中或主题当前选中时不可回退）；前端只按返回顺序分组展示。
 - `backup.restore({ kind, workspace_id?, target_id, name })`
   - 入参：插件备份必带 `workspace_id`，主题备份不带 `workspace_id` 表示全局主题；`name` 为备份目录名。
@@ -442,30 +442,30 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 
 ### wallpaper
 
-全局显示器壁纸槽位：状态持久化在 `~/.cogx_global/wallpaper.json`，不随工作区走。每个显示器全局只运行一个壁纸窗口，每个插件/分屏预设同时只保留最后启动的显示器；同一插件只有单一运行实例，壁纸模式与 Dock / Solo 互斥。所有方法返回最新 `{ slots: WallpaperSlotView[] }`，按显示器序号（主显示器为 1，其余按坐标排序）排列，字段含显示器信息、当前目标 `target`（`{ workspace_id, kind: "plugin" | "preset", target_id }`）、所属工作区名称、目标标题与 `running` 状态。不再提供缩放比例，页面自行按 `100vw` / `100vh` 适配。插件管理、右键菜单等「以wallpaper模式运行」快捷入口不再单设方法，统一由 `plugin.run({ mode: "wallpaper" })` 与 `preset.run({ mode: "wallpaper" })` 触发全局槽位轮转。
+全局显示器壁纸槽位：状态持久化在 `~/.cogx_global/wallpaper.json`，不随工作区走。每个显示器全局只运行一个壁纸窗口，每个插件/分屏预设同时只保留最后启动的显示器；同一插件只有单一运行实例，壁纸模式与 Dock / Solo 互斥。所有方法返回最新 `{ items: WallpaperSlotView[] }`，按显示器序号（主显示器为 1，其余按坐标排序）排列，字段含显示器信息、当前目标 `target`（`{ workspace_id, kind: "plugin" | "preset", target_id }`）、所属工作区名称、目标标题与 `running` 状态。不再提供缩放比例，页面自行按 `100vw` / `100vh` 适配。插件管理、右键菜单等「以wallpaper模式运行」快捷入口不再单设方法，统一由 `plugin.run({ mode: "wallpaper" })` 与 `preset.run({ mode: "wallpaper" })` 触发全局槽位轮转。
 
 - `wallpaper.list()`
   - 入参：无。
-  - 返回：`{ slots: WallpaperSlotView[] }`。
+  - 返回：`{ items: WallpaperSlotView[] }`。
   - 行为：枚举当前全部显示器并合并全局槽位配置、工作区与目标标题以及实际运行状态。
 - `wallpaper.update({ display_id, target? })`
   - 入参：`display_id` 必填；`target` 为 `{ workspace_id, kind, target_id }`，不传或 `null` 清空选择。
-  - 返回：`{ slots }`。
+  - 返回：`{ items }`。
   - 行为：校验目标存在且可运行（插件：已安装、已添加到工作区且启用、非 Weblet；预设：存在）；若该显示器正在运行且目标变化先停止旧壁纸并关闭窗口，新目标写为停止状态；推送 `workspace.changed`。
 - `wallpaper.start({ display_id })`
   - 入参：显示器稳定标识必填；显示器不存在返回 `NOT_FOUND`。
-  - 返回：`{ slots }`。
+  - 返回：`{ items }`。
   - 行为：不要求插件已启动或工作区主窗已打开；按需加载工作区运行时并以正常插件实例运行在壁纸模式（分屏预设则以预设壁纸窗口渲染面板槽位），在显示器桌面层打开全屏无边框窗口；同一目标在其他显示器运行或插件处于 Dock/Solo 时先停止旧实例，最后启动的保留；启动后落盘 `running=true`。
 - `wallpaper.stop({ display_id })`
   - 入参：显示器稳定标识必填。
-  - 返回：`{ slots }`。
+  - 返回：`{ items }`。
   - 行为：终止该显示器的壁纸实例、关闭壁纸窗口并保留槽位选择，仅将运行标记置假；推送 `workspace.changed`。
 
 ### trash / log / cache / settings / system / source
 
 - `trash.list({ workspace_id, search?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索（条目名与原路径）、排序（`default` 删除时间倒序 / `name` / `size` / `deleted`）与分页；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–200。
-  - 返回：`{ entries: TrashEntryView[], total_bytes, warn_bytes, page, page_size, total, has_more }`。
+  - 返回：`{ items: TrashEntryView[], total_bytes, warn_bytes, page, page_size, total, has_more }`。
   - 行为：由 Rust 完成搜索、排序与分页（默认按删除时间倒序、条目名升序），同时返回全量占用 `total_bytes` 与标黄提醒阈值常量 `warn_bytes`；前端只展示与比较阈值。
 - `trash.delete({ workspace_id, path })`
   - 入参：`path` 为工作区内相对路径。
@@ -486,7 +486,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
 - 日志筛选共享类型 `LogFilter` 字段：`log_type?`（`system` / `startup` / `usage`）、`levels?`、`workspace_id?`、`plugin_id?`、`partition?`（`core` / `window` / `web` / `plugin`）、`source?`（插件来源标识）、`plugin_search?`（匹配插件标识或消息文本）、`from_date?` / `to_date?`（`YYYY-MM-DD`）；全部为空表示不过滤。
 - `log.list({ filter, page?, page_size? })`
   - 入参：`filter` 为 `LogFilter`（必填，可传空对象 `{}`）；`page` 从 1 开始，默认 1；`page_size` 默认 30，范围 1–1000。
-  - 返回：`{ entries: LogEntryView[], page, page_size, total, has_more }`；每条含 `partition` 与原始 `raw` JSON。
+  - 返回：`{ items: LogEntryView[], page, page_size, total, has_more }`；每条含 `partition` 与原始 `raw` JSON。
   - 行为：由 Rust 做筛选、按时间倒序排序与分页；非法筛选参数返回 `INVALID_ARGUMENT`。
 - `log.filters()`
   - 入参：无。
@@ -506,7 +506,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：严格按筛选条件逐条清理全部匹配日志（影响所有分页）：匹配行删除、未匹配行与损坏行原样保留并按原顺序写回，整文件均匹配时删除文件；由日志写线程先刷盘并释放文件句柄再执行清理，避免 Windows 占用与并发写入冲突；日期格式非法或起止倒置返回 `INVALID_ARGUMENT`；空筛选等价于清理全部日志。
 - `cache.list({ status?, search?, page?, page_size? })`
   - 入参：`status` 可选（按会话状态筛选）、`search` 可选（匹配会话编号或来源名称）、`page` 从 1 开始默认 1、`page_size` 默认 30 范围 1–200。
-  - 返回：`{ cache_root, sessions: ImportSessionView[], total_bytes, launcher_cache: LauncherCacheView, page, page_size, total, has_more }`；`launcher_cache` 含 `count`（扫描应用数）、`size_bytes`（缓存目录占用）与 `updated_at`（最近扫描时间，Unix 毫秒，未扫描为 0）。
+  - 返回：`{ cache_root, items: ImportSessionView[], total_bytes, launcher_cache: LauncherCacheView, page, page_size, total, has_more }`；`launcher_cache` 含 `count`（扫描应用数）、`size_bytes`（缓存目录占用）与 `updated_at`（最近扫描时间，Unix 毫秒，未扫描为 0）。
   - 行为：扫描全局缓存根目录与导入会话，损坏会话也保留一条记录；由 Rust 完成状态/关键字筛选、按最近更新时间倒序、会话编号升序排序并分页；`total_bytes` 为全量导入会话占用加程序启动器扫描缓存（`cache/launchers/`）占用；页面上保留的“再次导入”复用 `import.prepare` / `import.commit`。
 - `cache.clean({ staging_ids?, clear_all?, clear_launchers? })`
   - 入参：`staging_ids`、`clear_launchers` 与 `clear_all` 至少给一项；`clear_all: true` 清空缓存目录（含程序启动器扫描快照与图标）；`clear_launchers: true` 只清理 `cache/launchers/` 缓存快照与图标。
@@ -534,7 +534,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：校验工作区与目标后向窗口层发送 `OpenDetail` 请求并记录 `view.open_detail` 系统日志，按工作区、类型与目标哈希创建或聚焦单例 `detail.html` 独立窗口（插件详情、分屏预设编辑/详情、主题/UI 说明书共用）；详情窗口跟随工作区主题、始终显示在任务栏。
 - `launcher.list()` / `launcher.scan()`
   - 入参：无。
-  - 返回：`{ launchers: LauncherView[], hidden: LauncherView[], scanned: boolean, scanned_at: number | null }`；`launchers` 不含隐藏项，`hidden` 为隐藏的扫描程序，`scanned` 表示扫描缓存快照是否存在，`scanned_at` 为最近扫描时间（Unix 毫秒）。
+  - 返回：`{ items: LauncherView[], hidden: LauncherView[], scanned: boolean, scanned_at: number | null }`；`items` 不含隐藏项，`hidden` 为隐藏的扫描程序，`scanned` 表示扫描缓存快照是否存在，`scanned_at` 为最近扫描时间（Unix 毫秒）。
   - 行为：`list` 直接读取 `~/.cogx_global/launchers.json`（内置启动器按平台命名为资源管理器/访达与终端、落盘的扫描程序副本与手动添加项，过滤隐藏标记为 true 的项），不触发系统扫描；`scan` 先清掉 `~/.cogx_global/cache/launchers/` 旧缓存快照与图标，重新扫描系统应用（Windows 开始菜单快捷方式、注册表卸载项、UWP 应用与 Steam 库，过滤与内置资源管理器重复的 `explorer.exe`；macOS `/Applications`、`~/Applications` 与 Steam 库；Linux 桌面入口），同目标程序合并为一条并追加来源（`sources` 数组，如同时来自注册表与 Steam），把应用图标提取为 PNG 缓存到 `cache/launchers/icons/`、合并后的扫描结果写入 `cache/launchers/launchers.json`，再与 `launchers.json` 的扫描记录做增删对比：扫描中消失的移除、新增的加入、已有记录保留用户修改（名称、图标、参数、能力）与隐藏状态，手动添加项不参与对比（扫描结果中与手动项同目标的程序跳过）；成功提取图标的扫描项 `icon` 为 `/__cogx_launcher_icon/<launcher_id>.png`（宿主域只读图标路由，读取缓存目录中的 PNG）；无窗口层的测试环境只返回内置与手动项。前端首次进入程序启动器页且 `scanned = false` 时自动触发一次扫描；工作区插件坞在 `scanned = false` 时也会自动扫描一次；工作区打开目录与文件打开方式在命中 `scan.` 标识且列表中缺失时才触发一次按需扫描。
 - `launcher.launch({ launcher_id })`
   - 入参：`launcher_id` 必填。
@@ -558,7 +558,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，并把合并�
   - 行为：把扫描程序记录的 `hidden` 标记改回 false 并落盘，恢复出现在程序启动器列表与打开方式下拉框中。
 - `source.list({ search?, sort?, order?, page?, page_size? })`
   - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
-  - 返回：`{ sources: MountSourceView[], page, page_size, total, has_more }`。
+  - 返回：`{ items: MountSourceView[], page, page_size, total, has_more }`。
   - 行为：列出挂载源及当前扫描到的插件、主题与 UI 包摘要（当前页）；`MountSourceView` 含 `source_id`、`title`、`path`、`available`、`plugins`、`themes`、`uis`、`created_at` 与 `updated_at`。搜索匹配源名称、来源标识、目录路径及插件/主题/UI 名称，排序与分页由 Rust 完成（默认按 `source_id` 升序，`order` 可反转任意排序键）；目录不可用时保留上次结果；含 7 个页面入口的目录按 UI 包识别，不重复计入插件。
 - `source.register({ path })`
   - 入参：`path` 为本地目录路径，空白或非法目录被拒绝。

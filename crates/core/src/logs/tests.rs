@@ -95,20 +95,20 @@ fn reads_entries_with_filters_order_and_paging() -> anyhow::Result<()> {
     )?;
 
     let all = read_entries(&root, &LogFilter::default(), 1, 10)?;
-    assert_eq!(all.entries.len(), 4);
+    assert_eq!(all.items.len(), 4);
     assert_eq!(all.total, 4);
     assert_eq!(all.page, 1);
     assert_eq!(all.page_size, 10);
     assert!(!all.has_more);
     // 最新日期优先，同日按文件路径排序；检查最新一条来自 usage 或 startup
-    assert!(all.entries[0].log_type == "usage" || all.entries[0].log_type == "startup");
+    assert!(all.items[0].log_type == "usage" || all.items[0].log_type == "startup");
 
     let page = read_entries(&root, &LogFilter::default(), 1, 2)?;
-    assert_eq!(page.entries.len(), 2);
+    assert_eq!(page.items.len(), 2);
     assert_eq!(page.total, 4);
     assert!(page.has_more);
     let next = read_entries(&root, &LogFilter::default(), 2, 2)?;
-    assert_eq!(next.entries.len(), 2);
+    assert_eq!(next.items.len(), 2);
     assert_eq!(next.page, 2);
     assert!(!next.has_more);
 
@@ -120,10 +120,10 @@ fn reads_entries_with_filters_order_and_paging() -> anyhow::Result<()> {
         ..LogFilter::default()
     };
     let filtered = read_entries(&root, &errors, 1, 10)?;
-    assert_eq!(filtered.entries.len(), 1);
-    assert_eq!(filtered.entries[0].event.as_deref(), Some("workspace.read"));
+    assert_eq!(filtered.items.len(), 1);
+    assert_eq!(filtered.items[0].event.as_deref(), Some("workspace.read"));
     assert_eq!(
-        filtered.entries[0].result.as_deref(),
+        filtered.items[0].result.as_deref(),
         Some("PERMISSION_DENIED")
     );
 
@@ -135,8 +135,8 @@ fn reads_entries_with_filters_order_and_paging() -> anyhow::Result<()> {
         ..LogFilter::default()
     };
     let startup_entries = read_entries(&root, &startup_only, 1, 10)?;
-    assert_eq!(startup_entries.entries.len(), 1);
-    assert_eq!(startup_entries.entries[0].elapsed_ms, Some(42));
+    assert_eq!(startup_entries.items.len(), 1);
+    assert_eq!(startup_entries.items[0].elapsed_ms, Some(42));
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
@@ -186,7 +186,7 @@ fn exports_filtered_records_and_ignores_export_dir() -> anyhow::Result<()> {
     assert_eq!(record["event"], "workspace.read");
 
     let again = read_entries(&root, &LogFilter::default(), 1, 10)?;
-    assert_eq!(again.entries.len(), 2);
+    assert_eq!(again.items.len(), 2);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
@@ -283,13 +283,13 @@ fn sanitizes_absolute_paths_on_read_and_export() -> anyhow::Result<()> {
     )?;
 
     let entries = read_entries(&root, &LogFilter::default(), 1, 10)?;
-    assert_eq!(entries.entries.len(), 1);
-    let message = entries.entries[0].message.clone().unwrap_or_default();
+    assert_eq!(entries.items.len(), 1);
+    let message = entries.items[0].message.clone().unwrap_or_default();
     assert_eq!(message, "open <path>/a.txt failed; retry <path>/b.jsonl");
     assert!(!message.contains("alice"));
     assert!(!message.contains("bob"));
     assert_eq!(
-        entries.entries[0].raw["message"],
+        entries.items[0].raw["message"],
         serde_json::Value::String(message)
     );
 

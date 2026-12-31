@@ -73,7 +73,7 @@ pub(super) async fn handle_trash_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_entries, total, has_more) = paginate(entries, window);
     let view = TrashListView {
-        entries: page_entries,
+        items: page_entries,
         total_bytes: snapshot.size_bytes,
         warn_bytes: TRASH_WARN_BYTES,
         page: window.page,

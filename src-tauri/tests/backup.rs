@@ -71,9 +71,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
 
     let listed = request(&mut host, 3, &host_token, "backup.list", json!({})).await?;
     assert_eq!(listed["ok"], true);
-    let backups = listed["data"]["backups"]
-        .as_array()
-        .context("backup list")?;
+    let backups = listed["data"]["items"].as_array().context("backup list")?;
     assert_eq!(backups.len(), 1);
     assert_eq!(backups[0]["kind"], "plugin");
     assert_eq!(backups[0]["workspace_id"], "w-00");
@@ -139,7 +137,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = plugins_result["data"]["plugins"]
+    let plugins = plugins_result["data"]["items"]
         .as_array()
         .context("plugin list")?;
     let demo = find_plugin(plugins, "local.demo").context("demo plugin view")?;
@@ -177,7 +175,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "kind": "plugin", "target_id": "local.demo" }),
     )
     .await?;
-    let backups_after = listed_after["data"]["backups"]
+    let backups_after = listed_after["data"]["items"]
         .as_array()
         .context("backup list after restore")?;
     assert_eq!(backups_after.len(), 2);
@@ -226,7 +224,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00", "kind": "plugin", "target_id": "local.demo" }),
     )
     .await?;
-    let remaining_backups = remaining["data"]["backups"]
+    let remaining_backups = remaining["data"]["items"]
         .as_array()
         .context("remaining backups")?;
     assert_eq!(remaining_backups.len(), 1);
@@ -271,7 +269,7 @@ async fn theme_backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(listed["ok"], true);
-    let backups = listed["data"]["backups"]
+    let backups = listed["data"]["items"]
         .as_array()
         .context("theme backups")?;
     assert_eq!(backups.len(), 1);
@@ -327,7 +325,7 @@ async fn theme_backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<(
         json!({ "workspace_id": "w-00", "kind": "theme", "target_id": "local.demo" }),
     )
     .await?;
-    let backups_after = listed_after["data"]["backups"]
+    let backups_after = listed_after["data"]["items"]
         .as_array()
         .context("theme backups after restore")?;
     assert_eq!(backups_after.len(), 2);

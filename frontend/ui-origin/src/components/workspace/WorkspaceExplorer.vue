@@ -60,7 +60,7 @@ async function fetchDir(path: string): Promise<boolean> {
     if (requestGeneration !== generation) {
       return false;
     }
-    entriesByDir.value = { ...entriesByDir.value, [path]: result.entries };
+    entriesByDir.value = { ...entriesByDir.value, [path]: result.items };
     truncatedDirs.value = { ...truncatedDirs.value, [path]: result.truncated };
     error.value = null;
     return true;
@@ -133,13 +133,13 @@ async function refresh(): Promise<void> {
       }
       if (item.result !== null) {
         fetched.set(item.path, {
-          entries: item.result.entries,
+          entries: item.result.items,
           truncated: item.result.truncated,
         });
       }
     }
     const nextEntries: { [path: string]: WorkspaceFileEntry[] } = {
-      "": rootResult.result.entries,
+      "": rootResult.result.items,
     };
     const nextTruncated: { [path: string]: boolean } = {
       "": rootResult.result.truncated,

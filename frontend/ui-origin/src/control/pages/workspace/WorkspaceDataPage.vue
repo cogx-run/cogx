@@ -146,7 +146,12 @@ async function refresh(recordUsage = false): Promise<void> {
       api.data.residuals({ workspace_id: workspaceId, page_size: 200 }),
     ]);
     dataReport.value = report.report;
-    residualReport.value = residuals.report;
+    residualReport.value = {
+      workspace_id: workspaceId,
+      entries: residuals.items,
+      theme_backups: residuals.theme_backups,
+      collected_at: residuals.collected_at,
+    };
   } catch (error) {
     notice.value = errorMessage(error);
   } finally {

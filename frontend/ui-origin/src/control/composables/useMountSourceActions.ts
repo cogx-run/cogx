@@ -61,7 +61,7 @@ export function useMountSourceActions() {
           workspace_id: workspace.workspace_id,
           page_size: 200,
         });
-        for (const plugin of result.instances) {
+        for (const plugin of result.items) {
           if (plugin.plugin_id.startsWith(prefix)) {
             found.push({ workspace_id: workspace.workspace_id, plugin });
           }

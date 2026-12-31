@@ -127,7 +127,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(listed["ok"], true);
-    let themes = listed["data"]["themes"]
+    let themes = listed["data"]["items"]
         .as_array()
         .context("themes missing")?;
     let imported_theme = themes
@@ -139,7 +139,7 @@ async fn uploads_zip_with_plugin_and_theme_end_to_end() -> anyhow::Result<()> {
 
     // 缓存会话历史同时记录插件与主题
     let cache = request(&mut host, 5, &host_token, "cache.list", json!({})).await?;
-    let sessions = cache["data"]["sessions"]
+    let sessions = cache["data"]["items"]
         .as_array()
         .context("sessions missing")?;
     let session = sessions

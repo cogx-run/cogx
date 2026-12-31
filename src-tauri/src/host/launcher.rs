@@ -57,7 +57,7 @@ pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Re
         })
         .await?;
     result_value(LauncherListResult {
-        launchers,
+        items: launchers,
         hidden,
         scanned,
         scanned_at,
@@ -94,7 +94,7 @@ pub(super) async fn handle_launcher_scan(state: &Arc<ServerState>) -> anyhow::Re
         Some(format!("count={}", launchers.len()).as_str()),
     );
     result_value(LauncherListResult {
-        launchers,
+        items: launchers,
         hidden,
         scanned: true,
         scanned_at,

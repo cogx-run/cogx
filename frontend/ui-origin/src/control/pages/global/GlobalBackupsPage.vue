@@ -64,7 +64,7 @@ async function load(targetPage: number): Promise<void> {
   loading.value = true;
   try {
     const result = await api.backup.list({ page: targetPage, page_size: PAGE_SIZE });
-    backups.value = result.backups;
+    backups.value = result.items;
     page.value = result.page;
     total.value = result.total;
     hasMore.value = result.has_more;

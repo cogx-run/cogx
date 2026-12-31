@@ -171,7 +171,7 @@ async fn uploads_zip_prepares_and_imports_plugins_end_to_end() -> anyhow::Result
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["data"]["plugins"]
+    let plugins = listed["data"]["items"]
         .as_array()
         .context("plugins missing")?;
     assert_eq!(plugins.len(), 2);

@@ -170,7 +170,7 @@ pub(super) async fn handle_plugin_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_plugins, total, has_more) = paginate(plugins, window);
     result_value(PluginListResult {
-        plugins: page_plugins,
+        items: page_plugins,
         sources,
         category_counts,
         page: window.page,

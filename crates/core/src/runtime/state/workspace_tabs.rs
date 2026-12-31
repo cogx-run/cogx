@@ -388,7 +388,7 @@ impl CoreRuntime {
             HOST_EVENT_WORKSPACE_TABS,
             json!({
                 "workspace_id": workspace_id.as_str(),
-                "tabs": result.tabs.clone(),
+                "tabs": result.items.clone(),
                 "active_tab_id": result.active_tab_id.clone(),
             }),
         );

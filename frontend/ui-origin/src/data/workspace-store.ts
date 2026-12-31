@@ -84,7 +84,7 @@ export function createWorkspaceStore(
   async function fetchPresets(): Promise<void> {
     try {
       const result = await api.preset.list({ workspace_id: workspaceId });
-      presets.value = result.presets;
+      presets.value = result.items;
     } catch (error) {
       notice.value = errorMessage(error);
     }
@@ -96,10 +96,10 @@ export function createWorkspaceStore(
       if (!result.scanned) {
         // 尚未扫描过系统应用时自动扫描一次，保证插件坞的程序启动器分类可用。
         const scanned = await api.launcher.scan();
-        launchers.value = scanned.launchers;
+        launchers.value = scanned.items;
         return;
       }
-      launchers.value = result.launchers;
+      launchers.value = result.items;
     } catch (error) {
       notice.value = errorMessage(error);
     }

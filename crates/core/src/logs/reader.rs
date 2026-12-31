@@ -103,7 +103,7 @@ pub fn read_entries(
     let has_more = offset.saturating_add(page_size) < entries.len();
     if offset >= entries.len() {
         return Ok(LogQueryResult {
-            entries: Vec::new(),
+            items: Vec::new(),
             page: page as u64,
             page_size: page_size as u64,
             total,
@@ -113,7 +113,7 @@ pub fn read_entries(
     entries.drain(0..offset);
     entries.truncate(page_size);
     Ok(LogQueryResult {
-        entries,
+        items: entries,
         page: page as u64,
         page_size: page_size as u64,
         total,

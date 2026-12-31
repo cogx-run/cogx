@@ -161,7 +161,7 @@ async function loadLogs(targetPage = page.value): Promise<void> {
       page: targetPage,
       page_size: PAGE_SIZE,
     });
-    entries.value = result.entries;
+    entries.value = result.items;
     page.value = result.page;
     total.value = result.total;
     hasMore.value = result.has_more;

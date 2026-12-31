@@ -134,7 +134,7 @@ async function load(): Promise<void> {
     if (generation !== loadGeneration) {
       return;
     }
-    launchers.value = result.launchers;
+    launchers.value = result.items;
     hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
     if (!result.scanned && !autoScanned.value) {
@@ -166,11 +166,11 @@ async function rescan(silent = false): Promise<void> {
     if (generation !== loadGeneration) {
       return;
     }
-    launchers.value = result.launchers;
+    launchers.value = result.items;
     hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
     if (!silent) {
-      notice.value = t("globalLaunchers.scanned", { count: result.launchers.length });
+      notice.value = t("globalLaunchers.scanned", { count: result.items.length });
     }
   } catch (error) {
     if (!silent && generation === loadGeneration) {

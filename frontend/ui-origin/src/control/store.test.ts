@@ -17,11 +17,11 @@ function createClient(workspaces: WorkspaceView[] = []): {
   const client = {
     api: {
       workspace: {
-        list: async () => ({ workspaces }),
+        list: async () => ({ items: workspaces }),
       },
       plugin: {
         list: async () => ({
-          plugins: [],
+          items: [],
           sources: [],
           category_counts: { private: 0, added: 0, not_added: 0 },
           page: 1,
@@ -30,17 +30,17 @@ function createClient(workspaces: WorkspaceView[] = []): {
           has_more: false,
         }),
         instances: {
-          list: async () => ({ instances: [] }),
+          list: async () => ({ items: [] }),
         },
       },
       permission: {
-        list: async () => ({ records: [] }),
+        list: async () => ({ items: [] }),
       },
       data: {
         report: async () => ({ report: null }),
       },
       preset: {
-        list: async () => ({ presets: [] }),
+        list: async () => ({ items: [] }),
       },
       dock: {
         get: async () => ({
@@ -55,16 +55,16 @@ function createClient(workspaces: WorkspaceView[] = []): {
         }),
       },
       theme: {
-        list: async () => ({ themes: [], base_preview: null }),
+        list: async () => ({ items: [], base_preview: null }),
       },
       settings: {
         get: async () => ({ settings: null }),
       },
       ui: {
-        list: async () => ({ uis: [] }),
+        list: async () => ({ items: [] }),
       },
       source: {
-        list: async () => ({ sources: [] }),
+        list: async () => ({ items: [] }),
       },
     },
     onOpen: () => {},

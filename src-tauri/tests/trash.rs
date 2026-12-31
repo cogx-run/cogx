@@ -75,11 +75,8 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(listed["ok"], true);
-    assert_eq!(
-        listed["data"]["entries"].as_array().map(|v| v.len()),
-        Some(1)
-    );
-    let listed_total: u64 = listed["data"]["entries"]
+    assert_eq!(listed["data"]["items"].as_array().map(|v| v.len()), Some(1));
+    let listed_total: u64 = listed["data"]["items"]
         .as_array()
         .context("trash entries")?
         .iter()
@@ -112,7 +109,7 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(empty_list["data"]["entries"], json!([]));
+    assert_eq!(empty_list["data"]["items"], json!([]));
 
     // 原位置被占用时复原失败并保留条目
     let deleted_again = request(
@@ -201,6 +198,6 @@ async fn host_api_trash_lifecycle() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(final_list["data"]["entries"], json!([]));
+    assert_eq!(final_list["data"]["items"], json!([]));
     Ok(())
 }

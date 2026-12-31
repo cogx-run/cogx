@@ -352,7 +352,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
     </SectionCard>
     <SectionCard block="cogx-page-global-cache__table-card">
       <div
-        v-if="!loading && (report === null || report.sessions.length === 0)"
+        v-if="!loading && (report === null || report.items.length === 0)"
         class="cogx-page-global-cache__empty"
       >
         <EmptyState :title="t('globalCache.empty')" />
@@ -371,7 +371,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
           </thead>
           <tbody class="cogx-page-global-cache__table-body">
             <tr
-              v-for="session in report?.sessions ?? []"
+              v-for="session in report?.items ?? []"
               :key="session.staging_id"
               class="border-b border-border/50 last:border-b-0"
             >

@@ -114,13 +114,13 @@ async function load(silent = false): Promise<void> {
       api.plugin.get({ workspace_id: props.workspaceId, plugin_id: props.pluginId }),
       api.instance
         .list({ workspace_id: props.workspaceId, page_size: 200 })
-        .catch(() => ({ instances: [] })),
+        .catch(() => ({ items: [] })),
       api.permission
         .get({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
         .catch(() => null),
       api.data.report({ workspace_id: props.workspaceId }).catch(() => null),
     ]);
-    const runtime = instances.instances.find((item) => item.plugin_id === props.pluginId) ?? null;
+    const runtime = instances.items.find((item) => item.plugin_id === props.pluginId) ?? null;
     const usage =
       report !== null
         ? (report.report.plugins.find((item) => item.plugin_id === props.pluginId) ?? null)

@@ -61,8 +61,8 @@ export function useWorkspaceFileOpen(
       client.api.launcher.list(),
       client.api.workspace.get({ workspace_id: workspaceId }),
     ]);
-    launchers.value = launcherResult.launchers;
-    syncFileManagerName(launcherResult.launchers);
+    launchers.value = launcherResult.items;
+    syncFileManagerName(launcherResult.items);
     fileOpen.value = detail.workspace.preferences.file_open;
   }
 

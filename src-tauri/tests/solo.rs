@@ -88,9 +88,7 @@ async fn solo_plugin_opens_independent_window_and_closes_with_plugin() -> anyhow
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["data"]["plugins"]
-        .as_array()
-        .context("plugin list")?;
+    let plugins = listed["data"]["items"].as_array().context("plugin list")?;
     let pet = plugins
         .iter()
         .find(|item| item["plugin_id"] == "local.pet")
@@ -255,7 +253,7 @@ async fn running_plugin_appearance_and_mode_switch() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(running["ok"], true);
-    let instances = running["data"]["instances"]
+    let instances = running["data"]["items"]
         .as_array()
         .context("running list")?;
     assert_eq!(instances.len(), 1);

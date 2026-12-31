@@ -104,7 +104,7 @@ impl CoreRuntime {
                 running,
             });
         }
-        WallpaperListResult { slots: views }
+        WallpaperListResult { items: views }
     }
 
     /// 保存指定显示器槽位目标；清空或更换目标时先停止当前运行中的壁纸。

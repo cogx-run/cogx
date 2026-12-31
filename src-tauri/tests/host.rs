@@ -31,9 +31,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
 
     let listed = request(&mut host, 1, &host_token, "workspace.list", json!({})).await?;
     assert_eq!(listed["ok"], true);
-    let workspaces = listed["data"]["workspaces"]
-        .as_array()
-        .context("workspaces")?;
+    let workspaces = listed["data"]["items"].as_array().context("workspaces")?;
     assert_eq!(workspaces.len(), 1);
     assert_eq!(workspaces[0]["workspace_id"], "w-00");
     assert_eq!(workspaces[0]["open"], false);
@@ -65,7 +63,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugin = &plugins["data"]["plugins"][0];
+    let plugin = &plugins["data"]["items"][0];
     assert_eq!(plugin["plugin_id"], "local.demo");
     assert_eq!(plugin["meta"]["title"], "Demo");
     assert_eq!(plugin["meta"]["version"], "1.2.3");
@@ -323,7 +321,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-01" }),
     )
     .await?;
-    assert_eq!(plugins["data"]["plugins"], json!([]));
+    assert_eq!(plugins["data"]["items"], json!([]));
     Ok(())
 }
 
@@ -423,7 +421,7 @@ async fn host_api_restores_plugin_state_and_storage_after_restart() -> anyhow::R
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugin = &listed["data"]["plugins"][0];
+    let plugin = &listed["data"]["items"][0];
     assert_eq!(plugin["plugin_id"], "local.persist");
     assert_eq!(plugin["record"]["added"], true);
     assert_eq!(plugin["record"]["enabled"], true);

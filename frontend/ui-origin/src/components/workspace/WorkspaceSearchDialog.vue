@@ -88,9 +88,9 @@ async function runSearch(trimmed: string): Promise<void> {
     if (token !== requestToken) {
       return;
     }
-    fileHits.value = fileResult.hits;
+    fileHits.value = fileResult.items;
     truncated.value = fileResult.truncated;
-    pluginHits.value = pluginResult.plugins.map((plugin) => buildPluginModel(plugin));
+    pluginHits.value = pluginResult.items.map((plugin) => buildPluginModel(plugin));
   } catch (error) {
     if (token !== requestToken) {
       return;

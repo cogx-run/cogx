@@ -78,5 +78,5 @@ async fn running_instances(
     )
     .await?;
     assert_eq!(response["ok"], true);
-    Ok(response["data"]["instances"].clone())
+    Ok(response["data"]["items"].clone())
 }

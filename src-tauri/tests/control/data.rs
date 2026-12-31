@@ -109,7 +109,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let entries = residual["data"]["report"]["entries"]
+    let entries = residual["data"]["items"]
         .as_array()
         .context("residual entries")?;
     assert_eq!(entries.len(), 1);
@@ -185,7 +185,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(residual_after["data"]["report"]["entries"], json!([]));
+    assert_eq!(residual_after["data"]["items"], json!([]));
 
     // 添加到工作区插件的“重置数据”：清空存储目录并同步内存占用
     let reset_alpha = request(
@@ -224,7 +224,7 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     )?;
     let cache_list = request(&mut host, 10, &host_token, "cache.list", json!({})).await?;
     assert_eq!(cache_list["ok"], true);
-    let sessions = cache_list["data"]["sessions"]
+    let sessions = cache_list["data"]["items"]
         .as_array()
         .context("cache sessions")?;
     assert_eq!(sessions.len(), 1);
@@ -243,6 +243,6 @@ async fn data_residual_and_cache_management_api() -> anyhow::Result<()> {
     assert!(cache_clean["data"]["freed_bytes"].as_u64().unwrap_or(0) > 0);
     assert!(!env.import_root().join(&staging_id).exists());
     let cache_empty = request(&mut host, 12, &host_token, "cache.list", json!({})).await?;
-    assert_eq!(cache_empty["data"]["sessions"], json!([]));
+    assert_eq!(cache_empty["data"]["items"], json!([]));
     Ok(())
 }

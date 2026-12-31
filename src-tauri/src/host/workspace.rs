@@ -84,7 +84,7 @@ pub(super) async fn handle_workspace_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_workspaces, total, has_more) = paginate(workspaces, window);
     result_value(WorkspaceListResult {
-        workspaces: page_workspaces,
+        items: page_workspaces,
         page: window.page,
         page_size: window.page_size,
         total,

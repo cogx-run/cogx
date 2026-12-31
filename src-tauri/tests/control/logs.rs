@@ -122,7 +122,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(query["ok"], true);
-    let entries = query["data"]["entries"].as_array().context("log entries")?;
+    let entries = query["data"]["items"].as_array().context("log entries")?;
     assert!(
         entries
             .iter()
@@ -142,7 +142,7 @@ async fn logs_query_export_cleanup_and_startup_phases() -> anyhow::Result<()> {
         json!({ "filter": { "log_type": "usage", "plugin_id": "local.alpha" } }),
     )
     .await?;
-    let usage_entries = usage_query["data"]["entries"]
+    let usage_entries = usage_query["data"]["items"]
         .as_array()
         .context("usage entries")?;
     assert!(!usage_entries.is_empty());

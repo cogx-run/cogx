@@ -45,7 +45,7 @@ async function load(): Promise<void> {
       emit("title", t("presetDetail.newTitle"));
       return;
     }
-    const found = presetResult.presets.find((item) => item.preset_id === props.presetId) ?? null;
+    const found = presetResult.items.find((item) => item.preset_id === props.presetId) ?? null;
     if (found === null) {
       error.value = t("presetDetail.notFound");
       return;

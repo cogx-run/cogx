@@ -85,7 +85,7 @@ pub(super) async fn handle_source_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_sources, total, has_more) = paginate(sources, window);
     result_value(MountSourceListResult {
-        sources: page_sources,
+        items: page_sources,
         page: window.page,
         page_size: window.page_size,
         total,

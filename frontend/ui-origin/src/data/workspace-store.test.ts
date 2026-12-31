@@ -16,7 +16,7 @@ function createClient() {
         list: async () => {
           counts.plugins += 1;
           return {
-            plugins: [
+            items: [
               {
                 plugin_id: "local.demo",
                 source: "local",
@@ -60,10 +60,10 @@ function createClient() {
         },
       },
       instance: {
-        list: async () => ({ instances: [] }),
+        list: async () => ({ items: [] }),
       },
       permission: {
-        list: async () => ({ records: [] }),
+        list: async () => ({ items: [] }),
       },
       data: {
         report: async () => ({ report: null }),
@@ -71,7 +71,7 @@ function createClient() {
       preset: {
         list: async () => {
           counts.presets += 1;
-          return { presets: [] };
+          return { items: [] };
         },
       },
       dock: {

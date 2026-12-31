@@ -71,7 +71,7 @@ pub(super) async fn handle_preset_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_presets, total, has_more) = paginate(presets, window);
     result_value(PresetListResult {
-        presets: page_presets,
+        items: page_presets,
         page: window.page,
         page_size: window.page_size,
         total,

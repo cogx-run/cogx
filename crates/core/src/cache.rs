@@ -105,7 +105,7 @@ pub fn cache_report_filtered(
     };
     Ok(CacheListView {
         cache_root: cache_root_text,
-        sessions: page_sessions,
+        items: page_sessions,
         total_bytes,
         launcher_cache,
         page,

@@ -89,7 +89,7 @@ pub(super) async fn handle_theme_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_themes, total, has_more) = paginate(themes, window);
     result_value(ThemeListResult {
-        themes: page_themes,
+        items: page_themes,
         base_preview,
         page: window.page,
         page_size: window.page_size,
@@ -253,7 +253,7 @@ pub(super) async fn handle_ui_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_uis, total, has_more) = paginate(uis, window);
     result_value(UiListResult {
-        uis: page_uis,
+        items: page_uis,
         page: window.page,
         page_size: window.page_size,
         total,

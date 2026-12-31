@@ -61,9 +61,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
     // 工作区主窗未打开，列表状态仍为未打开；运行时已由 Solo 窗口加载，运行中列表可用。
     let listed = request(&mut host, 6, &host_token, "workspace.list", json!({})).await?;
     assert_eq!(listed["ok"], true);
-    let workspaces = listed["data"]["workspaces"]
-        .as_array()
-        .context("workspaces")?;
+    let workspaces = listed["data"]["items"].as_array().context("workspaces")?;
     assert_eq!(workspaces[0]["open"], false);
     let running = request(
         &mut host,
@@ -74,7 +72,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
     )
     .await?;
     assert_eq!(running["ok"], true);
-    let instances = running["data"]["instances"]
+    let instances = running["data"]["items"]
         .as_array()
         .context("running list")?;
     assert!(
@@ -103,7 +101,7 @@ async fn solo_open_does_not_wake_workspace_but_dock_open_does() -> anyhow::Resul
         WindowRequest::OpenWorkspace { .. }
     ));
     let listed_after = request(&mut host, 9, &host_token, "workspace.list", json!({})).await?;
-    assert_eq!(listed_after["data"]["workspaces"][0]["open"], true);
+    assert_eq!(listed_after["data"]["items"][0]["open"], true);
     Ok(())
 }
 

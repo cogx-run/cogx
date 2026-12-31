@@ -80,9 +80,7 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["data"]["plugins"]
-        .as_array()
-        .context("plugin list")?;
+    let plugins = listed["data"]["items"].as_array().context("plugin list")?;
     let site = plugins
         .iter()
         .find(|item| item["plugin_id"] == "local.site")

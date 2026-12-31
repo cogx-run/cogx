@@ -74,7 +74,7 @@ fn lists_cleans_and_clears_cache_sessions() -> anyhow::Result<()> {
 
     let report = cache_report(&cache_root, &import_root, 1, 50)?;
     assert!(report.total_bytes >= 20);
-    assert_eq!(report.sessions.len(), 3);
+    assert_eq!(report.items.len(), 3);
     assert_eq!(report.total, 3);
     assert_eq!(report.page, 1);
     assert_eq!(report.page_size, 50);
@@ -83,11 +83,11 @@ fn lists_cleans_and_clears_cache_sessions() -> anyhow::Result<()> {
 
     // 分页：每页 2 条，第一页有更多，第二页只剩 1 条。
     let first_page = cache_report(&cache_root, &import_root, 1, 2)?;
-    assert_eq!(first_page.sessions.len(), 2);
+    assert_eq!(first_page.items.len(), 2);
     assert!(first_page.has_more);
     assert_eq!(first_page.total, 3);
     let second_page = cache_report(&cache_root, &import_root, 2, 2)?;
-    assert_eq!(second_page.sessions.len(), 1);
+    assert_eq!(second_page.items.len(), 1);
     assert!(!second_page.has_more);
 
     // 清理单个会话（含损坏会话）

@@ -355,7 +355,7 @@ pub struct CacheListView {
     /// 全局缓存根目录文本。
     pub cache_root: String,
     /// 当前页的导入会话列表（按最近更新时间倒序）。
-    pub sessions: Vec<ImportSessionView>,
+    pub items: Vec<ImportSessionView>,
     /// 全部缓存条目占用字节数合计（导入会话 + 程序启动器扫描缓存）。
     pub total_bytes: u64,
     /// 程序启动器扫描缓存摘要。
@@ -404,7 +404,7 @@ pub struct LogEntryView {
 #[ts(export)]
 pub struct LogQueryResult {
     /// 当前页的日志记录。
-    pub entries: Vec<LogEntryView>,
+    pub items: Vec<LogEntryView>,
     /// 当前页码，从 1 开始。
     pub page: u64,
     /// 每页条数。

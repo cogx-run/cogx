@@ -73,7 +73,7 @@ async function loadTargets(workspaceId: string): Promise<void> {
     plugins.value = models.filter(
       (plugin) => plugin.installed && !plugin.is_weblet && plugin.enabled && plugin.added,
     );
-    presets.value = presetResult.presets;
+    presets.value = presetResult.items;
   } catch (error) {
     if (current === loadToken) {
       loadError.value = errorMessage(error);

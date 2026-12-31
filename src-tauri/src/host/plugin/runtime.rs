@@ -91,7 +91,7 @@ pub(crate) async fn handle_plugin_instances_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_instances, total, has_more) = paginate(instances, window);
     result_value(PluginInstanceListResult {
-        instances: page_instances,
+        items: page_instances,
         page: window.page,
         page_size: window.page_size,
         total,

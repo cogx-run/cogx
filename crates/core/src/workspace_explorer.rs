@@ -111,10 +111,7 @@ pub fn list_workspace_entries(
             .cmp(&left.is_directory)
             .then_with(|| left.name.cmp(&right.name))
     });
-    Ok(WorkspaceFileListResult {
-        entries: items,
-        truncated,
-    })
+    Ok(WorkspaceFileListResult { items, truncated })
 }
 
 // 校验并解析工作区文件：返回规范根下的绝对路径、规范化相对路径与文件大小。
@@ -227,7 +224,7 @@ pub fn search_workspace_files(
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(WorkspaceFileSearchResult {
-            hits: Vec::new(),
+            items: Vec::new(),
             truncated: false,
         });
     }
@@ -360,7 +357,10 @@ pub fn search_workspace_files(
             .then_with(|| left.path.cmp(&right.path))
             .then_with(|| left.line.cmp(&right.line))
     });
-    Ok(WorkspaceFileSearchResult { hits, truncated })
+    Ok(WorkspaceFileSearchResult {
+        items: hits,
+        truncated,
+    })
 }
 
 // 文件名命中排在内容命中之前。

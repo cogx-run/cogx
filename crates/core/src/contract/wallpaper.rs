@@ -87,5 +87,5 @@ pub struct WallpaperSlotView {
 #[ts(export)]
 pub struct WallpaperListResult {
     /// 按序号排列的显示器槽位列表。
-    pub slots: Vec<WallpaperSlotView>,
+    pub items: Vec<WallpaperSlotView>,
 }

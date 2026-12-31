@@ -259,7 +259,7 @@ async fn workspace_permissions_grants_revocation_trash_quota_and_audit() -> anyh
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let trash_entries = trash_list["data"]["entries"]
+    let trash_entries = trash_list["data"]["items"]
         .as_array()
         .context("trash entries")?;
     let entry = trash_entries

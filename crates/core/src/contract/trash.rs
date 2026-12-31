@@ -6,7 +6,7 @@ use ts_rs::TS;
 #[ts(export)]
 pub struct TrashListView {
     /// 当前页的回收站条目列表（按删除时间倒序）。
-    pub entries: Vec<TrashEntryView>,
+    pub items: Vec<TrashEntryView>,
     /// 全部回收站条目占用字节数合计。
     pub total_bytes: u64,
     /// 提醒阈值（字节）；超过时前端提示用户清理。

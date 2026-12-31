@@ -64,7 +64,7 @@ export function createStoreSlices(
   async function fetchWorkspaces(): Promise<void> {
     try {
       const result = await api.workspace.list({ page_size: 200 });
-      state.workspaces.value = result.workspaces;
+      state.workspaces.value = result.items;
     } catch (error) {
       hooks.setNotice(errorMessage(error));
       return;
@@ -114,7 +114,7 @@ export function createStoreSlices(
     try {
       const result = await api.instance.list({ workspace_id: workspaceId, page_size: 200 });
       if (state.selectedWorkspaceId.value === workspaceId) {
-        state.running.value = result.instances;
+        state.running.value = result.items;
       }
     } catch (error) {
       hooks.setNotice(errorMessage(error));
@@ -130,7 +130,7 @@ export function createStoreSlices(
     try {
       const result = await api.preset.list({ workspace_id: workspaceId, page_size: 200 });
       if (state.selectedWorkspaceId.value === workspaceId) {
-        state.presets.value = result.presets;
+        state.presets.value = result.items;
       }
     } catch (error) {
       hooks.setNotice(errorMessage(error));
@@ -163,7 +163,7 @@ export function createStoreSlices(
     try {
       const result = await api.theme.list({ workspace_id: workspaceId, page_size: 200 });
       if (state.selectedWorkspaceId.value === workspaceId) {
-        state.themes.value = result.themes;
+        state.themes.value = result.items;
         state.themeBasePreview.value = result.base_preview;
       }
     } catch (error) {
@@ -174,7 +174,7 @@ export function createStoreSlices(
   async function fetchGlobalThemes(): Promise<void> {
     try {
       const result = await api.theme.list({ page_size: 200 });
-      state.globalThemes.value = result.themes;
+      state.globalThemes.value = result.items;
       state.globalThemeBasePreview.value = result.base_preview;
     } catch (error) {
       hooks.setNotice(errorMessage(error));
@@ -193,7 +193,7 @@ export function createStoreSlices(
   async function fetchUis(): Promise<void> {
     try {
       const result = await api.interface.list({ page_size: 200 });
-      state.uis.value = result.uis;
+      state.uis.value = result.items;
     } catch (error) {
       hooks.setNotice(errorMessage(error));
     }
@@ -202,7 +202,7 @@ export function createStoreSlices(
   async function fetchMountSources(): Promise<void> {
     try {
       const result = await api.source.list({ page_size: 200 });
-      state.mountSources.value = result.sources;
+      state.mountSources.value = result.items;
     } catch (error) {
       hooks.setNotice(errorMessage(error));
     }

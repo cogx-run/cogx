@@ -230,7 +230,7 @@ pub struct WorkspaceFileEntry {
 #[ts(export)]
 pub struct WorkspaceFileListResult {
     /// 当前目录的条目，目录在前、文件在后按名称升序。
-    pub entries: Vec<WorkspaceFileEntry>,
+    pub items: Vec<WorkspaceFileEntry>,
     /// 是否因超过条目上限被截断。
     pub truncated: bool,
 }
@@ -301,7 +301,7 @@ pub struct WorkspaceFileSearchHit {
 #[ts(export)]
 pub struct WorkspaceFileSearchResult {
     /// 命中列表。
-    pub hits: Vec<WorkspaceFileSearchHit>,
+    pub items: Vec<WorkspaceFileSearchHit>,
     /// 是否因达到数量或扫描上限被截断。
     pub truncated: bool,
 }
@@ -346,7 +346,7 @@ pub struct WorkspaceTabView {
 #[ts(export)]
 pub struct WorkspaceTabsResult {
     /// 当前工作区的全部标签页，按打开顺序排列。
-    pub tabs: Vec<WorkspaceTabView>,
+    pub items: Vec<WorkspaceTabView>,
     /// 当前激活的标签页标识；没有标签时为空。
     pub active_tab_id: Option<String>,
 }

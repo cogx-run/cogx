@@ -275,7 +275,7 @@ onMounted(() => {
   void props.client.api.workspace
     .list({ page_size: 200 })
     .then((result) => {
-      const found = result.workspaces.find((item) => item.workspace_id === props.workspaceId);
+      const found = result.items.find((item) => item.workspace_id === props.workspaceId);
       if (found !== undefined) {
         workspaceName.value = found.name;
       }

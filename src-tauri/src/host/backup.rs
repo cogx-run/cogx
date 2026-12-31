@@ -61,7 +61,7 @@ pub(super) async fn handle_backup_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_backups, total, has_more) = paginate(backups, window);
     result_value(BackupListResult {
-        backups: page_backups,
+        items: page_backups,
         page: window.page,
         page_size: window.page_size,
         total,

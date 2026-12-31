@@ -8,7 +8,7 @@
   - 按 `doc/ui-api事件设计.md` 把 ui-api 改为事件表：`HostRequest` 带标签枚举、`business` / `ui` 两级 surface、`<域>.<动作>` 命名、统一列表与响应结构；typegen 生成 `HostEventMap` 与 `client.emit / on` 及命名空间薄封装。
   - 按 `doc/plugin-api设计.md` 收口 plugin-api：公开类型与 `cogx.d.ts` 由 Rust 契约生成、校验只留 Rust 一处、wire 名统一 snake_case、宿主事件名类型化。
   - 同步改写 `frontend/ui-api/src/ui-api.md`、《4.1.API详细设计》《2.插件规范》与 `assets/doc/plugin-api.md`。
-  - 进度：Rust 事件枚举与穷尽分发、新事件名、线协议 `event/data` 字段、推送事件新命名、`HostEventMap` 生成与 `emit/on` 入口、前端全部调用点已切换；plugin-api 收口完成（wire 名 `open_url` / `request_auth`、宿主事件载荷由 Rust 生成并接入 `cogx.d.ts`、插件侧重复字段校验已删除、四处文档同步）；宿主处理器已直接接收 `HostRequest` 解码好的类型化入参，重复的 `parse_params` 与 `host/params.rs` 辅助已删除；`ui-api/src/coverage.test.ts` 增加裸宿主事件名字面量扫描并接入 `bun test`。剩余：列表/单条响应形状统一。
+  - 进度：Rust 事件枚举与穷尽分发、新事件名、线协议 `event/data` 字段、推送事件新命名、`HostEventMap` 生成与 `emit/on` 入口、前端全部调用点已切换；plugin-api 收口完成（wire 名 `open_url` / `request_auth`、宿主事件载荷由 Rust 生成并接入 `cogx.d.ts`、插件侧重复字段校验已删除、四处文档同步）；宿主处理器已直接接收 `HostRequest` 解码好的类型化入参，重复的 `parse_params` 与 `host/params.rs` 辅助已删除；`ui-api/src/coverage.test.ts` 增加裸宿主事件名字面量扫描并接入 `bun test`；列表响应已统一为 `items`（覆盖 workspace / plugin / instance / preset / theme / backup / permission / source / file / log / trash / cache / launcher / wallpaper / tab / data.residuals 等列表与分页结果），前端与文档同步。剩余：单条资源响应去包装（`{ workspace }` / `{ plugin }` 等直接返回资源本体）。
   - 验收：`bun run check` 通过；生成物无漂移；业务代码无裸事件名字面量；未知事件与字段错误的运行时映射符合设计。
 
 - [ ] **GitHub Actions 自动发布与版本同步**

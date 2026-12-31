@@ -135,7 +135,7 @@ async fn preset_lifecycle_slots_batch_and_reopen() -> anyhow::Result<()> {
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(listed["data"]["presets"].as_array().map(Vec::len), Some(1));
+    assert_eq!(listed["data"]["items"].as_array().map(Vec::len), Some(1));
 
     // 打开嵌入预设：先启动普通槽 alpha
     let opened_preset = request(

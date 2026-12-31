@@ -66,14 +66,9 @@ export function parseWorkspaceTab(raw: unknown): WorkspaceTabView | null {
   };
 }
 
-// 解析标签列表结果；非数组时返回空列表。
-export function parseWorkspaceTabsResult(raw: unknown): WorkspaceTabsResult {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { tabs: [], active_tab_id: null };
-  }
-  const record = raw as Record<string, unknown>;
+// 把原始标签数组解析成有效标签列表；非数组返回空列表。
+function parseTabList(rawTabs: unknown): WorkspaceTabView[] {
   const tabs: WorkspaceTabView[] = [];
-  const rawTabs = record["tabs"];
   if (Array.isArray(rawTabs)) {
     for (const item of rawTabs) {
       const parsed = parseWorkspaceTab(item);
@@ -82,13 +77,22 @@ export function parseWorkspaceTabsResult(raw: unknown): WorkspaceTabsResult {
       }
     }
   }
+  return tabs;
+}
+
+// 解析标签列表结果：统一响应壳使用 items；非法输入回落空列表。
+export function parseWorkspaceTabsResult(raw: unknown): WorkspaceTabsResult {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { items: [], active_tab_id: null };
+  }
+  const record = raw as Record<string, unknown>;
   return {
-    tabs,
+    items: parseTabList(record["items"]),
     active_tab_id: optionalString(record["active_tab_id"]),
   };
 }
 
-// 解析 `tab.changed` 推送：只接受属于当前工作区的载荷，返回 null 表示忽略。
+// 解析 `tab.changed` 推送：只接受属于当前工作区的载荷，推送键仍为 tabs。
 export function parseWorkspaceTabsPush(
   data: JsonValue,
   workspaceId: string,
@@ -100,7 +104,10 @@ export function parseWorkspaceTabsPush(
   if (record["workspace_id"] !== workspaceId) {
     return null;
   }
-  return parseWorkspaceTabsResult(record);
+  return {
+    items: parseTabList(record["tabs"]),
+    active_tab_id: optionalString(record["active_tab_id"]),
+  };
 }
 
 /// 创建指定工作区的标签页控制器：订阅 `tab.changed` 并暴露标签动作。
@@ -112,7 +119,7 @@ export function createWorkspaceTabs(
   const activeTabId = ref<string | null>(null);
 
   function apply(result: WorkspaceTabsResult): void {
-    tabs.value = result.tabs;
+    tabs.value = result.items;
     activeTabId.value = result.active_tab_id;
   }
 

@@ -54,7 +54,7 @@ pub(super) async fn handle_permission_list(
     let window = resolve_page(parsed.page, parsed.page_size);
     let (page_records, total, has_more) = paginate(records, window);
     result_value(PermissionListResult {
-        records: page_records,
+        items: page_records,
         page: window.page,
         page_size: window.page_size,
         total,

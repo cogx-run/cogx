@@ -29,7 +29,7 @@ async fn workspace_tabs(
     )
     .await?;
     assert_eq!(response["ok"], true);
-    Ok(response["data"]["tabs"].clone())
+    Ok(response["data"]["items"].clone())
 }
 
 // 判断标签列表里是否存在指定插件标签。

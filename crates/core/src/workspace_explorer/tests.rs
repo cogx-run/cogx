@@ -21,12 +21,12 @@ fn lists_dot_directories_and_previews_files() -> anyhow::Result<()> {
 
     let listed = list_workspace_entries(&root, "")?;
     assert!(!listed.truncated);
-    assert_eq!(listed.entries[0].name, ".hidden");
-    assert!(listed.entries[0].is_directory);
-    assert_eq!(listed.entries[1].name, "a.txt");
+    assert_eq!(listed.items[0].name, ".hidden");
+    assert!(listed.items[0].is_directory);
+    assert_eq!(listed.items[1].name, "a.txt");
 
     let hidden = list_workspace_entries(&root, ".hidden")?;
-    assert!(hidden.entries.is_empty());
+    assert!(hidden.items.is_empty());
     assert!(list_workspace_entries(&root, "../escape").is_err());
 
     let text = read_workspace_preview(&root, "a.txt")?;
@@ -77,7 +77,7 @@ fn handles_oversized_binary_and_invalid_paths() -> anyhow::Result<()> {
 
     let listed = list_workspace_entries(&root, "")?;
     let names: Vec<String> = listed
-        .entries
+        .items
         .iter()
         .map(|entry| entry.name.clone())
         .collect();
@@ -120,25 +120,25 @@ fn searches_file_names_and_contents() -> anyhow::Result<()> {
 
     let found = search_workspace_files(&root, "cogx", None)?;
     assert!(!found.truncated);
-    assert_eq!(found.hits.len(), 2);
-    assert_eq!(found.hits[0].path, "readme.md");
-    assert_eq!(found.hits[0].kind, WorkspaceFileSearchKind::Content);
-    assert_eq!(found.hits[0].line, Some(1));
-    assert_eq!(found.hits[0].snippet, "hello CogX world");
-    assert_eq!(found.hits[1].path, "sub/alpha.md");
-    assert_eq!(found.hits[1].line, Some(2));
+    assert_eq!(found.items.len(), 2);
+    assert_eq!(found.items[0].path, "readme.md");
+    assert_eq!(found.items[0].kind, WorkspaceFileSearchKind::Content);
+    assert_eq!(found.items[0].line, Some(1));
+    assert_eq!(found.items[0].snippet, "hello CogX world");
+    assert_eq!(found.items[1].path, "sub/alpha.md");
+    assert_eq!(found.items[1].line, Some(2));
 
     let by_name = search_workspace_files(&root, "ALPHA", None)?;
-    assert_eq!(by_name.hits.len(), 1);
-    assert_eq!(by_name.hits[0].kind, WorkspaceFileSearchKind::Name);
-    assert_eq!(by_name.hits[0].line, None);
+    assert_eq!(by_name.items.len(), 1);
+    assert_eq!(by_name.items[0].kind, WorkspaceFileSearchKind::Name);
+    assert_eq!(by_name.items[0].line, None);
 
     let limited = search_workspace_files(&root, "cogx", Some(1))?;
-    assert_eq!(limited.hits.len(), 1);
+    assert_eq!(limited.items.len(), 1);
     assert!(limited.truncated);
 
     let empty = search_workspace_files(&root, "   ", None)?;
-    assert!(empty.hits.is_empty());
+    assert!(empty.items.is_empty());
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -153,7 +153,7 @@ fn skips_symlinks_in_listing() -> anyhow::Result<()> {
     std::os::unix::fs::symlink(root.join("a.txt"), root.join("link.txt"))?;
     let listed = list_workspace_entries(&root, "")?;
     let names: Vec<String> = listed
-        .entries
+        .items
         .iter()
         .map(|entry| entry.name.clone())
         .collect();

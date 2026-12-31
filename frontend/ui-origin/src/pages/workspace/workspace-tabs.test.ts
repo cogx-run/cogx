@@ -49,15 +49,15 @@ describe("tab.changed", () => {
     }
     expect(
       parseWorkspaceTabsResult({
-        tabs: [FILE_TAB, { tab_id: "bad" }],
+        items: [FILE_TAB, { tab_id: "bad" }],
         active_tab_id: "file:readme.md",
       }),
     ).toEqual({
-      tabs: [parsedTab],
+      items: [parsedTab],
       active_tab_id: "file:readme.md",
     });
-    expect(parseWorkspaceTabsResult({ tabs: "bad" })).toEqual({
-      tabs: [],
+    expect(parseWorkspaceTabsResult({ items: "bad" })).toEqual({
+      items: [],
       active_tab_id: null,
     });
   });
@@ -74,7 +74,7 @@ describe("tab.changed", () => {
       active_tab_id: "file:readme.md",
     };
     expect(parseWorkspaceTabsPush(payload, "w-00")).toEqual({
-      tabs: [parsedTab],
+      items: [parsedTab],
       active_tab_id: "file:readme.md",
     });
     expect(parseWorkspaceTabsPush(payload, "w-01")).toBeNull();

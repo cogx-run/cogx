@@ -30,7 +30,7 @@ impl CoreRuntime {
                 let guard = lock_recover(&runtime.tabs);
                 guard.view()
             };
-            meta.tabs = view.tabs;
+            meta.tabs = view.items;
         } else {
             meta.tabs = Vec::new();
         }
@@ -153,7 +153,7 @@ impl CoreRuntime {
             None,
             "workspace.tabs",
             "RESTORED",
-            Some(format!("count={}", view.tabs.len()).as_str()),
+            Some(format!("count={}", view.items.len()).as_str()),
         );
     }
 

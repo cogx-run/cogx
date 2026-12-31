@@ -84,9 +84,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
         json!({}),
     )
     .await?;
-    let workspaces = listed["data"]["workspaces"]
-        .as_array()
-        .context("workspaces")?;
+    let workspaces = listed["data"]["items"].as_array().context("workspaces")?;
     assert_eq!(workspaces.len(), 2);
 
     // 宿主窗口权限等效：全局设置与其它工作区的查询同样可调用

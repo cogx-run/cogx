@@ -55,7 +55,7 @@ async function load(reset: boolean): Promise<void> {
       page: targetPage,
       page_size: PAGE_SIZE,
     });
-    entries.value = reset ? result.entries : [...entries.value, ...result.entries];
+    entries.value = reset ? result.items : [...entries.value, ...result.items];
     page.value = result.page;
     total.value = result.total;
     totalBytes.value = result.total_bytes;

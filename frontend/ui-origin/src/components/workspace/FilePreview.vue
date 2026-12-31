@@ -66,8 +66,8 @@ async function load(): Promise<void> {
       props.client.api.launcher.list(),
     ]);
     preview.value = previewResult;
-    launchers.value = launcherResult.launchers;
-    syncFileManagerName(launcherResult.launchers);
+    launchers.value = launcherResult.items;
+    syncFileManagerName(launcherResult.items);
   } catch (cause) {
     error.value = errorMessage(cause);
   } finally {

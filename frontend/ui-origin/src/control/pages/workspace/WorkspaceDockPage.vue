@@ -213,10 +213,10 @@ async function loadLaunchers(): Promise<void> {
     const result = await api.launcher.list();
     if (!result.scanned) {
       const scanned = await api.launcher.scan();
-      launchers.value = scanned.launchers;
+      launchers.value = scanned.items;
       return;
     }
-    launchers.value = result.launchers;
+    launchers.value = result.items;
   } catch (error) {
     toast.value = errorMessage(error);
   }

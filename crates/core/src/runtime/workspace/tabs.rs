@@ -23,7 +23,7 @@ impl WorkspaceTabsState {
     /// 导出当前标签页视图。
     pub fn view(&self) -> WorkspaceTabsResult {
         WorkspaceTabsResult {
-            tabs: self.tabs.clone(),
+            items: self.tabs.clone(),
             active_tab_id: self.active_tab_id.clone(),
         }
     }
@@ -253,9 +253,9 @@ mod tests {
             tab("plugin:local.demo", WorkspaceTabKind::Plugin),
         ]);
         assert_eq!(state.view().active_tab_id.as_deref(), Some("preset:p-00"));
-        assert_eq!(state.view().tabs.len(), 2);
+        assert_eq!(state.view().items.len(), 2);
         state.open_initial(vec![tab("preset:p-00", WorkspaceTabKind::Preset)]);
-        assert_eq!(state.view().tabs.len(), 2);
+        assert_eq!(state.view().items.len(), 2);
         Ok(())
     }
 
@@ -269,7 +269,7 @@ mod tests {
         ];
         state.restore(saved.clone(), Some("missing".to_string()));
         assert!(state.initialized());
-        assert_eq!(state.view().tabs, saved);
+        assert_eq!(state.view().items, saved);
         assert_eq!(
             state.view().active_tab_id.as_deref(),
             Some("plugin:local.b")
@@ -299,7 +299,7 @@ mod tests {
         ]));
         let ids: Vec<String> = state
             .view()
-            .tabs
+            .items
             .into_iter()
             .map(|item| item.tab_id)
             .collect();
@@ -316,7 +316,7 @@ mod tests {
         ]);
         let removed = state.close_all();
         assert_eq!(removed.len(), 2);
-        assert_eq!(state.view().tabs.len(), 0);
+        assert_eq!(state.view().items.len(), 0);
         assert_eq!(state.view().active_tab_id, None);
         assert!(state.close_all().is_empty());
     }

@@ -23,7 +23,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     // 测试环境不扫描系统应用，列表只包含内置启动器
     let initial = request(&mut host, 1, &host_token, "launcher.list", json!({})).await?;
     assert_eq!(initial["ok"], true);
-    let initial_list = initial["data"]["launchers"]
+    let initial_list = initial["data"]["items"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("launcher list missing"))?;
     assert_eq!(initial_list.len(), 2);
@@ -95,7 +95,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
 
     // 列表反映覆盖后的名称
     let listed = request(&mut host, 5, &host_token, "launcher.list", json!({})).await?;
-    let names: Vec<String> = listed["data"]["launchers"]
+    let names: Vec<String> = listed["data"]["items"]
         .as_array()
         .map(|items| {
             items
@@ -131,9 +131,7 @@ async fn launcher_management_api() -> anyhow::Result<()> {
     assert_eq!(deleted["data"]["removed"], true);
     let after = request(&mut host, 8, &host_token, "launcher.list", json!({})).await?;
     assert_eq!(
-        after["data"]["launchers"]
-            .as_array()
-            .map(|items| items.len()),
+        after["data"]["items"].as_array().map(|items| items.len()),
         Some(2)
     );
 

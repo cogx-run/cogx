@@ -26,7 +26,7 @@ const loading = ref(true);
 const busyKey = ref<string | null>(null);
 
 function applyResult(result: WallpaperListResult): void {
-  slots.value = result.slots;
+  slots.value = result.items;
 }
 
 async function loadSlots(): Promise<void> {

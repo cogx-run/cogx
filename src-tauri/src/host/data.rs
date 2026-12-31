@@ -167,7 +167,9 @@ pub(super) async fn handle_data_residuals(
     let (page_entries, total, has_more) = paginate(report.entries, window);
     report.entries = page_entries;
     result_value(DataResidualsResult {
-        report,
+        items: report.entries,
+        theme_backups: report.theme_backups,
+        collected_at: report.collected_at,
         page: window.page,
         page_size: window.page_size,
         total,

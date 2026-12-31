@@ -304,7 +304,7 @@ async fn settings_and_workspace_startup_api() -> anyhow::Result<()> {
     );
     let list = request(&mut host, 5, &host_token, "workspace.list", json!({})).await?;
     assert_eq!(
-        list["data"]["workspaces"][0]["preferences"]["auto_start"]
+        list["data"]["items"][0]["preferences"]["auto_start"]
             .as_array()
             .map(|items| items.len()),
         Some(2)
@@ -358,7 +358,7 @@ async fn startup_duplicate_plugin_targets_merge() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(instances["ok"], true);
-    let alpha_count = instances["data"]["instances"]
+    let alpha_count = instances["data"]["items"]
         .as_array()
         .map(|items| {
             items

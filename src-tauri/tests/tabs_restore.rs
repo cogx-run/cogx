@@ -32,7 +32,7 @@ async fn workspace_tabs(
     )
     .await?;
     assert_eq!(response["ok"], true);
-    Ok(response["data"]["tabs"].clone())
+    Ok(response["data"]["items"].clone())
 }
 
 // 覆盖：保留标签开启时，关闭工作区再打开后插件标签恢复且插件实例处于运行状态、页面可加载。
@@ -135,7 +135,7 @@ async fn keep_tabs_restores_plugin_tab_and_running_instance() -> anyhow::Result<
     )
     .await?;
     assert_eq!(instances["ok"], true);
-    let alpha = instances["data"]["instances"]
+    let alpha = instances["data"]["items"]
         .as_array()
         .context("instances")?
         .iter()
@@ -254,10 +254,7 @@ async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Re
     )
     .await?;
     assert_eq!(instances["ok"], true);
-    assert_eq!(
-        instances["data"]["instances"].as_array().map(Vec::len),
-        Some(0)
-    );
+    assert_eq!(instances["data"]["items"].as_array().map(Vec::len), Some(0));
     let presets = request(
         &mut host,
         11,
@@ -266,7 +263,7 @@ async fn close_with_plugins_stops_workspace_instances_and_preset() -> anyhow::Re
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    assert_eq!(presets["data"]["presets"][0]["running"], false);
+    assert_eq!(presets["data"]["items"][0]["running"], false);
     let tabs = workspace_tabs(&mut host, &host_token, 12).await?;
     assert_eq!(tabs.as_array().map(Vec::len), Some(0));
     let closed_solo = wait_for_window_request(&mut windows, |request| {
@@ -342,10 +339,7 @@ async fn default_close_keeps_solo_plugin_running() -> anyhow::Result<()> {
     )
     .await?;
     assert_eq!(instances["ok"], true);
-    assert_eq!(
-        instances["data"]["instances"].as_array().map(Vec::len),
-        Some(1)
-    );
+    assert_eq!(instances["data"]["items"].as_array().map(Vec::len), Some(1));
     let closed_solo = wait_for_window_request(&mut windows, |request| {
         matches!(request, WindowRequest::CloseSolo { .. })
     })

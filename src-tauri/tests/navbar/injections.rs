@@ -54,9 +54,7 @@ async fn injections_follow_navbar_switch_and_weblet_content() -> anyhow::Result<
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = listed["data"]["plugins"]
-        .as_array()
-        .context("plugin list")?;
+    let plugins = listed["data"]["items"].as_array().context("plugin list")?;
     assert_eq!(
         find_plugin(plugins, "local.plain")?["meta"]["navbar"],
         false

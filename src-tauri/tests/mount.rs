@@ -108,7 +108,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
 
     let empty = request(&mut host, 1, &host_token, "source.list", json!({})).await?;
     assert_eq!(empty["ok"], true);
-    assert_eq!(empty["data"]["sources"], json!([]));
+    assert_eq!(empty["data"]["items"], json!([]));
 
     let registered = request(
         &mut host,
@@ -145,7 +145,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins = list["data"]["plugins"].as_array().context("plugin list")?;
+    let plugins = list["data"]["items"].as_array().context("plugin list")?;
     let alpha = plugins
         .iter()
         .find(|item| item["plugin_id"] == plugin_id)
@@ -240,7 +240,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let plugins_after = list_after["data"]["plugins"]
+    let plugins_after = list_after["data"]["items"]
         .as_array()
         .context("plugin list after rescan")?;
     assert!(
@@ -270,10 +270,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "search": "我的挂载源" }),
     )
     .await?;
-    assert_eq!(
-        searched["data"]["sources"].as_array().map(Vec::len),
-        Some(1)
-    );
+    assert_eq!(searched["data"]["items"].as_array().map(Vec::len), Some(1));
 
     // 移除挂载源：只删登记，工作区添加记录降级为本机没有代码，挂载目录文件不动
     let removed = request(
@@ -287,7 +284,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     assert_eq!(removed["ok"], true);
     assert_eq!(removed["data"]["removed"], true);
     let list_removed = request(&mut host, 11, &host_token, "source.list", json!({})).await?;
-    assert_eq!(list_removed["data"]["sources"], json!([]));
+    assert_eq!(list_removed["data"]["items"], json!([]));
     let list_after_remove = request(
         &mut host,
         12,
@@ -296,7 +293,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let alpha_after = list_after_remove["data"]["plugins"]
+    let alpha_after = list_after_remove["data"]["items"]
         .as_array()
         .context("plugin list after remove")?
         .iter()

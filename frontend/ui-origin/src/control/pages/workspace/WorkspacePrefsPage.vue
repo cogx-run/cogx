@@ -140,7 +140,7 @@ function setAutoStart(next: StartupTarget[]): void {
 async function loadLaunchers(): Promise<void> {
   try {
     const result = await api.launcher.list();
-    launchers.value = result.launchers;
+    launchers.value = result.items;
   } catch (error) {
     notice.value = errorMessage(error);
   }
