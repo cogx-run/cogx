@@ -17,8 +17,7 @@
     "check": "bun ./script/check.js",
     "check:rust": "bun ./script/check.js --rust",
     "fix": "bun ./script/fix.js",
-    "f-update": "bun ./script/f-update.js",
-    "version": "bun ./script/version.js"
+    "f-update": "bun ./script/f-update.js"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

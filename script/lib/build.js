@@ -1,6 +1,6 @@
 /**
- * 预编译步骤：生成全部随包资源、契约类型与注入脚本。
- * 顺序：i18n 共享字典 → 契约类型 typegen → 内置主题 → plugin-api → ui-origin。
+ * 预编译步骤：同步版本号、生成全部随包资源、契约类型与注入脚本。
+ * 顺序：版本同步 → i18n 共享字典 → 契约类型 typegen → 内置主题 → plugin-api → ui-origin。
  * 由 precompile 入口（dev / check / f-update / Tauri 构建钩子）共用，避免多处维护同一份步骤。
  */
 
@@ -24,6 +24,13 @@ const i18nOutputDirectory = join(ROOT, "assets", "i18n");
 const pluginApiDirectory = join(ROOT, "frontend", "plugin-api");
 const pluginApiOutputDirectory = join(ROOT, "assets", "plugin-api");
 const themesBuildScript = join(ROOT, "frontend", "origin-themes", "src", "build.js");
+const versionScript = join(ROOT, "script", "version.js");
+
+// 版本同步：以根 package.json 的 version 为基准，同步到 tauri.conf.json、Cargo.toml、Cargo.lock 与 frontend 子包。
+// 作为预编译第一步自动执行，手动改完根 package.json 的 version 后无需再单独跑同步命令。
+export function syncVersions() {
+  run(BUN, [versionScript]);
+}
 
 // 构建共享字典：把 locales 下的 JSON 压缩成单行后输出到 assets/i18n/，供 Rust 与前端内嵌。
 export function buildI18n() {
@@ -149,6 +156,7 @@ export function buildUiOrigin() {
 }
 
 const steps = [
+  { label: "版本同步（以根 package.json 为准同步各处）", action: syncVersions },
   { label: "i18n 共享字典（输出 assets/i18n）", action: buildI18n },
   { label: "契约类型 typegen（输出 frontend/shared/types）", action: generateTypes },
   { label: "内置主题与基础样式（输出 assets/themes）", action: buildThemes },

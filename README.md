@@ -72,8 +72,8 @@ bun run package
 ### 版本发布
 
 ```bash
-# 1. 同步版本号（tauri.conf.json / package.json / Cargo.toml / Cargo.lock）
-bun run version 0.2.0
+# 1. 手动修改根 package.json 的 version；
+bun run precompile
 
 # 2. 提交改动并推送 tag，GitHub Actions 自动构建 Windows 与 macOS 包并创建 Release
 git tag v0.2.0 && git push origin v0.2.0

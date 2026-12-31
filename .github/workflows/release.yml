@@ -37,7 +37,7 @@ jobs:
 
       - name: Verify tag matches version
         shell: bash
-        run: bun run version --check "${{ github.ref_name }}"
+        run: bun ./script/version.js --check "${{ github.ref_name }}"
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
