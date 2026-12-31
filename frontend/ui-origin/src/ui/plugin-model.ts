@@ -135,20 +135,16 @@ export function buildPluginModel(
 export interface LoadPluginOptions {
   includeRuntime?: boolean;
   includePermissions?: boolean;
-  /// 转交给 `plugin.list` 的查询参数（搜索、筛选、排序与分页）；缺省按 200 条拉取。
-  listParams?: Omit<PluginListParams, "workspace_id">;
+  /// 转交给 `plugin.list` 的查询参数（搜索、筛选、排序）；分页由内部逐页拉全，调用方不传。
+  listParams?: Omit<PluginListParams, "workspace_id" | "page" | "page_size">;
 }
 
-/// 插件模型与运行实例的批量拉取结果：供仓库一次请求同时更新两个切片与当前页信息。
+/// 插件模型与运行实例的批量拉取结果：供仓库一次拉取同时更新两个切片。
 export interface PluginModelBundle {
   models: PluginViewModel[];
   instances: RunningPluginView[];
   sources: string[];
   category_counts: PluginCategoryCounts;
-  page: number;
-  page_size: number;
-  total: number;
-  has_more: boolean;
 }
 
 /// 一次拉取插件资源并组装展示模型，同时返回原始运行实例列表避免重复请求。
@@ -159,21 +155,44 @@ export async function loadPluginModelsBundle(
 ): Promise<PluginModelBundle> {
   const includeRuntime = options.includeRuntime ?? true;
   const includePermissions = options.includePermissions ?? false;
-  const [plugins, permissions, instances] = await Promise.all([
-    api.plugin.list({ page_size: 200, ...options.listParams, workspace_id: workspaceId }),
+  // 逐页拉全插件列表，同时取首尾的全局元数据（来源集合与分类计数）。
+  const loadPlugins = async (): Promise<{
+    items: PluginView[];
+    sources: string[];
+    category_counts: PluginCategoryCounts;
+  }> => {
+    const query = { page_size: 200, ...options.listParams, workspace_id: workspaceId };
+    const first = await api.plugin.list({ ...query, page: 1 });
+    const items = [...first.items];
+    let page = 2;
+    let hasMore = first.has_more;
+    while (hasMore) {
+      const next = await api.plugin.list({ ...query, page });
+      items.push(...next.items);
+      hasMore = next.has_more;
+      page += 1;
+    }
+    return { items, sources: first.sources, category_counts: first.category_counts };
+  };
+  const [plugins, permissionItems, instanceItems] = await Promise.all([
+    loadPlugins(),
     includePermissions
-      ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
-      : Promise.resolve({ items: [] }),
+      ? collectAllPages((page) =>
+          api.permission.list({ workspace_id: workspaceId, page, page_size: 200 }),
+        )
+      : Promise.resolve([]),
     includeRuntime
-      ? api.instance.list({ workspace_id: workspaceId, page_size: 200 })
-      : Promise.resolve({ items: [] }),
+      ? collectAllPages((page) =>
+          api.instance.list({ workspace_id: workspaceId, page, page_size: 200 }),
+        )
+      : Promise.resolve([]),
   ]);
   const permissionMap = new Map<string, AuthRecord>();
-  for (const item of permissions.items) {
+  for (const item of permissionItems) {
     permissionMap.set(item.plugin_id, item.record);
   }
   const instanceMap = new Map<string, RunningPluginView>();
-  for (const item of instances.items) {
+  for (const item of instanceItems) {
     instanceMap.set(item.plugin_id, item);
   }
   const models: PluginViewModel[] = [];
@@ -187,13 +206,9 @@ export async function loadPluginModelsBundle(
   }
   return {
     models,
-    instances: instances.items,
+    instances: instanceItems,
     sources: plugins.sources,
     category_counts: plugins.category_counts,
-    page: plugins.page,
-    page_size: plugins.page_size,
-    total: plugins.total,
-    has_more: plugins.has_more,
   };
 }
 

@@ -61,7 +61,7 @@ async function runSearch(trimmed: string): Promise<void> {
   const bundle = await loadPluginModelsBundle(api, props.workspaceId, {
     includeRuntime: true,
     includePermissions: false,
-    listParams: { source: "local", search: trimmed, page_size: 200 },
+    listParams: { source: "local", search: trimmed },
   });
   searchResults.value = bundle.models;
 }
