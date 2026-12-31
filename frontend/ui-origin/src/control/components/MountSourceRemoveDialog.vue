@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 移除挂载源确认弹窗：列出该源运行中的插件，必须全部终止后才允许确认取消登记。
 
+import { pluginShortName } from "@src/ui/display-name";
 import { useI18n } from "vue-i18n";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
@@ -80,7 +81,7 @@ const { t } = useI18n();
               :key="`${item.workspace_id}-${item.plugin.plugin_id}`"
               class="cogx-mount-source-remove-dialog__running-item text-xs text-foreground"
             >
-              {{ item.plugin.title }}（{{ item.plugin.plugin_id }}）
+              {{ item.plugin.title }}（{{ pluginShortName(item.plugin.plugin_id) }}）
             </span>
           </div>
         </div>

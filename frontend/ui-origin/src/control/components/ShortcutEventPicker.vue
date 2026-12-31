@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 快捷键事件多选下拉：按分组列出当前作用域的可绑定事件，选中项显示为摘要；值变化通过 v-model 回传。
+import { pluginShortName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
@@ -24,6 +25,17 @@ function eventLabel(event: ShortcutEventView): string {
   return t(`shortcuts.events.${event.id.replaceAll(".", "_")}`, event.title);
 }
 
+// 不可用事件的展示文本：只显示插件短名，不把完整插件标识暴露到界面。
+function unavailableLabel(id: string): string {
+  if (!id.startsWith("plugin:")) {
+    return id;
+  }
+  const rest = id.slice("plugin:".length);
+  const separator = rest.lastIndexOf(":");
+  const pluginId = separator > 0 ? rest.slice(0, separator) : rest;
+  return pluginShortName(pluginId);
+}
+
 // 事件分组标题。
 function groupLabel(group: string): string {
   if (group === "host") {
@@ -42,7 +54,9 @@ const summary = computed(() => {
   }
   const labels = props.modelValue.map((id) => {
     const found = props.events.find((event) => event.id === id);
-    return found === undefined ? t("shortcuts.unavailableEvent", { id }) : eventLabel(found);
+    return found === undefined
+      ? t("shortcuts.unavailableEvent", { id: unavailableLabel(id) })
+      : eventLabel(found);
   });
   return labels.join(" / ");
 });
@@ -159,7 +173,7 @@ onBeforeUnmount(() => {
         >
           <input type="checkbox" class="mt-0.5" checked @change="toggle(id, false)" />
           <span class="min-w-0 flex-1 truncate text-muted-foreground">
-            {{ t("shortcuts.unavailableEvent", { id }) }}
+            {{ t("shortcuts.unavailableEvent", { id: unavailableLabel(id) }) }}
           </span>
         </label>
       </div>

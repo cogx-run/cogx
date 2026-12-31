@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 数据管理：数据表格（详情查看打开插件详情窗口）、占用汇总与残留数据清理。
 
+import { pluginShortName } from "@src/ui/display-name";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
@@ -52,7 +53,7 @@ const usageRows = computed<UsageRow[]>(() => {
     const model = modelMap.get(usage.plugin_id);
     rows.push({
       usage,
-      title: model?.title ?? usage.plugin_id,
+      title: model?.title ?? pluginShortName(usage.plugin_id),
       iconUrl: model !== undefined ? pluginIconUrl(model) : null,
       quotaBytes: (model?.quota_mb ?? 1024) * 1024 * 1024,
     });
@@ -367,7 +368,7 @@ useActivePage({
                     <span
                       class="cogx-page-workspace-data__plugin-id cogx-selectable truncate text-muted-foreground"
                     >
-                      {{ row.usage.plugin_id }}
+                      {{ pluginShortName(row.usage.plugin_id) }}
                     </span>
                   </div>
                 </div>

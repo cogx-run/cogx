@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 独立插件详情面板：运行/停止/重启与形态、启用添加、偏好与 Solo 外观、配置、授权、数据管理与说明书。
 
+import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HostClient } from "@cogx/ui-api";
@@ -486,8 +487,14 @@ onBeforeUnmount(() => {
             <span
               class="cogx-plugin-detail__meta cogx-selectable truncate text-xs text-muted-foreground"
             >
-              {{ model.plugin_id }} · v{{ model.version }} · {{ model.author || model.source }}
+              v{{ model.version }} · {{ model.author || pluginSourceDisplayName(model) }}
             </span>
+            <p
+              class="cogx-plugin-detail__plugin-id cogx-selectable truncate text-2xs text-muted-foreground"
+              :title="model.plugin_id"
+            >
+              {{ model.plugin_id }}
+            </p>
             <p
               v-if="model.description"
               class="cogx-plugin-detail__description text-xs leading-relaxed text-muted-foreground"

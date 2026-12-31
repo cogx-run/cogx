@@ -1250,5 +1250,14 @@
       "workspace_files_focus": "聚焦文件列表",
       "workspace_search_open": "打开工作区搜索"
     }
+  },
+  "sources": {
+    "builtIn": "内置",
+    "official": "官方源",
+    "steam": "Steam 源",
+    "cogxRun": "社区源",
+    "local": "本地私有",
+    "mount": "挂载源",
+    "network": "网络源"
   }
 }

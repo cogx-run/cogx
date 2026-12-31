@@ -1,7 +1,8 @@
 //! 挂载源登记与扫描：全局 `sources/<来源>.json` 一源一文件，本地目录 0–1 级原路径扫描。
 //!
-//! 挂载源标识为 `mount-<32hex>`，由规范化后的本地目录路径做 128 位 FNV-1a 哈希得到；
-//! 不合规目录名直接忽略，任何操作都不写入用户的挂载目录。
+//! 挂载源标识为 `mount-<32hex>`：优先读取源目录内 `.cogx-source.json` 清单的稳定标识（首次登记生成并写回，
+//! 目录拷贝到其它机器仍保持同一标识）；目录只读且无清单时退回规范化路径的 128 位 SHA-256 哈希。
+//! 不合规目录名直接忽略，除首次写入清单外不改动用户的挂载目录。
 
 use cogx_fs as fs;
 use std::collections::HashMap;
@@ -19,10 +20,12 @@ use crate::contract::MountThemeView;
 use crate::contract::MountUiView;
 use crate::contract::SourceId;
 use crate::error::CogxError;
-use crate::file::normalize_path_key;
 use crate::file::path_to_text;
 use crate::file::write_json_atomic;
 use crate::lock_recover;
+use crate::source_identity::MOUNT_MANIFEST_FILE;
+use crate::source_identity::mount_source_id_for_path_text;
+use crate::source_identity::random_hex_32;
 
 use scan::MountScanSnapshot;
 use scan::default_mount_title;
@@ -31,10 +34,6 @@ use scan::scan_mount_directory;
 
 mod scan;
 
-/// 128 位 FNV-1a 偏移基。
-const FNV_OFFSET_128: u128 = 0x6c62272e07bb014262b821756295c58d;
-/// 128 位 FNV-1a 质数。
-const FNV_PRIME_128: u128 = 0x0000000001000000000000000000013b;
 /// 挂载源名称最大字符数。
 const MOUNT_SOURCE_TITLE_MAX_CHARS: usize = 80;
 
@@ -59,6 +58,13 @@ struct MountSourceFile {
     /// 最近一次扫描到的 UI 包摘要。
     #[serde(default)]
     uis: Vec<MountUiView>,
+}
+
+/// 挂载源目录内清单：仅保存稳定来源标识，随目录携带。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct MountSourceManifest {
+    /// 清单中的来源标识，必须是 `mount-<32hex>`。
+    id: String,
 }
 
 struct MountSourceState {
@@ -176,7 +182,7 @@ impl MountSourceRegistry {
     pub fn register(&self, directory: &Path, now_ms: i64) -> anyhow::Result<MountSourceView> {
         let canonical = validate_mount_directory(directory)?;
         let path_text = path_to_text(&canonical)?;
-        let source_id = mount_source_id_for_path_text(&path_text)?;
+        let source_id = resolve_mount_source_id(&canonical, &path_text)?;
         let snapshot = scan_mount_directory(&canonical, &source_id)?;
         let mut state = lock_recover(&self.state);
         let default_title = default_mount_title(&path_text, &source_id);
@@ -372,11 +378,60 @@ impl MountSourceRegistry {
     }
 }
 
-/// 由本地目录计算挂载源标识：规范化路径取 128 位 FNV-1a 哈希。
+/// 解析挂载源标识：优先读取目录清单，缺清单时生成随机标识并写回；只读目录退回路径哈希。
+pub fn resolve_mount_source_id(
+    canonical_directory: &Path,
+    path_text: &str,
+) -> anyhow::Result<SourceId> {
+    let manifest_path = canonical_directory.join(MOUNT_MANIFEST_FILE);
+    match fs::read_to_string(&manifest_path) {
+        Ok(raw) => {
+            let manifest: MountSourceManifest = serde_json::from_str(&raw).map_err(|error| {
+                CogxError::invalid_argument(format!(
+                    "mount source manifest is invalid {}: {error}",
+                    manifest_path.display()
+                ))
+            })?;
+            let source_id = SourceId::parse(manifest.id.trim()).map_err(|_| {
+                CogxError::invalid_argument("mount source manifest id must be mount-<32hex>")
+            })?;
+            if !source_id.is_mount() {
+                return Err(CogxError::invalid_argument(
+                    "mount source manifest id must be mount-<32hex>",
+                )
+                .into());
+            }
+            Ok(source_id)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            let hex = random_hex_32()?;
+            let source_id = crate::source_identity::mount_source_id_from_hex(&hex)?;
+            let manifest = MountSourceManifest {
+                id: source_id.as_str().to_string(),
+            };
+            match write_json_atomic(&manifest_path, &manifest) {
+                Ok(()) => Ok(source_id),
+                Err(_) => mount_source_id_for_path_text(path_text),
+            }
+        }
+        Err(error) => {
+            if error.kind() == ErrorKind::PermissionDenied {
+                return mount_source_id_for_path_text(path_text);
+            }
+            Err(CogxError::invalid_argument(format!(
+                "failed to read mount source manifest {}: {error}",
+                manifest_path.display()
+            ))
+            .into())
+        }
+    }
+}
+
+/// 由本地目录计算挂载源标识：优先使用目录清单，清单缺失时写入新标识，不可写时退回路径哈希。
 pub fn mount_source_id_for(directory: &Path) -> anyhow::Result<SourceId> {
     let canonical = validate_mount_directory(directory)?;
     let path_text = path_to_text(&canonical)?;
-    mount_source_id_for_path_text(&path_text)
+    resolve_mount_source_id(&canonical, &path_text)
 }
 
 // 校验挂载目录存在且为目录；输入符号链接会解析成真实目录后再登记。
@@ -413,23 +468,6 @@ fn validate_mount_directory(directory: &Path) -> anyhow::Result<PathBuf> {
         return Err(CogxError::invalid_argument("mount directory must be a real directory").into());
     }
     Ok(canonical)
-}
-
-// 由规范化路径文本计算来源标识；复用统一路径归一化规则后做 128 位 FNV-1a 哈希。
-fn mount_source_id_for_path_text(path_text: &str) -> anyhow::Result<SourceId> {
-    let normalized = normalize_path_key(path_text).replace('\\', "/");
-    let hash = fnv1a_128(normalized.as_bytes());
-    SourceId::parse(&format!("mount-{hash:032x}"))
-}
-
-// 128 位 FNV-1a 哈希，跨平台确定且无需外部依赖。
-fn fnv1a_128(bytes: &[u8]) -> u128 {
-    let mut hash = FNV_OFFSET_128;
-    for byte in bytes {
-        hash ^= u128::from(*byte);
-        hash = hash.wrapping_mul(FNV_PRIME_128);
-    }
-    hash
 }
 
 // 校验来源标识必须是挂载源。

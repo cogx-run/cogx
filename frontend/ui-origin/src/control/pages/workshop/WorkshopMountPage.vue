@@ -182,7 +182,6 @@ onMounted(async () => {
                 <span
                   class="cogx-page-workshop-mount__source-id cogx-selectable break-all text-xs text-muted-foreground"
                 >
-                  {{ t("workshopMount.sourceIdLabel") }}：{{ source.source_id }}
                 </span>
               </div>
               <Button

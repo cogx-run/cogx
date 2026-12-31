@@ -219,7 +219,10 @@ function save(): void {
                 :disabled="usedElsewhere(plugin.plugin_id, index, null, panelSlots, soloSlots)"
               >
                 {{
-                  t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+                  t("workspacePresets.pluginOption", {
+                    title: plugin.title,
+                    id: plugin.plugin_name,
+                  })
                 }}
               </SelectItem>
             </SelectContent>
@@ -272,7 +275,10 @@ function save(): void {
                 :disabled="usedElsewhere(plugin.plugin_id, null, index, panelSlots, soloSlots)"
               >
                 {{
-                  t("workspacePresets.pluginOption", { title: plugin.title, id: plugin.plugin_id })
+                  t("workspacePresets.pluginOption", {
+                    title: plugin.title,
+                    id: plugin.plugin_name,
+                  })
                 }}
               </SelectItem>
             </SelectContent>

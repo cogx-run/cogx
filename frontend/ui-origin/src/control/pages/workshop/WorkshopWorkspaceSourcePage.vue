@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // CogX 工坊 → 工作区私有源：只读插件卡片列表，提供启动、终止、打开工作区主窗与独立打开 Dock 栏。
 
+import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -231,7 +232,7 @@ onBeforeUnmount(() => {
             <p
               class="cogx-page-workshop-workspace-source__plugin-meta text-xs text-muted-foreground"
             >
-              {{ plugin.plugin_id }} · v{{ plugin.version }}
+              v{{ plugin.version }} · {{ pluginSourceDisplayName(plugin) }}
             </p>
             <p
               v-if="plugin.description"

@@ -92,7 +92,7 @@ pub(super) async fn handle_source_list(
     })
 }
 
-/// 登记本地目录为挂载源：原路径扫描，不写入挂载目录。
+/// 登记本地目录为挂载源：原路径扫描；首次登记会在目录写入 `.cogx-source.json` 来源清单。
 pub(super) async fn handle_source_register(
     state: &Arc<ServerState>,
     parsed: SourceRegisterParams,

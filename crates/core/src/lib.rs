@@ -29,6 +29,7 @@ pub mod runtime;
 pub mod settings;
 pub mod shortcut;
 pub mod source;
+pub mod source_identity;
 pub mod storage;
 pub mod text;
 pub mod theme;

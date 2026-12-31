@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 工作区快速搜索弹窗：同时搜索插件与工作区文件名/文本内容，点击结果直接打开。
 
+import { pluginSourceDisplayName } from "@src/ui/display-name";
 import type { WorkspaceFileSearchHit } from "@cogx/shared/types/WorkspaceFileSearchHit";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -247,7 +248,7 @@ onBeforeUnmount(() => {
               <span
                 class="cogx-workspace-search-dialog__plugin-id truncate text-2xs text-muted-foreground"
               >
-                {{ plugin.plugin_id }}
+                {{ pluginSourceDisplayName(plugin) }}
               </span>
             </span>
           </Button>

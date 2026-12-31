@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 运行中插件卡片：展示运行形态、时长与状态，提供形态切换、窗口外观与关闭禁用入口。
 
+import { pluginShortName } from "@src/ui/display-name";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import RunningSoloAppearance from "@src/control/components/RunningSoloAppearance.vue";
@@ -53,7 +54,7 @@ const { t } = useI18n();
             </Badge>
           </div>
           <p class="cogx-running-plugin-card__meta truncate text-xs text-muted-foreground">
-            {{ plugin.plugin_id }} ·
+            {{ pluginShortName(plugin.plugin_id) }} ·
             {{
               t("workspaceRunning.runningFor", {
                 duration: formatDuration(plugin.started_at, now, t),

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // CogX 控制中心 Vue 根组件：两栏外壳、标题栏全域切换、侧栏菜单与主题跟随。
 
+import { pluginShortName } from "@src/ui/display-name";
 import {
   computed,
   defineAsyncComponent,
@@ -502,7 +503,7 @@ onBeforeUnmount(() => {
         <DialogDescription class="cogx-selectable break-all">
           {{
             rateLimitAlert !== null
-              ? t("rateLimitAlert.message", { plugin: rateLimitAlert.plugin_id })
+              ? t("rateLimitAlert.message", { plugin: pluginShortName(rateLimitAlert.plugin_id) })
               : ""
           }}
         </DialogDescription>

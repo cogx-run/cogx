@@ -81,10 +81,10 @@ fn write_mount_plugin(
     Ok(())
 }
 
-// 覆盖：挂载源登记扫描、原路径加载、添加到工作区并启用、重扫与移除，全程不写入挂载目录。
+// 覆盖：挂载源登记扫描、原路径加载、添加到工作区并启用、重扫与移除；目录内只允许写入来源清单。
 #[tokio::test]
-async fn mount_source_register_loads_original_path_and_keeps_directory_untouched()
--> anyhow::Result<()> {
+async fn mount_source_register_loads_original_path_and_only_writes_manifest() -> anyhow::Result<()>
+{
     let env = TempEnv::create("mount-source-api")?;
     let mount_dir = env.root.join("mount-dev");
     write_mount_plugin(
@@ -133,7 +133,13 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     assert!(source["uis"].is_array());
     assert_eq!(source["plugins"][0]["plugin_name"], "alpha");
     assert_eq!(source["plugins"][0]["title"], "Mounted Alpha");
-    assert_eq!(snapshot_directory(&mount_dir)?, initial_snapshot);
+    let manifest_path = mount_dir.join(".cogx-source.json");
+    assert!(manifest_path.is_file());
+    let manifest_json: serde_json::Value = serde_json::from_slice(&fs::read(&manifest_path)?)?;
+    assert_eq!(manifest_json["id"], source_id);
+    let mut expected_snapshot = initial_snapshot.clone();
+    expected_snapshot.insert(".cogx-source.json".to_string(), fs::read(&manifest_path)?);
+    assert_eq!(snapshot_directory(&mount_dir)?, expected_snapshot);
 
     // 工作区插件列表出现未添加到工作区的挂载插件，不合规目录不出现
     let plugin_id = format!("{source_id}.alpha");
@@ -211,7 +217,7 @@ async fn mount_source_register_loads_original_path_and_keeps_directory_untouched
     let asset = http_request(port, "GET", Some(&plugin_host), "/assets/style.css", &[]).await?;
     assert_eq!(asset.status, 200);
     assert_eq!(asset.body_text()?, "body{color:red}");
-    assert_eq!(snapshot_directory(&mount_dir)?, initial_snapshot);
+    assert_eq!(snapshot_directory(&mount_dir)?, expected_snapshot);
 
     // 挂载目录新增插件后重新扫描可见
     write_mount_plugin(&mount_dir, "beta", "Mounted Beta", &[])?;

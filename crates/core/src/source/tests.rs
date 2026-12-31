@@ -44,11 +44,21 @@ fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
     assert_eq!(view.plugins[0].version, "1.2.3");
     assert_eq!(view.created_at, 100);
     assert_eq!(view.updated_at, 100);
-    // 登记文件落在全局 sources/ 下，挂载目录本身零写入
+    // 登记文件落在全局 sources/ 下；目录内只新增来源清单，不改动插件文件
     let record_path = sources_root.join(format!("{}.json", view.source_id.as_str()));
     assert!(record_path.is_file());
+    let manifest_path = mount_dir.join(".cogx-source.json");
+    assert!(manifest_path.is_file());
+    let manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(&manifest_path)?)?;
+    assert_eq!(manifest["id"], view.source_id.as_str());
     assert!(!mount_dir.join("Bad_Name/README.md").exists());
     assert!(mount_dir.join("Bad_Name/index.html").is_file());
+
+    // 清单随目录拷贝后标识保持不变，不依赖所在路径
+    let copied = root.join("my-mount-copy");
+    fs::create_dir_all(&copied)?;
+    fs::copy(&manifest_path, copied.join(".cogx-source.json"))?;
+    assert_eq!(mount_source_id_for(&copied)?, view.source_id);
 
     // 重复登记同一路径保持同一来源标识与创建时间，只刷新扫描结果
     let again = registry.register(&mount_dir, 200)?;

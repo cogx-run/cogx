@@ -1250,5 +1250,14 @@
       "workspace_files_focus": "Focus file explorer",
       "workspace_search_open": "Open workspace search"
     }
+  },
+  "sources": {
+    "builtIn": "Built-in",
+    "official": "Official",
+    "steam": "Steam",
+    "cogxRun": "Community",
+    "local": "Workspace private",
+    "mount": "Mounted source",
+    "network": "Network source"
   }
 }

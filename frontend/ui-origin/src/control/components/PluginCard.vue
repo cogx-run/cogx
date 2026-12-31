@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 单张插件卡片：图标、标题与状态标签、简介与快捷操作按钮；完整设置与说明书在独立详情窗口。
 
+import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
@@ -92,7 +93,7 @@ function isPrivate(plugin: PluginViewModel): boolean {
               </Badge>
             </span>
             <span class="cogx-plugin-card__identity truncate text-xs text-muted-foreground">
-              {{ plugin.plugin_id }} · v{{ plugin.version }} · {{ plugin.author || plugin.source }}
+              v{{ plugin.version }} · {{ plugin.author || pluginSourceDisplayName(plugin) }}
             </span>
             <span class="cogx-plugin-card__usage truncate text-xs text-muted-foreground">
               {{
