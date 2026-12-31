@@ -10,6 +10,7 @@ import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { formatBytes } from "@src/ui/format";
 import { fileExtensionOf } from "@src/ui/file-open";
+import { fileManagerName, syncFileManagerName } from "@src/ui/file-manager";
 import { Button } from "@src/components/ui/button";
 import { Spinner } from "@src/components/ui/spinner";
 
@@ -28,6 +29,12 @@ const preview = ref<WorkspaceFilePreviewResult | null>(null);
 const launchers = ref<LauncherView[]>([]);
 
 const extensionLabel = computed(() => fileExtensionOf(props.path) ?? "");
+// 「在资源管理器中显示」按平台显示内置文件管理器名称（macOS 为访达）。
+const revealLabel = computed(() =>
+  t("fileMenu.openFolder", {
+    name: fileManagerName.value ?? t("fileMenu.fileManagerFallback"),
+  }),
+);
 const openerLaunchers = computed<LauncherView[]>(() => {
   const current = preview.value;
   if (current === null) {
@@ -60,6 +67,7 @@ async function load(): Promise<void> {
     ]);
     preview.value = previewResult;
     launchers.value = launcherResult.launchers;
+    syncFileManagerName(launcherResult.launchers);
   } catch (cause) {
     error.value = errorMessage(cause);
   } finally {
@@ -229,7 +237,7 @@ onMounted(() => {
           bem="cogx-file-preview__reveal-button"
           @click="openReveal"
         >
-          {{ t("fileMenu.openFolder") }}
+          {{ revealLabel }}
         </Button>
         <Button
           variant="outline"

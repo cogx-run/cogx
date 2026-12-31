@@ -3,6 +3,7 @@
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { fileManagerName } from "@src/ui/file-manager";
 import { PhAppWindow, PhEye, PhFolderOpen, PhMonitor } from "@phosphor-icons/vue";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import LauncherIcon from "@src/components/LauncherIcon.vue";
@@ -38,6 +39,12 @@ const showPreviewItem = computed(() => props.showPreview && !props.directory);
 const showRevealItem = computed(
   () => !props.openers.some((launcher) => launcher.launcher_id === "explorer"),
 );
+// 「在资源管理器中显示」按平台显示内置文件管理器名称（macOS 为访达）。
+const revealLabel = computed(() =>
+  t("fileMenu.openFolder", {
+    name: fileManagerName.value ?? t("fileMenu.fileManagerFallback"),
+  }),
+);
 const showWindowItem = computed(() => props.showOpenWindow && !props.directory);
 </script>
 
@@ -69,7 +76,7 @@ const showWindowItem = computed(() => props.showOpenWindow && !props.directory);
     </ContextMenuItem>
     <ContextMenuItem v-if="showRevealItem" @select="emit('reveal')">
       <PhFolderOpen class="cogx-file-context-menu__item-icon size-4" />
-      <span class="cogx-file-context-menu__item-label">{{ t("fileMenu.openFolder") }}</span>
+      <span class="cogx-file-context-menu__item-label">{{ revealLabel }}</span>
     </ContextMenuItem>
     <ContextMenuItem v-if="showWindowItem" @select="emit('open-window')">
       <PhAppWindow class="cogx-file-context-menu__item-icon size-4" />

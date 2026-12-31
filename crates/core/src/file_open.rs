@@ -48,16 +48,6 @@ pub fn launcher_opens_file(launcher: &LauncherView, extension: Option<&str>) -> 
     }
 }
 
-// 按标识在启动器列表里查找。
-fn find_launcher<'list>(
-    launchers: &'list [LauncherView],
-    launcher_id: &str,
-) -> Option<&'list LauncherView> {
-    launchers
-        .iter()
-        .find(|launcher| launcher.launcher_id == launcher_id)
-}
-
 /// 计算指定文件后缀实际生效的打开方式：通用打开方式在前，后缀规则在后，去重保序，并按启动器能力过滤。
 pub fn effective_openers(
     preferences: &FileOpenPreferences,
@@ -66,7 +56,11 @@ pub fn effective_openers(
 ) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     let mut push_supported = |launcher_id: &String| {
-        let Some(launcher) = find_launcher(launchers, launcher_id) else {
+        // 列表很短，直接线性查找，避免为借用关系单独声明生命周期。
+        let Some(launcher) = launchers
+            .iter()
+            .find(|launcher| launcher.launcher_id == *launcher_id)
+        else {
             return;
         };
         if !launcher_opens_file(launcher, extension) {

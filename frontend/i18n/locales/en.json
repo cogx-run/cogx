@@ -199,7 +199,7 @@
   },
   "globalLaunchers": {
     "title": "Program Launchers",
-    "desc": "Scan installed software on this system and manage manually added programs; once marked as able to open directories or files, they appear in the workspace and file open-with dropdowns. Scan results and icons are cached in the local cache directory and can be cleared in Cache Management.",
+    "desc": "Scan installed software on this system and manage manually added programs; the built-in file manager (Explorer on Windows, Finder on macOS) and Terminal are always listed first and cannot be edited, hidden, or deleted; once marked as able to open directories or files, they appear in the workspace and file open-with dropdowns. Scan results and icons are cached in the local cache directory and can be cleared in Cache Management.",
     "scan": "Scan System Apps",
     "add": "Add Program Launcher",
     "addFile": "Choose Program File",
@@ -895,7 +895,8 @@
   "fileMenu": {
     "openPreview": "Open in tab",
     "openWith": "Open with {name}",
-    "openFolder": "Reveal in file manager",
+    "openFolder": "Reveal in {name}",
+    "fileManagerFallback": "File manager",
     "openSystem": "Open with system default",
     "openWindow": "Open in a separate window"
   },

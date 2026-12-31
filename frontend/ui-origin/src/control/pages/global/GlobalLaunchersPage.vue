@@ -75,13 +75,14 @@ const hiddenDialogOpen = ref(false);
 // 列表请求代际编号：只采纳最新一次响应，避免快速操作时旧响应覆盖新状态。
 let loadGeneration = 0;
 
-// 内置资源管理器与终端永远存在且不落盘，管理页不罗列，仅保留在打开方式下拉中可选。
-const visibleLaunchers = computed(() =>
-  launchers.value.filter((launcher) => !launcher.sources.includes("builtin")),
-);
+// 内置文件管理器（Windows 资源管理器、macOS 访达）与终端固定存在且不落盘：列在最前只读展示，名称随平台变化。
+const visibleLaunchers = computed(() => launchers.value);
 
 const scannedCount = computed(
-  () => visibleLaunchers.value.filter((launcher) => !launcher.sources.includes("manual")).length,
+  () =>
+    visibleLaunchers.value.filter(
+      (launcher) => !launcher.sources.includes("manual") && !launcher.sources.includes("builtin"),
+    ).length,
 );
 
 const sortedLaunchers = computed(() => {
@@ -113,7 +114,15 @@ const sortedLaunchers = computed(() => {
       .toLowerCase();
     return haystack.includes(keyword);
   });
-  items.sort((left, right) => left.name.localeCompare(right.name));
+  // 内置项固定排在最前，其余按名称排序。
+  items.sort((left, right) => {
+    const leftBuiltin = left.sources.includes("builtin") ? 0 : 1;
+    const rightBuiltin = right.sources.includes("builtin") ? 0 : 1;
+    if (leftBuiltin !== rightBuiltin) {
+      return leftBuiltin - rightBuiltin;
+    }
+    return left.name.localeCompare(right.name);
+  });
   return items;
 });
 
@@ -465,7 +474,10 @@ useActivePage({
                   <span class="cogx-selectable truncate">{{ launcher.launcher_id }}</span>
                 </span>
               </div>
-              <div class="cogx-page-global-launchers__actions flex shrink-0 items-center gap-1">
+              <div
+                v-if="!launcher.sources.includes('builtin')"
+                class="cogx-page-global-launchers__actions flex shrink-0 items-center gap-1"
+              >
                 <Button
                   variant="outline"
                   size="xs"

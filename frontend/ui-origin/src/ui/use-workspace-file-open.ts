@@ -6,6 +6,7 @@ import type { HostClient } from "@cogx/ui-api";
 import type { FileOpenPreferences } from "@cogx/shared/types/FileOpenPreferences";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { fileExtensionOf, findFileOpenRule, launcherOpensExtension } from "@src/ui/file-open";
+import { syncFileManagerName } from "@src/ui/file-manager";
 
 /// 工作区文件打开动作集合。
 export interface WorkspaceFileOpenActions {
@@ -61,6 +62,7 @@ export function useWorkspaceFileOpen(
       client.api.workspace.detail({ workspace_id: workspaceId }),
     ]);
     launchers.value = launcherResult.launchers;
+    syncFileManagerName(launcherResult.launchers);
     fileOpen.value = detail.workspace.preferences.file_open;
   }
 
