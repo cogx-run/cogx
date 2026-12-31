@@ -4,6 +4,12 @@
 
 ## P0 发布收尾与首次体验
 
+- [ ] **ui-api 事件化与 plugin-api 收口**
+  - 按 `doc/ui-api事件设计.md` 把 ui-api 改为事件表：`HostRequest` 带标签枚举、`business` / `ui` 两级 surface、`<域>.<动作>` 命名、统一列表与响应结构；typegen 生成 `HostEventMap` 与 `client.emit / on` 及命名空间薄封装。
+  - 按 `doc/plugin-api设计.md` 收口 plugin-api：公开类型与 `cogx.d.ts` 由 Rust 契约生成、校验只留 Rust 一处、wire 名统一 snake_case、宿主事件名类型化。
+  - 同步改写 `frontend/ui-api/src/ui-api.md`、《4.1.API详细设计》《2.插件规范》与 `assets/doc/plugin-api.md`。
+  - 验收：`bun run check` 通过；生成物无漂移；业务代码无裸事件名字面量；未知事件与字段错误的运行时映射符合设计。
+
 - [ ] **GitHub Actions 自动发布与版本同步**
   - 新增 `.github/workflows/release.yml`：推送 `v*` tag 触发，`windows-latest` 与 macOS arm64 分别执行 `bun install --frozen-lockfile` 与 `bun run package`；校验 tag 与 `src-tauri/tauri.conf.json` 版本一致；创建 GitHub Release，上传 `dist/*.zip` 与 `SHA256SUMS.txt`。
   - 新增 `bun run version <x.y.z>`：以 `tauri.conf.json` 为主，同步根 `package.json` 与 `Cargo.toml` 的 `workspace.package.version`。
