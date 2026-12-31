@@ -1296,4 +1296,38 @@ mod tests {
         assert!(unknown.is_err());
         Ok(())
     }
+    // 覆盖：导出宿主事件名清单到共享类型目录，供 ui-api 路由覆盖测试与文档校验。
+    #[test]
+    fn export_bindings_host_events() -> anyhow::Result<()> {
+        let directory = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("frontend")
+            .join("shared")
+            .join("types");
+        std::fs::create_dir_all(&directory)?;
+        let mut output = String::new();
+        output.push_str("// 由 Rust 事件表自动生成，禁止手改。\n\n");
+        output.push_str("export const HOST_EVENT_NAMES = [\n");
+        for spec in HOST_EVENTS {
+            output.push_str(&format!("  \"{}\",\n", spec.name));
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str("export const UI_EVENT_NAMES = [\n");
+        for spec in HOST_EVENTS {
+            if spec.surface == HostEventSurface::Ui {
+                output.push_str(&format!("  \"{}\",\n", spec.name));
+            }
+        }
+        output.push_str("] as const;\n\n");
+        output.push_str("export const BUSINESS_EVENT_NAMES = [\n");
+        for spec in HOST_EVENTS {
+            if spec.surface == HostEventSurface::Business {
+                output.push_str(&format!("  \"{}\",\n", spec.name));
+            }
+        }
+        output.push_str("] as const;\n");
+        std::fs::write(directory.join("host_events.ts"), output)?;
+        Ok(())
+    }
 }

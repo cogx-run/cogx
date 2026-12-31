@@ -59,7 +59,7 @@ async function readSystemProxy(): Promise<void> {
   readingProxy.value = true;
   notice.value = null;
   try {
-    const result = await api.system.system_proxy.get();
+    const result = await api.system.get_proxy();
     if (result.proxy === null || result.proxy.trim().length === 0) {
       notice.value = t("globalProxy.readEmpty");
       return;

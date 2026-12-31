@@ -59,7 +59,7 @@ export function useWorkspaceFileOpen(
   async function load(): Promise<void> {
     const [launcherResult, detail] = await Promise.all([
       client.api.launcher.list(),
-      client.api.workspace.detail({ workspace_id: workspaceId }),
+      client.api.workspace.get({ workspace_id: workspaceId }),
     ]);
     launchers.value = launcherResult.launchers;
     syncFileManagerName(launcherResult.launchers);
@@ -126,7 +126,7 @@ export function useWorkspaceFileOpen(
   }
 
   async function openWith(path: string, launcherId: string): Promise<void> {
-    await client.api.workspace.files.open_with({
+    await client.api.file.open_with({
       workspace_id: workspaceId,
       path,
       launcher_id: launcherId,
@@ -134,15 +134,15 @@ export function useWorkspaceFileOpen(
   }
 
   async function openWithSystem(path: string): Promise<void> {
-    await client.api.workspace.files.open_with({ workspace_id: workspaceId, path });
+    await client.api.file.open_with({ workspace_id: workspaceId, path });
   }
 
   async function reveal(path: string): Promise<void> {
-    await client.api.workspace.files.reveal({ workspace_id: workspaceId, path });
+    await client.api.file.reveal({ workspace_id: workspaceId, path });
   }
 
   async function openWindow(path: string): Promise<void> {
-    await client.api.workspace.files.open_window({ workspace_id: workspaceId, path });
+    await client.api.view.open_preview({ workspace_id: workspaceId, path });
   }
 
   return {

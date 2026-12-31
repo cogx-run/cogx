@@ -13,7 +13,7 @@ export async function setupDeveloperToolbar(client: HostClient): Promise<void> {
       devtools: t("developerToolbar.devtools"),
     },
     onOpenDevtools: () => {
-      void client.api.window.devtools.open({}).catch((error: unknown) => {
+      void client.api.window.open_devtools({}).catch((error: unknown) => {
         console.warn("[cogx] open devtools failed", error);
       });
     },

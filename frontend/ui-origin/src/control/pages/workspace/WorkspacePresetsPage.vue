@@ -39,8 +39,8 @@ function openPresetDetail(presetId: string, title: string): void {
   if (workspaceId === null) {
     return;
   }
-  void api.detail
-    .open({ workspace_id: workspaceId, kind: "preset", target_id: presetId, title })
+  void api.view
+    .open_detail({ workspace_id: workspaceId, kind: "preset", target_id: presetId, title })
     .catch((error: unknown) => {
       notice.value = errorMessage(error);
     });

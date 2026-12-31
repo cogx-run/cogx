@@ -95,7 +95,7 @@ async function pushAppearance(
     while (pending !== undefined) {
       pendingPatches.delete(plugin.plugin_id);
       try {
-        const result = await api.plugin.window.update({
+        const result = await api.instance.set_window({
           workspace_id: workspaceId,
           plugin_id: plugin.plugin_id,
           ...pending,
@@ -172,7 +172,7 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
     return;
   }
   await runPluginAction(plugin, async () => {
-    const result = await api.plugin.window.center({
+    const result = await api.instance.center({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
     });
@@ -186,7 +186,7 @@ async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise
     return;
   }
   await runPluginAction(plugin, async () => {
-    const result = await api.plugin.window.devtools({
+    const result = await api.instance.devtools({
       workspace_id: workspaceId,
       plugin_id: plugin.plugin_id,
       open,

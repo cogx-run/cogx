@@ -125,7 +125,7 @@ async function showReadme(themeId: string, title: string): Promise<void> {
   readingId.value = themeId;
   notice.value = null;
   try {
-    await api.detail.open({
+    await api.view.open_detail({
       workspace_id: workspaceId,
       kind: "theme",
       target_id: themeId,
@@ -143,7 +143,7 @@ async function saveSchedule(next: ThemeScheduleConfig): Promise<void> {
   if (workspaceId === null) {
     return;
   }
-  await api.theme.schedule.save({ workspace_id: workspaceId, schedule: next });
+  await api.theme.save_schedule({ workspace_id: workspaceId, schedule: next });
   await store.refreshWorkspaces(workspaceId);
 }
 </script>

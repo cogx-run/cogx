@@ -74,7 +74,7 @@ async function runSearch(trimmed: string): Promise<void> {
   searchError.value = null;
   try {
     const [fileResult, pluginResult] = await Promise.all([
-      props.client.api.workspace.files.search({
+      props.client.api.file.search({
         workspace_id: props.workspaceId,
         query: trimmed,
         limit: 50,

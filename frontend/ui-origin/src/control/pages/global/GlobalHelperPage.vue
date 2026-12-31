@@ -42,7 +42,7 @@ async function copyPrompt(): Promise<void> {
   }
   copying.value = true;
   try {
-    const result = await store.client.api.helper.copy();
+    const result = await store.client.api.helper.copy_prompt();
     notice.value = t("aiHelper.copied", {
       count: result.doc_count,
       chars: result.chars,

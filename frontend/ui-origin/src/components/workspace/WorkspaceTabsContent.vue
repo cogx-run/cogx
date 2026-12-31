@@ -34,7 +34,7 @@ const emit = defineEmits<{
 // 空态按钮：跳转到工作区插件管理页。
 async function openPluginManager(): Promise<void> {
   try {
-    await props.client.api.ui.open_control_settings({
+    await props.client.api.view.open_control_settings({
       workspace_id: props.workspaceId,
       panel: "plugins",
     });
@@ -46,7 +46,7 @@ async function openPluginManager(): Promise<void> {
 // 空态按钮：跳转到 CogX 工坊首页。
 async function openWorkshop(): Promise<void> {
   try {
-    await props.client.api.ui.open_workshop();
+    await props.client.api.view.open_workshop();
   } catch (error) {
     emit("error", error);
   }

@@ -124,7 +124,7 @@ export function createWorkspaceTabs(
   });
 
   async function load(): Promise<void> {
-    const result = await client.api.workspace.tabs.list({ workspace_id: workspaceId });
+    const result = await client.api.tab.list({ workspace_id: workspaceId });
     apply(parseWorkspaceTabsResult(result));
   }
 
@@ -136,7 +136,7 @@ export function createWorkspaceTabs(
   });
 
   async function activate(tabId: string): Promise<void> {
-    const result = await client.api.workspace.tabs.activate({
+    const result = await client.api.tab.activate({
       workspace_id: workspaceId,
       tab_id: tabId,
     });
@@ -144,7 +144,7 @@ export function createWorkspaceTabs(
   }
 
   async function close(tabId: string): Promise<void> {
-    const result = await client.api.workspace.tabs.close({
+    const result = await client.api.tab.close({
       workspace_id: workspaceId,
       tab_id: tabId,
     });
@@ -152,7 +152,7 @@ export function createWorkspaceTabs(
   }
 
   async function reorder(tabIds: string[]): Promise<void> {
-    const result = await client.api.workspace.tabs.reorder({
+    const result = await client.api.tab.reorder({
       workspace_id: workspaceId,
       tab_ids: tabIds,
     });
@@ -160,12 +160,12 @@ export function createWorkspaceTabs(
   }
 
   async function closeAll(): Promise<void> {
-    const result = await client.api.workspace.tabs.close_all({ workspace_id: workspaceId });
+    const result = await client.api.tab.close_all({ workspace_id: workspaceId });
     apply(parseWorkspaceTabsResult(result));
   }
 
   async function openFile(path: string): Promise<void> {
-    const result = await client.api.workspace.files.open({ workspace_id: workspaceId, path });
+    const result = await client.api.file.open({ workspace_id: workspaceId, path });
     apply(parseWorkspaceTabsResult(result));
   }
 

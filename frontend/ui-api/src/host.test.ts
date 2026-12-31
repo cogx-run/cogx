@@ -12,13 +12,13 @@ describe("createHostApi", () => {
 
     await api.workspace.list();
     await api.plugin.run({ workspace_id: "w-00", plugin_id: "local.demo" });
-    await api.plugin.window.update({
+    await api.instance.set_window({
       workspace_id: "w-00",
       plugin_id: "local.demo",
       titlebar: false,
     });
-    await api.import.clipboard();
-    await api.log.open_dir();
+    await api.import.from_clipboard();
+    await api.log.reveal();
 
     expect(calls).toEqual([
       { method: "workspace.list", params: {} },
@@ -27,11 +27,11 @@ describe("createHostApi", () => {
         params: { workspace_id: "w-00", plugin_id: "local.demo" },
       },
       {
-        method: "plugin.window.update",
+        method: "instance.set_window",
         params: { workspace_id: "w-00", plugin_id: "local.demo", titlebar: false },
       },
-      { method: "import.clipboard", params: {} },
-      { method: "log.open_dir", params: {} },
+      { method: "import.from_clipboard", params: {} },
+      { method: "log.reveal", params: {} },
     ]);
   });
 
@@ -42,7 +42,7 @@ describe("createHostApi", () => {
     expect(typeof api.import.prepare).toBe("function");
     expect(typeof api.import.commit).toBe("function");
     expect(typeof api.import.from_paths).toBe("function");
-    expect(typeof api.import.clipboard).toBe("function");
+    expect(typeof api.import.from_clipboard).toBe("function");
     expect(typeof api.import.upload_file).toBe("function");
     expect(typeof api.import.upload_directory).toBe("function");
   });

@@ -53,7 +53,7 @@ async function fetchDir(path: string): Promise<boolean> {
   const requestGeneration = generation;
   loadingDirs.value = { ...loadingDirs.value, [path]: true };
   try {
-    const result = await props.client.api.workspace.files.list({
+    const result = await props.client.api.file.list({
       workspace_id: props.workspaceId,
       path,
     });
@@ -97,7 +97,7 @@ async function refresh(): Promise<void> {
     const results = await Promise.all(
       paths.map(async (path) => {
         try {
-          const result = await props.client.api.workspace.files.list({
+          const result = await props.client.api.file.list({
             workspace_id: props.workspaceId,
             path,
           });

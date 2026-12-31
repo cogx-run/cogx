@@ -194,7 +194,7 @@ function goToPage(target: number): void {
 
 async function openLogDir(): Promise<void> {
   try {
-    await api.log.open_dir({ target: "root" });
+    await api.log.reveal({ target: "root" });
   } catch (error) {
     notice.value = errorMessage(error);
   }
@@ -202,7 +202,7 @@ async function openLogDir(): Promise<void> {
 
 async function openExportDir(): Promise<void> {
   try {
-    await api.log.open_dir({ target: "exports" });
+    await api.log.reveal({ target: "exports" });
   } catch (error) {
     notice.value = errorMessage(error);
   }

@@ -292,22 +292,22 @@ pub enum HostRequest {
 
 命名同样为 `<域>.<名词>`，名词用 `changed` 表示资源变化、用明确事件名表示瞬时信号与请求。
 
-| 推送名 | 载荷 | 投递范围 |
-| --- | --- | --- |
-| `workspace.changed` | `{ workspace_id? }` | 控制中心 + 对应工作区窗口 |
-| `plugin.changed` | `{ workspace_id }` | 控制中心 + 对应工作区窗口 |
-| `preset.changed` | `{ workspace_id }` | 同上 |
-| `permission.changed` | `{ workspace_id, plugin_id }` | 同上 |
-| `dock.changed` | `{ workspace_id }` | 同上 |
-| `tab.changed` | `{ workspace_id, tabs, active_tab_id }` | 对应工作区窗口 |
-| `theme.changed` | `{ workspace_id, theme }` | 控制中心 + 对应工作区窗口 |
-| `theme.links_changed` | `{ links: string[] }` | 按窗口所属主题 |
-| `language.changed` | `{ language }` | 全部宿主窗口 |
-| `developer_mode.changed` | `{ enabled }` | 全部宿主窗口 |
-| `import.progress` | `{ staging_id, phase, current, total }` | 发起导入的窗口 |
-| `plugin.rate_limited` | 同现有载荷 | 控制中心 |
-| `view.focus_preset` ★（原 `preset-focus`） | `{ workspace_id, preset_id }` | 对应工作区窗口 |
-| `view.settings_requested` ★（原 `settings-open`） | `{ workspace_id, plugin_id, preset_id, panel }` | 控制中心 |
+| 推送名                                            | 载荷                                            | 投递范围                  |
+| ------------------------------------------------- | ----------------------------------------------- | ------------------------- |
+| `workspace.changed`                               | `{ workspace_id? }`                             | 控制中心 + 对应工作区窗口 |
+| `plugin.changed`                                  | `{ workspace_id }`                              | 控制中心 + 对应工作区窗口 |
+| `preset.changed`                                  | `{ workspace_id }`                              | 同上                      |
+| `permission.changed`                              | `{ workspace_id, plugin_id }`                   | 同上                      |
+| `dock.changed`                                    | `{ workspace_id }`                              | 同上                      |
+| `tab.changed`                                     | `{ workspace_id, tabs, active_tab_id }`         | 对应工作区窗口            |
+| `theme.changed`                                   | `{ workspace_id, theme }`                       | 控制中心 + 对应工作区窗口 |
+| `theme.links_changed`                             | `{ links: string[] }`                           | 按窗口所属主题            |
+| `language.changed`                                | `{ language }`                                  | 全部宿主窗口              |
+| `developer_mode.changed`                          | `{ enabled }`                                   | 全部宿主窗口              |
+| `import.progress`                                 | `{ staging_id, phase, current, total }`         | 发起导入的窗口            |
+| `plugin.rate_limited`                             | 同现有载荷                                      | 控制中心                  |
+| `view.focus_preset` ★（原 `preset-focus`）        | `{ workspace_id, preset_id }`                   | 对应工作区窗口            |
+| `view.settings_requested` ★（原 `settings-open`） | `{ workspace_id, plugin_id, preset_id, panel }` | 控制中心                  |
 
 ---
 
@@ -321,35 +321,35 @@ pub enum HostRequest {
 
 # 旧方法到新事件的映射
 
-| 旧方法 | 新事件 |
-| --- | --- |
-| `workspace.detail` | `workspace.get` |
+| 旧方法                                                                       | 新事件                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `workspace.detail`                                                           | `workspace.get`                                                                            |
 | `workspace.files.list` / `read` / `search` / `open` / `open_with` / `reveal` | `file.list` / `file.read` / `file.search` / `file.open` / `file.open_with` / `file.reveal` |
-| `workspace.files.open_window` | `view.open_preview` |
-| `workspace.tabs.*` | `tab.*` |
-| `plugin.detail` | `plugin.get` |
-| `plugin.open_source_dir` | `plugin.reveal` |
-| `plugin.config.get` / `save` | `plugin.get_config` / `plugin.save_config` |
-| `plugin.instances.list` | `instance.list` |
-| `plugin.window.get` / `update` / `center` / `devtools` | `instance.get_window` / `set_window` / `center` / `devtools` |
-| `preset.detail` / `reopen_slot` | `preset.get` / `preset.reopen` |
-| `theme.detail` / `schedule.save` | `theme.get` / `theme.save_schedule` |
-| `theme.context.update` | `view.theme_context` |
-| `ui.list` / `detail` / `select` | `interface.list` / `get` / `select` |
-| `ui.open_control_settings` / `open_workshop` | `view.open_control_settings` / `view.open_workshop` |
-| `permission.detail` / `list_entries` | `permission.get` / `permission.entries` |
-| `permission.open_dialog` | `view.open_permission` |
-| `trash.soft_delete` | `trash.delete` |
-| `import.clipboard` | `import.from_clipboard` |
-| `source.rescan` / `open_dir` | `source.scan` / `source.reveal` |
-| `log.open_dir` | `log.reveal` |
-| `system.autostart.get` / `set` | `system.get_autostart` / `system.set_autostart` |
-| `system.system_proxy.get` | `system.get_proxy` |
-| `helper.copy` | `helper.copy_prompt` |
-| `detail.open` | `view.open_detail` |
-| `dialog.native_alert` | `dialog.alert` |
-| `window.devtools.open` | `window.open_devtools` |
-| 其余同名方法 | 原名为 `域.动作` 的保持不变（如 `workspace.create`、`plugin.run`） |
+| `workspace.files.open_window`                                                | `view.open_preview`                                                                        |
+| `workspace.tabs.*`                                                           | `tab.*`                                                                                    |
+| `plugin.detail`                                                              | `plugin.get`                                                                               |
+| `plugin.open_source_dir`                                                     | `plugin.reveal`                                                                            |
+| `plugin.config.get` / `save`                                                 | `plugin.get_config` / `plugin.save_config`                                                 |
+| `plugin.instances.list`                                                      | `instance.list`                                                                            |
+| `plugin.window.get` / `update` / `center` / `devtools`                       | `instance.get_window` / `set_window` / `center` / `devtools`                               |
+| `preset.detail` / `reopen_slot`                                              | `preset.get` / `preset.reopen`                                                             |
+| `theme.detail` / `schedule.save`                                             | `theme.get` / `theme.save_schedule`                                                        |
+| `theme.context.update`                                                       | `view.theme_context`                                                                       |
+| `ui.list` / `detail` / `select`                                              | `interface.list` / `get` / `select`                                                        |
+| `ui.open_control_settings` / `open_workshop`                                 | `view.open_control_settings` / `view.open_workshop`                                        |
+| `permission.detail` / `list_entries`                                         | `permission.get` / `permission.entries`                                                    |
+| `permission.open_dialog`                                                     | `view.open_permission`                                                                     |
+| `trash.soft_delete`                                                          | `trash.delete`                                                                             |
+| `import.clipboard`                                                           | `import.from_clipboard`                                                                    |
+| `source.rescan` / `open_dir`                                                 | `source.scan` / `source.reveal`                                                            |
+| `log.open_dir`                                                               | `log.reveal`                                                                               |
+| `system.autostart.get` / `set`                                               | `system.get_autostart` / `system.set_autostart`                                            |
+| `system.system_proxy.get`                                                    | `system.get_proxy`                                                                         |
+| `helper.copy`                                                                | `helper.copy_prompt`                                                                       |
+| `detail.open`                                                                | `view.open_detail`                                                                         |
+| `dialog.native_alert`                                                        | `dialog.alert`                                                                             |
+| `window.devtools.open`                                                       | `window.open_devtools`                                                                     |
+| 其余同名方法                                                                 | 原名为 `域.动作` 的保持不变（如 `workspace.create`、`plugin.run`）                         |
 
 ---
 

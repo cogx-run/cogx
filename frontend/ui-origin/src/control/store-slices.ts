@@ -112,7 +112,7 @@ export function createStoreSlices(
       return;
     }
     try {
-      const result = await api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 });
+      const result = await api.instance.list({ workspace_id: workspaceId, page_size: 200 });
       if (state.selectedWorkspaceId.value === workspaceId) {
         state.running.value = result.instances;
       }
@@ -192,7 +192,7 @@ export function createStoreSlices(
 
   async function fetchUis(): Promise<void> {
     try {
-      const result = await api.ui.list({ page_size: 200 });
+      const result = await api.interface.list({ page_size: 200 });
       state.uis.value = result.uis;
     } catch (error) {
       hooks.setNotice(errorMessage(error));

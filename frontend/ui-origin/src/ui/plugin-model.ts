@@ -165,7 +165,7 @@ export async function loadPluginModelsBundle(
       ? api.permission.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ records: [] }),
     includeRuntime
-      ? api.plugin.instances.list({ workspace_id: workspaceId, page_size: 200 })
+      ? api.instance.list({ workspace_id: workspaceId, page_size: 200 })
       : Promise.resolve({ instances: [] }),
   ]);
   const permissionMap = new Map<string, AuthRecord>();

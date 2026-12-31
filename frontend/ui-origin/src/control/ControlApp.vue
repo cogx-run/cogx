@@ -336,7 +336,7 @@ function syncThemeContext(): void {
     workspaceId === null
       ? { domain: domain.value }
       : { domain: domain.value, workspace_id: workspaceId };
-  void props.client.api.theme.context.update(params).catch((error: unknown) => {
+  void props.client.api.view.theme_context(params).catch((error: unknown) => {
     lastThemeContextKey = null;
     console.warn("[cogx] sync theme context failed", error);
   });

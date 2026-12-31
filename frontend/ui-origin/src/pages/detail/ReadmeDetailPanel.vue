@@ -31,11 +31,11 @@ async function load(): Promise<void> {
   error.value = null;
   try {
     if (props.kind === "ui") {
-      const detail = await api.ui.detail({ ui_id: props.targetId });
+      const detail = await api.interface.get({ ui_id: props.targetId });
       readme.value = detail.readme;
       title.value = detail.ui.title;
     } else {
-      const detail = await api.theme.detail({
+      const detail = await api.theme.get({
         workspace_id: props.workspaceId,
         theme_id: props.targetId,
       });

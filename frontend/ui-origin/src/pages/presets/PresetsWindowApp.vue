@@ -48,7 +48,7 @@ async function reopenSlot(pluginId: string): Promise<void> {
   try {
     notice.value = null;
     try {
-      await props.client.api.preset.reopen_slot({
+      await props.client.api.preset.reopen({
         workspace_id: props.workspaceId,
         preset_id: props.presetId,
         plugin_id: pluginId,

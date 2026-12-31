@@ -301,7 +301,7 @@ async function runClipboardImport(): Promise<void> {
   picking.value = true;
   let content: { paths: string[]; text: string };
   try {
-    content = await store.client.api.import.clipboard();
+    content = await store.client.api.import.from_clipboard();
   } catch (error) {
     notice.value = t("importPanel.clipboardReadFailed", { message: errorMessage(error) });
     return;

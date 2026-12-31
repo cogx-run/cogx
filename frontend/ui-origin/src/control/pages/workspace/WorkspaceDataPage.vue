@@ -162,8 +162,8 @@ function openPluginDetail(row: UsageRow): void {
   if (workspaceId === null) {
     return;
   }
-  void api.detail
-    .open({
+  void api.view
+    .open_detail({
       workspace_id: workspaceId,
       kind: "plugin",
       target_id: row.usage.plugin_id,

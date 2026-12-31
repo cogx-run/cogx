@@ -59,7 +59,7 @@ async function load(): Promise<void> {
   preview.value = null;
   try {
     const [previewResult, launcherResult] = await Promise.all([
-      props.client.api.workspace.files.read({
+      props.client.api.file.read({
         workspace_id: props.workspaceId,
         path: props.path,
       }),
@@ -79,7 +79,7 @@ async function load(): Promise<void> {
 async function openWith(launcherId: string): Promise<void> {
   actionError.value = null;
   try {
-    await props.client.api.workspace.files.open_with({
+    await props.client.api.file.open_with({
       workspace_id: props.workspaceId,
       path: props.path,
       launcher_id: launcherId,
@@ -93,7 +93,7 @@ async function openWith(launcherId: string): Promise<void> {
 async function openSystem(): Promise<void> {
   actionError.value = null;
   try {
-    await props.client.api.workspace.files.open_with({
+    await props.client.api.file.open_with({
       workspace_id: props.workspaceId,
       path: props.path,
     });
@@ -106,7 +106,7 @@ async function openSystem(): Promise<void> {
 async function openReveal(): Promise<void> {
   actionError.value = null;
   try {
-    await props.client.api.workspace.files.reveal({
+    await props.client.api.file.reveal({
       workspace_id: props.workspaceId,
       path: props.path,
     });
@@ -119,7 +119,7 @@ async function openReveal(): Promise<void> {
 async function openFileManager(): Promise<void> {
   actionError.value = null;
   try {
-    await props.client.api.ui.open_control_settings({
+    await props.client.api.view.open_control_settings({
       workspace_id: props.workspaceId,
       panel: "files",
     });

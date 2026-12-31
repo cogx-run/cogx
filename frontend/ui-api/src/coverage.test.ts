@@ -1,7 +1,7 @@
-// 方法覆盖校验：确保声明式路由表与 Rust `HOST_METHODS` 完全一致，无遗漏、无多余。
+// 事件覆盖校验：确保声明式路由表与 Rust `HOST_EVENTS` 完全一致，无遗漏、无多余。
 
 import { describe, expect, test } from "bun:test";
-import { HOST_METHODS } from "@cogx/shared/types/methods";
+import { HOST_EVENT_NAMES } from "@cogx/shared/types/host_events";
 import { routes } from "./routes";
 import type { RouteTree } from "./routes";
 
@@ -18,9 +18,9 @@ function collectRouteMethods(node: RouteTree): string[] {
   return methods;
 }
 
-describe("ui-api 方法覆盖", () => {
-  // 覆盖：路由表展开后的 wire 方法集合与 Rust 方法注册表完全一致。
-  test("覆盖全部 HOST_METHODS", () => {
-    expect(collectRouteMethods(routes).sort()).toEqual([...HOST_METHODS].sort());
+describe("ui-api 事件覆盖", () => {
+  // 覆盖：路由表展开后的 wire 事件集合与 Rust 事件表完全一致。
+  test("覆盖全部 HOST_EVENTS", () => {
+    expect(collectRouteMethods(routes).sort()).toEqual([...HOST_EVENT_NAMES].sort());
   });
 });

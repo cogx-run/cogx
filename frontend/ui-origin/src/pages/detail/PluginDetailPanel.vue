@@ -77,7 +77,7 @@ async function loadWindowState(): Promise<void> {
     return;
   }
   try {
-    const result = await api.plugin.window.get({
+    const result = await api.instance.get_window({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
     });
@@ -93,7 +93,7 @@ async function loadConfig(): Promise<void> {
     return;
   }
   try {
-    const result = await api.plugin.config.get({
+    const result = await api.plugin.get_config({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
     });
@@ -111,12 +111,12 @@ async function load(silent = false): Promise<void> {
   error.value = null;
   try {
     const [detail, instances, permission, report] = await Promise.all([
-      api.plugin.detail({ workspace_id: props.workspaceId, plugin_id: props.pluginId }),
-      api.plugin.instances
+      api.plugin.get({ workspace_id: props.workspaceId, plugin_id: props.pluginId }),
+      api.instance
         .list({ workspace_id: props.workspaceId, page_size: 200 })
         .catch(() => ({ instances: [] })),
       api.permission
-        .detail({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
+        .get({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
         .catch(() => null),
       api.data.report({ workspace_id: props.workspaceId }).catch(() => null),
     ]);
@@ -291,7 +291,7 @@ function restart(): void {
 
 function openSourceDir(): void {
   void runAction("source", () =>
-    api.plugin.open_source_dir({ workspace_id: props.workspaceId, plugin_id: props.pluginId }),
+    api.plugin.reveal({ workspace_id: props.workspaceId, plugin_id: props.pluginId }),
   );
 }
 
@@ -309,7 +309,7 @@ async function updateAppearance(
   appearanceBusy.value = true;
   notice.value = null;
   try {
-    const result = await api.plugin.window.update({
+    const result = await api.instance.set_window({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
       [field]: value,
@@ -331,7 +331,7 @@ async function saveConfigValue(key: string, value: JsonValue): Promise<void> {
   const current = config.value ?? {};
   const next: PluginConfig = { ...current, [key]: value };
   try {
-    const result = await api.plugin.config.save({
+    const result = await api.plugin.save_config({
       workspace_id: props.workspaceId,
       plugin_id: props.pluginId,
       config: next,

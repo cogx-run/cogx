@@ -81,7 +81,7 @@ function removeEntry(index: number): void {
 
 async function loadAutostart(): Promise<void> {
   try {
-    const result = await api.system.autostart.get();
+    const result = await api.system.get_autostart();
     autostart.value = result.enabled;
   } catch (error) {
     notice.value = errorMessage(error);
@@ -95,7 +95,7 @@ async function toggleAutostart(next: boolean): Promise<void> {
   togglingAutostart.value = true;
   notice.value = null;
   try {
-    const result = await api.system.autostart.set({ enabled: next });
+    const result = await api.system.set_autostart({ enabled: next });
     autostart.value = result.enabled;
     notice.value = result.enabled
       ? t("globalStartup.autostartOnNotice")

@@ -39,7 +39,7 @@ export async function reopenWorkspacePresetSlot(
   presetId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.preset.reopen_slot({
+  await api.preset.reopen({
     workspace_id: workspaceId,
     preset_id: presetId,
     plugin_id: pluginId,
@@ -61,7 +61,7 @@ export async function openPluginSettings(
   workspaceId: string,
   pluginId: string,
 ): Promise<void> {
-  await api.ui.open_control_settings({
+  await api.view.open_control_settings({
     workspace_id: workspaceId,
     plugin_id: pluginId,
     panel: "plugins",
@@ -74,7 +74,7 @@ export async function openPresetSettings(
   workspaceId: string,
   presetId: string,
 ): Promise<void> {
-  await api.ui.open_control_settings({
+  await api.view.open_control_settings({
     workspace_id: workspaceId,
     preset_id: presetId,
     panel: "presets",
@@ -83,7 +83,7 @@ export async function openPresetSettings(
 
 // 打开控制中心并定位到该工作区设置页。
 export async function openWorkspaceSettings(api: HostApi, workspaceId: string): Promise<void> {
-  await api.ui.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
+  await api.view.open_control_settings({ workspace_id: workspaceId, panel: "prefs" });
 }
 
 // 以指定形态运行插件：已运行走彻底重启（保留令牌重载磁盘数据），未运行直接启动。
@@ -127,5 +127,5 @@ export async function runWorkspacePresetMode(
 
 // 打开控制中心并定位到 CogX 工坊首页。
 export async function openWorkshop(api: HostApi): Promise<void> {
-  await api.ui.open_workshop();
+  await api.view.open_workshop();
 }

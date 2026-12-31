@@ -1,20 +1,21 @@
-// 宿主 API 声明式路由树：把命名空间结构映射到 wire 方法名，客户端据此自动生成强类型方法。
+// 宿主 ui-api 路由表：域与动作两层结构，每个动作对应一个宿主事件名。
+// 事件名与 Rust `HOST_EVENTS` 一致，由生成的事件表校验覆盖。
 
 import type { HostMethodMap } from "./host-method-map";
 
-/// 路由树节点：叶子为宿主 wire 方法名，分支为子命名空间。
+/// 路由树节点：叶子为宿主事件名，分支为域。
 export type RouteTree<Method extends keyof HostMethodMap = keyof HostMethodMap> = {
   readonly [key: string]: Method | RouteTree<Method>;
 };
 
-/// 单个方法调用签名：无参方法省略参数，全可选入参允许省略，必填入参必须传入。
-export type MethodArgs<Params> = [Params] extends [void]
+/// 单个事件调用签名：无参事件省略入参，全可选入参允许省略，必填入参必须传入。
+export type MethodArgs<Data> = [Data] extends [void]
   ? []
-  : {} extends Params
-    ? [params?: Params]
-    : [params: Params];
+  : {} extends Data
+    ? [data?: Data]
+    : [data: Data];
 
-/// 由方法映射推导出的强类型调用函数。
+/// 由事件映射推导出的强类型调用函数。
 export type MethodFn<Method extends keyof HostMethodMap> = (
   ...args: MethodArgs<HostMethodMap[Method]["params"]>
 ) => Promise<HostMethodMap[Method]["result"]>;
@@ -28,11 +29,11 @@ export type ApiFromRoutes<Tree extends RouteTree> = {
       : never;
 };
 
-/// 宿主 ui-api 路由表：键名即前端命名空间与方法名。
+/// 宿主 ui-api 路由表：键名即前端域与动作名。
 export const routes = {
   workspace: {
     list: "workspace.list",
-    detail: "workspace.detail",
+    get: "workspace.get",
     check_path: "workspace.check_path",
     create: "workspace.create",
     update: "workspace.update",
@@ -43,22 +44,56 @@ export const routes = {
     relocate: "workspace.relocate",
     reorder: "workspace.reorder",
     open_dir: "workspace.open_dir",
-    files: {
-      list: "workspace.files.list",
-      read: "workspace.files.read",
-      search: "workspace.files.search",
-      open: "workspace.files.open",
-      open_with: "workspace.files.open_with",
-      open_window: "workspace.files.open_window",
-      reveal: "workspace.files.reveal",
-    },
-    tabs: {
-      list: "workspace.tabs.list",
-      activate: "workspace.tabs.activate",
-      close: "workspace.tabs.close",
-      reorder: "workspace.tabs.reorder",
-      close_all: "workspace.tabs.close_all",
-    },
+  },
+  file: {
+    list: "file.list",
+    read: "file.read",
+    search: "file.search",
+    open: "file.open",
+    open_with: "file.open_with",
+    reveal: "file.reveal",
+  },
+  plugin: {
+    list: "plugin.list",
+    get: "plugin.get",
+    update: "plugin.update",
+    get_config: "plugin.get_config",
+    save_config: "plugin.save_config",
+    run: "plugin.run",
+    close: "plugin.close",
+    restart: "plugin.restart",
+    delete: "plugin.delete",
+    clone: "plugin.clone",
+    reveal: "plugin.reveal",
+  },
+  instance: {
+    list: "instance.list",
+    get_window: "instance.get_window",
+    set_window: "instance.set_window",
+    center: "instance.center",
+    devtools: "instance.devtools",
+  },
+  preset: {
+    list: "preset.list",
+    get: "preset.get",
+    save: "preset.save",
+    delete: "preset.delete",
+    run: "preset.run",
+    close: "preset.close",
+    reopen: "preset.reopen",
+  },
+  theme: {
+    list: "theme.list",
+    get: "theme.get",
+    select: "theme.select",
+    save_schedule: "theme.save_schedule",
+    clone: "theme.clone",
+    delete: "theme.delete",
+  },
+  interface: {
+    select: "interface.select",
+    list: "interface.list",
+    get: "interface.get",
   },
   data: {
     report: "data.report",
@@ -66,35 +101,18 @@ export const routes = {
     cleanup: "data.cleanup",
     clear_site_data: "data.clear_site_data",
   },
-  plugin: {
-    list: "plugin.list",
-    detail: "plugin.detail",
-    update: "plugin.update",
-    run: "plugin.run",
-    close: "plugin.close",
-    restart: "plugin.restart",
-    delete: "plugin.delete",
-    clone: "plugin.clone",
-    open_source_dir: "plugin.open_source_dir",
-    config: {
-      get: "plugin.config.get",
-      save: "plugin.config.save",
-    },
-    instances: {
-      list: "plugin.instances.list",
-    },
-    window: {
-      get: "plugin.window.get",
-      update: "plugin.window.update",
-      center: "plugin.window.center",
-      devtools: "plugin.window.devtools",
-    },
+  permission: {
+    list: "permission.list",
+    get: "permission.get",
+    entries: "permission.entries",
+    save: "permission.save",
   },
-  import: {
-    prepare: "import.prepare",
-    commit: "import.commit",
-    from_paths: "import.from_paths",
-    clipboard: "import.clipboard",
+  trash: {
+    list: "trash.list",
+    delete: "trash.delete",
+    restore: "trash.restore",
+    purge: "trash.purge",
+    empty: "trash.empty",
   },
   backup: {
     list: "backup.list",
@@ -102,18 +120,28 @@ export const routes = {
     delete: "backup.delete",
     cleanup: "backup.cleanup",
   },
-  preset: {
-    list: "preset.list",
-    detail: "preset.detail",
-    save: "preset.save",
-    delete: "preset.delete",
-    run: "preset.run",
-    close: "preset.close",
-    reopen_slot: "preset.reopen_slot",
+  import: {
+    prepare: "import.prepare",
+    commit: "import.commit",
+    from_paths: "import.from_paths",
+    from_clipboard: "import.from_clipboard",
   },
-  dock: {
-    get: "dock.get",
-    save: "dock.save",
+  source: {
+    list: "source.list",
+    register: "source.register",
+    scan: "source.scan",
+    rename: "source.rename",
+    reveal: "source.reveal",
+    remove: "source.remove",
+  },
+  launcher: {
+    list: "launcher.list",
+    scan: "launcher.scan",
+    launch: "launcher.launch",
+    unhide: "launcher.unhide",
+    add: "launcher.add",
+    update: "launcher.update",
+    delete: "launcher.delete",
   },
   wallpaper: {
     list: "wallpaper.list",
@@ -121,25 +149,11 @@ export const routes = {
     start: "wallpaper.start",
     stop: "wallpaper.stop",
   },
-  permission: {
-    list: "permission.list",
-    detail: "permission.detail",
-    list_entries: "permission.list_entries",
-    open_dialog: "permission.open_dialog",
-    save: "permission.save",
-  },
-  trash: {
-    list: "trash.list",
-    soft_delete: "trash.soft_delete",
-    restore: "trash.restore",
-    purge: "trash.purge",
-    empty: "trash.empty",
-  },
   log: {
     list: "log.list",
     filters: "log.filters",
     export: "log.export",
-    open_dir: "log.open_dir",
+    reveal: "log.reveal",
     cleanup: "log.cleanup",
   },
   cache: {
@@ -151,59 +165,20 @@ export const routes = {
     update: "settings.update",
   },
   system: {
-    autostart: {
-      get: "system.autostart.get",
-      set: "system.autostart.set",
-    },
-    system_proxy: {
-      get: "system.system_proxy.get",
-    },
-  },
-  detail: {
-    open: "detail.open",
-  },
-  launcher: {
-    list: "launcher.list",
-    scan: "launcher.scan",
-    launch: "launcher.launch",
-    unhide: "launcher.unhide",
-    add: "launcher.add",
-    update: "launcher.update",
-    delete: "launcher.delete",
-  },
-  source: {
-    list: "source.list",
-    register: "source.register",
-    rescan: "source.rescan",
-    rename: "source.rename",
-    open_dir: "source.open_dir",
-    remove: "source.remove",
+    get_autostart: "system.get_autostart",
+    set_autostart: "system.set_autostart",
+    get_proxy: "system.get_proxy",
   },
   helper: {
     docs: "helper.docs",
-    copy: "helper.copy",
+    copy_prompt: "helper.copy_prompt",
   },
-  theme: {
-    list: "theme.list",
-    detail: "theme.detail",
-    select: "theme.select",
-    clone: "theme.clone",
-    delete: "theme.delete",
-    schedule: {
-      save: "theme.schedule.save",
-    },
-    context: {
-      update: "theme.context.update",
-    },
-  },
-  ui: {
-    list: "ui.list",
-    detail: "ui.detail",
-    select: "ui.select",
-    open_control_settings: "ui.open_control_settings",
-    open_workshop: "ui.open_workshop",
+  dock: {
+    get: "dock.get",
+    save: "dock.save",
   },
   window: {
+    open_devtools: "window.open_devtools",
     minimize: "window.minimize",
     toggle_maximize: "window.toggle_maximize",
     close: "window.close",
@@ -211,17 +186,26 @@ export const routes = {
     start_resize_dragging: "window.start_resize_dragging",
     set_always_on_top: "window.set_always_on_top",
     get_state: "window.get_state",
-    devtools: {
-      open: "window.devtools.open",
-    },
+  },
+  tab: {
+    list: "tab.list",
+    activate: "tab.activate",
+    close: "tab.close",
+    close_all: "tab.close_all",
+    reorder: "tab.reorder",
   },
   dialog: {
     pick_directory: "dialog.pick_directory",
     pick_files: "dialog.pick_files",
-    native_alert: "dialog.native_alert",
+    alert: "dialog.alert",
     resolve: "dialog.resolve",
   },
-} as const satisfies RouteTree;
-
-/// 由路由表推导出的基础 API 类型。
-export type HostApiFromRoutes = ApiFromRoutes<typeof routes>;
+  view: {
+    open_preview: "view.open_preview",
+    open_detail: "view.open_detail",
+    open_control_settings: "view.open_control_settings",
+    open_workshop: "view.open_workshop",
+    theme_context: "view.theme_context",
+    open_permission: "view.open_permission",
+  },
+} as const;

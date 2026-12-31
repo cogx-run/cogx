@@ -42,7 +42,7 @@ async function modifyQuota(): Promise<void> {
   busy.value = true;
   errorText.value = null;
   try {
-    await props.client.api.permission.open_dialog({
+    await props.client.api.view.open_permission({
       workspace_id: workspaceId,
       plugin_id: pluginId,
     });

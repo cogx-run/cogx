@@ -110,8 +110,8 @@ async function selectPreset(preset: PresetView): Promise<void> {
 
 // Dock 右键菜单：打开独立插件详情窗口。
 function handleOpenPluginDetail(plugin: PluginViewModel): void {
-  void props.client.api.detail
-    .open({
+  void props.client.api.view
+    .open_detail({
       workspace_id: props.workspaceId,
       kind: "plugin",
       target_id: plugin.plugin_id,
@@ -161,8 +161,8 @@ async function handleStopPlugin(plugin: PluginViewModel): Promise<void> {
 
 // Dock 右键菜单：打开独立分屏预设详情窗口。
 function handleOpenPresetDetail(preset: PresetView): void {
-  void props.client.api.detail
-    .open({
+  void props.client.api.view
+    .open_detail({
       workspace_id: props.workspaceId,
       kind: "preset",
       target_id: preset.preset_id,

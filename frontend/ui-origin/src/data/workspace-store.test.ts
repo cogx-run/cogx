@@ -58,9 +58,9 @@ function createClient() {
             ],
           };
         },
-        instances: {
-          list: async () => ({ instances: [] }),
-        },
+      },
+      instance: {
+        list: async () => ({ instances: [] }),
       },
       permission: {
         list: async () => ({ records: [] }),

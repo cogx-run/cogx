@@ -157,10 +157,10 @@ export interface HostMethodContract<Params, Result> {
   result: Result;
 }
 
-/// 宿主 wire 方法到入参/返回类型的完整映射，方法名与 Rust `HOST_METHODS` 一致。
+/// 宿主事件到入参/返回类型的完整映射，事件名与 Rust `HOST_EVENTS` 一致。
 export interface HostMethodMap {
   "workspace.list": HostMethodContract<WorkspaceListParams, WorkspaceListResult>;
-  "workspace.detail": HostMethodContract<WorkspaceIdParams, WorkspaceResult>;
+  "workspace.get": HostMethodContract<WorkspaceIdParams, WorkspaceResult>;
   "workspace.check_path": HostMethodContract<WorkspacePathCheckParams, WorkspacePathCheckResult>;
   "workspace.create": HostMethodContract<WorkspaceCreateParams, WorkspaceResult>;
   "workspace.update": HostMethodContract<WorkspaceUpdateParams, WorkspaceResult>;
@@ -171,21 +171,18 @@ export interface HostMethodMap {
   "workspace.relocate": HostMethodContract<WorkspacePathParams, WorkspaceResult>;
   "workspace.reorder": HostMethodContract<WorkspaceReorderParams, WorkspaceCollectionResult>;
   "workspace.open_dir": HostMethodContract<WorkspaceIdParams, OkResult>;
-  "workspace.files.list": HostMethodContract<WorkspaceFileListParams, WorkspaceFileListResult>;
-  "workspace.files.read": HostMethodContract<WorkspaceFileReadParams, WorkspaceFilePreviewResult>;
-  "workspace.files.search": HostMethodContract<
-    WorkspaceFileSearchParams,
-    WorkspaceFileSearchResult
-  >;
-  "workspace.files.open": HostMethodContract<WorkspaceFileOpenParams, WorkspaceTabsResult>;
-  "workspace.files.open_with": HostMethodContract<WorkspaceFileOpenWithParams, OkResult>;
-  "workspace.files.open_window": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
-  "workspace.files.reveal": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
-  "workspace.tabs.list": HostMethodContract<WorkspaceIdParams, WorkspaceTabsResult>;
-  "workspace.tabs.activate": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
-  "workspace.tabs.close": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
-  "workspace.tabs.reorder": HostMethodContract<WorkspaceTabsReorderParams, WorkspaceTabsResult>;
-  "workspace.tabs.close_all": HostMethodContract<WorkspaceTabsCloseAllParams, WorkspaceTabsResult>;
+  "file.list": HostMethodContract<WorkspaceFileListParams, WorkspaceFileListResult>;
+  "file.read": HostMethodContract<WorkspaceFileReadParams, WorkspaceFilePreviewResult>;
+  "file.search": HostMethodContract<WorkspaceFileSearchParams, WorkspaceFileSearchResult>;
+  "file.open": HostMethodContract<WorkspaceFileOpenParams, WorkspaceTabsResult>;
+  "file.open_with": HostMethodContract<WorkspaceFileOpenWithParams, OkResult>;
+  "view.open_preview": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
+  "file.reveal": HostMethodContract<WorkspaceFileOpenParams, OkResult>;
+  "tab.list": HostMethodContract<WorkspaceIdParams, WorkspaceTabsResult>;
+  "tab.activate": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
+  "tab.close": HostMethodContract<WorkspaceTabTargetParams, WorkspaceTabsResult>;
+  "tab.reorder": HostMethodContract<WorkspaceTabsReorderParams, WorkspaceTabsResult>;
+  "tab.close_all": HostMethodContract<WorkspaceTabsCloseAllParams, WorkspaceTabsResult>;
 
   "data.report": HostMethodContract<DataReportParams, DataReportResult>;
   "data.residuals": HostMethodContract<DataResidualsParams, DataResidualsResult>;
@@ -193,26 +190,26 @@ export interface HostMethodMap {
   "data.clear_site_data": HostMethodContract<PluginScopedParams, DataClearSiteDataResult>;
 
   "plugin.list": HostMethodContract<PluginListParams, PluginListResult>;
-  "plugin.detail": HostMethodContract<PluginScopedParams, PluginDetailView>;
+  "plugin.get": HostMethodContract<PluginScopedParams, PluginDetailView>;
   "plugin.update": HostMethodContract<PluginUpdateParams, PluginResult>;
-  "plugin.config.get": HostMethodContract<PluginScopedParams, PluginConfigResult>;
-  "plugin.config.save": HostMethodContract<PluginConfigSaveParams, PluginConfigResult>;
+  "plugin.get_config": HostMethodContract<PluginScopedParams, PluginConfigResult>;
+  "plugin.save_config": HostMethodContract<PluginConfigSaveParams, PluginConfigResult>;
   "plugin.run": HostMethodContract<PluginRunParams, PluginResult>;
   "plugin.close": HostMethodContract<PluginScopedParams, OkResult>;
   "plugin.restart": HostMethodContract<PluginRestartParams, PluginResult>;
   "plugin.delete": HostMethodContract<PluginScopedParams, RemovedResult>;
   "plugin.clone": HostMethodContract<PluginCloneParams, PluginResult>;
-  "plugin.open_source_dir": HostMethodContract<PluginScopedParams, OkResult>;
-  "plugin.instances.list": HostMethodContract<PluginInstanceListParams, PluginInstanceListResult>;
-  "plugin.window.get": HostMethodContract<PluginScopedParams, PluginWindowResult>;
-  "plugin.window.update": HostMethodContract<PluginWindowUpdateParams, PluginWindowResult>;
-  "plugin.window.center": HostMethodContract<PluginScopedParams, PluginInstanceResult>;
-  "plugin.window.devtools": HostMethodContract<PluginWindowDevtoolsParams, PluginInstanceResult>;
+  "plugin.reveal": HostMethodContract<PluginScopedParams, OkResult>;
+  "instance.list": HostMethodContract<PluginInstanceListParams, PluginInstanceListResult>;
+  "instance.get_window": HostMethodContract<PluginScopedParams, PluginWindowResult>;
+  "instance.set_window": HostMethodContract<PluginWindowUpdateParams, PluginWindowResult>;
+  "instance.center": HostMethodContract<PluginScopedParams, PluginInstanceResult>;
+  "instance.devtools": HostMethodContract<PluginWindowDevtoolsParams, PluginInstanceResult>;
 
   "import.prepare": HostMethodContract<ImportPrepareParams, ImportPrepareResult>;
   "import.commit": HostMethodContract<ImportCommitParams, ImportCommitResult>;
   "import.from_paths": HostMethodContract<ImportFromPathsParams, ImportFromPathsResult>;
-  "import.clipboard": HostMethodContract<void, ImportClipboardResult>;
+  "import.from_clipboard": HostMethodContract<void, ImportClipboardResult>;
 
   "backup.list": HostMethodContract<BackupListParams, BackupListResult>;
   "backup.restore": HostMethodContract<BackupRestoreParams, BackupRestoreResult>;
@@ -220,12 +217,12 @@ export interface HostMethodMap {
   "backup.cleanup": HostMethodContract<BackupCleanupParams, BackupCleanupResult>;
 
   "preset.list": HostMethodContract<PresetListParams, PresetListResult>;
-  "preset.detail": HostMethodContract<PresetTargetParams, PresetResult>;
+  "preset.get": HostMethodContract<PresetTargetParams, PresetResult>;
   "preset.save": HostMethodContract<PresetSaveParams, PresetResult>;
   "preset.delete": HostMethodContract<PresetTargetParams, RemovedResult>;
   "preset.run": HostMethodContract<PresetRunParams, PresetResult>;
   "preset.close": HostMethodContract<PresetTargetParams, PresetResult>;
-  "preset.reopen_slot": HostMethodContract<PresetSlotParams, OkResult>;
+  "preset.reopen": HostMethodContract<PresetSlotParams, OkResult>;
 
   "dock.get": HostMethodContract<WorkspaceIdParams, DockResult>;
   "dock.save": HostMethodContract<DockSaveParams, DockResult>;
@@ -236,13 +233,13 @@ export interface HostMethodMap {
   "wallpaper.stop": HostMethodContract<WallpaperDisplayParams, WallpaperListResult>;
 
   "permission.list": HostMethodContract<PermissionListParams, PermissionListResult>;
-  "permission.detail": HostMethodContract<PluginScopedParams, PermissionRecordResult>;
-  "permission.list_entries": HostMethodContract<PermissionPathParams, PermissionEntriesResult>;
-  "permission.open_dialog": HostMethodContract<PluginScopedParams, OkResult>;
+  "permission.get": HostMethodContract<PluginScopedParams, PermissionRecordResult>;
+  "permission.entries": HostMethodContract<PermissionPathParams, PermissionEntriesResult>;
+  "view.open_permission": HostMethodContract<PluginScopedParams, OkResult>;
   "permission.save": HostMethodContract<PermissionSaveParams, PermissionRecordResult>;
 
   "trash.list": HostMethodContract<TrashListParams, TrashListView>;
-  "trash.soft_delete": HostMethodContract<TrashSoftDeleteParams, TrashEntryResult>;
+  "trash.delete": HostMethodContract<TrashSoftDeleteParams, TrashEntryResult>;
   "trash.restore": HostMethodContract<TrashEntryParams, TrashEntryResult>;
   "trash.purge": HostMethodContract<TrashEntryParams, RemovedResult>;
   "trash.empty": HostMethodContract<WorkspaceIdParams, TrashEmptyResult>;
@@ -250,7 +247,7 @@ export interface HostMethodMap {
   "log.list": HostMethodContract<LogListParams, LogQueryResult>;
   "log.filters": HostMethodContract<void, LogFilterOptionsResult>;
   "log.export": HostMethodContract<LogExportParams, LogExportResult>;
-  "log.open_dir": HostMethodContract<LogOpenDirParams, OkResult>;
+  "log.reveal": HostMethodContract<LogOpenDirParams, OkResult>;
   "log.cleanup": HostMethodContract<LogCleanupParams, LogCleanupResult>;
 
   "cache.list": HostMethodContract<CacheListParams, CacheListView>;
@@ -259,11 +256,11 @@ export interface HostMethodMap {
   "settings.get": HostMethodContract<void, SettingsResult>;
   "settings.update": HostMethodContract<SettingsUpdateParams, SettingsResult>;
 
-  "system.autostart.get": HostMethodContract<void, AutostartResult>;
-  "system.autostart.set": HostMethodContract<SystemAutostartSetParams, AutostartResult>;
-  "system.system_proxy.get": HostMethodContract<void, SystemProxyResult>;
+  "system.get_autostart": HostMethodContract<void, AutostartResult>;
+  "system.set_autostart": HostMethodContract<SystemAutostartSetParams, AutostartResult>;
+  "system.get_proxy": HostMethodContract<void, SystemProxyResult>;
 
-  "detail.open": HostMethodContract<DetailOpenParams, OkResult>;
+  "view.open_detail": HostMethodContract<DetailOpenParams, OkResult>;
 
   "launcher.list": HostMethodContract<void, LauncherListResult>;
   "launcher.scan": HostMethodContract<void, LauncherListResult>;
@@ -275,27 +272,27 @@ export interface HostMethodMap {
 
   "source.list": HostMethodContract<SourceListParams, MountSourceListResult>;
   "source.register": HostMethodContract<SourceRegisterParams, MountSourceResult>;
-  "source.rescan": HostMethodContract<SourceIdParams, MountSourceResult>;
+  "source.scan": HostMethodContract<SourceIdParams, MountSourceResult>;
   "source.rename": HostMethodContract<SourceRenameParams, MountSourceResult>;
-  "source.open_dir": HostMethodContract<SourceIdParams, OkResult>;
+  "source.reveal": HostMethodContract<SourceIdParams, OkResult>;
   "source.remove": HostMethodContract<SourceIdParams, RemovedResult>;
 
   "helper.docs": HostMethodContract<void, HelperDocsResult>;
-  "helper.copy": HostMethodContract<void, HelperCopyResult>;
+  "helper.copy_prompt": HostMethodContract<void, HelperCopyResult>;
 
   "theme.list": HostMethodContract<ThemeListParams, ThemeListResult>;
-  "theme.detail": HostMethodContract<ThemeDetailParams, ThemeDetailView>;
+  "theme.get": HostMethodContract<ThemeDetailParams, ThemeDetailView>;
   "theme.select": HostMethodContract<ThemeSelectParams, OkResult>;
-  "theme.schedule.save": HostMethodContract<ThemeScheduleSaveParams, ThemeScheduleResult>;
+  "theme.save_schedule": HostMethodContract<ThemeScheduleSaveParams, ThemeScheduleResult>;
   "theme.clone": HostMethodContract<ThemeCloneParams, ThemeResult>;
   "theme.delete": HostMethodContract<ThemeDeleteParams, OkResult>;
-  "theme.context.update": HostMethodContract<ThemeContextUpdateParams, OkResult>;
+  "view.theme_context": HostMethodContract<ThemeContextUpdateParams, OkResult>;
 
-  "ui.list": HostMethodContract<UiListParams, UiListResult>;
-  "ui.detail": HostMethodContract<UiDetailParams, UiDetailView>;
-  "ui.select": HostMethodContract<UiSelectParams, OkResult>;
-  "ui.open_control_settings": HostMethodContract<ControlSettingsOpenParams, OkResult>;
-  "ui.open_workshop": HostMethodContract<void, OkResult>;
+  "interface.list": HostMethodContract<UiListParams, UiListResult>;
+  "interface.get": HostMethodContract<UiDetailParams, UiDetailView>;
+  "interface.select": HostMethodContract<UiSelectParams, OkResult>;
+  "view.open_control_settings": HostMethodContract<ControlSettingsOpenParams, OkResult>;
+  "view.open_workshop": HostMethodContract<void, OkResult>;
 
   "window.minimize": HostMethodContract<void, OkResult>;
   "window.toggle_maximize": HostMethodContract<void, WindowStateResult>;
@@ -304,10 +301,10 @@ export interface HostMethodMap {
   "window.start_resize_dragging": HostMethodContract<WindowStartResizeDraggingParams, OkResult>;
   "window.set_always_on_top": HostMethodContract<WindowAlwaysOnTopParams, OkResult>;
   "window.get_state": HostMethodContract<void, WindowStateResult>;
-  "window.devtools.open": HostMethodContract<WindowDevtoolsOpenParams, OkResult>;
+  "window.open_devtools": HostMethodContract<WindowDevtoolsOpenParams, OkResult>;
 
   "dialog.pick_directory": HostMethodContract<DialogPickDirectoryParams, DialogPickDirectoryResult>;
   "dialog.pick_files": HostMethodContract<DialogPickFilesParams, DialogPickFilesResult>;
-  "dialog.native_alert": HostMethodContract<DialogNativeAlertParams, OkResult>;
+  "dialog.alert": HostMethodContract<DialogNativeAlertParams, OkResult>;
   "dialog.resolve": HostMethodContract<DialogResolveParams, ResolvedResult>;
 }

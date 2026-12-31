@@ -26,7 +26,7 @@ export function useMountSourceActions() {
     }
     rescanningId.value = sourceId;
     try {
-      await api.source.rescan({ source_id: sourceId });
+      await api.source.scan({ source_id: sourceId });
       await store.refreshMountSources();
       void store.refreshWorkspaces(store.selectedWorkspaceId.value);
     } catch (error) {
@@ -42,7 +42,7 @@ export function useMountSourceActions() {
     }
     openingId.value = source.source_id;
     try {
-      await api.source.open_dir({ source_id: source.source_id });
+      await api.source.reveal({ source_id: source.source_id });
     } catch (error) {
       notice.value = errorMessage(error);
     } finally {
@@ -57,7 +57,7 @@ export function useMountSourceActions() {
       const prefix = `${source.source_id}.`;
       const found: Array<{ workspace_id: string; plugin: RunningPluginView }> = [];
       for (const workspace of store.workspaces.value) {
-        const result = await api.plugin.instances.list({
+        const result = await api.instance.list({
           workspace_id: workspace.workspace_id,
           page_size: 200,
         });

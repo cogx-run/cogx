@@ -93,7 +93,7 @@ async function load(): Promise<void> {
   loading.value = true;
   message.value = null;
   try {
-    const result = await api.permission.detail({
+    const result = await api.permission.get({
       workspace_id: props.workspaceId,
       plugin_id: props.plugin.plugin_id,
     });
@@ -114,7 +114,7 @@ async function openDialog(): Promise<void> {
   busy.value = true;
   message.value = null;
   try {
-    await api.permission.open_dialog({
+    await api.view.open_permission({
       workspace_id: props.workspaceId,
       plugin_id: props.plugin.plugin_id,
     });

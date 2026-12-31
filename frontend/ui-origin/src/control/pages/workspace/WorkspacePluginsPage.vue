@@ -263,7 +263,7 @@ function openDetail(plugin: PluginViewModel): void {
     return;
   }
   void runPluginAction(plugin, "detail", () =>
-    api.detail.open({
+    api.view.open_detail({
       workspace_id: workspaceId,
       kind: "plugin",
       target_id: plugin.plugin_id,
@@ -388,7 +388,7 @@ watch(
         params.title = plugin.title;
       }
       try {
-        await api.detail.open(params);
+        await api.view.open_detail(params);
       } catch (error) {
         notice.value = errorMessage(error);
       }

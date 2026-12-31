@@ -114,7 +114,7 @@ async function fetchDir(path: string): Promise<void> {
   }
   loadingDirs.value = { ...loadingDirs.value, [path]: true };
   try {
-    const result = await props.client.api.permission.list_entries({
+    const result = await props.client.api.permission.entries({
       workspace_id: workspaceId,
       path,
     });
@@ -223,8 +223,8 @@ async function load(): Promise<void> {
   errorText.value = null;
   try {
     const [recordResult, detail] = await Promise.all([
-      props.client.api.permission.detail({ workspace_id: workspaceId, plugin_id: pluginId }),
-      props.client.api.plugin.detail({ workspace_id: workspaceId, plugin_id: pluginId }),
+      props.client.api.permission.get({ workspace_id: workspaceId, plugin_id: pluginId }),
+      props.client.api.plugin.get({ workspace_id: workspaceId, plugin_id: pluginId }),
     ]);
     record.value = recordResult.record;
     draftNetwork.value = new Set(recordResult.record.network);
