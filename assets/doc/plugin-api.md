@@ -1,96 +1,188 @@
 # plugin-api.md
 
-> CogX 插件 API 速查：`window.cogx` 对象、命名空间、事件、授权申请、错误与限额。TypeScript 类型可从 `frontend/plugin-api/src/public-types.ts` 或生成的 `cogx.d.ts` 获取。
+插件页加载时注入只读的 `window.cogx`。TypeScript 类型可把 `cogx.d.ts` 加入 `tsconfig.json` 的 `include`（或 `/// <reference path="..." />`）。
 
-## 注入与形态
+## 插件目录与 `index.html`
 
-- 插件页面加载时自动注入只读的 `window.cogx`；一般插件令牌保存在注入脚本闭包内，页面不需要也不应该手动传令牌。
-- 一般插件（Solo 形态与 Dock 形态完全一致）与 Weblet 使用同一份 plugin-api，签名、返回值与错误语义一致；系统标题栏与边框由 `meta.solo.titlebar` 申请，一般插件允许用户覆盖；Weblet 必须保留系统标题栏且不可关闭；一般 Solo 插件可以由用户在插件管理中开启透明背景，用户手动设置优先于 meta 申请；Weblet 固定不透明，不能开启透明背景。
-- 一般插件页面通过 WS 二进制帧通信；Weblet 由引擎级初始化脚本注入，通过 Tauri IPC 二进制帧与私有推送通道通信，不携带令牌，宿主按 WebView 标签查内存令牌表识别身份。传输层统一封装，插件侧调用方式没有差别。
-- 普通网页里不存在 `window.cogx`，外部访问前先判断 `window.cogx` 是否存在。
-- 除同源静态资源加载与 Weblet 按 WebView 标签绑定的 IPC 外，所有通信帧都校验令牌。
-- 壁纸模式：一般插件（非 Weblet）可由用户在控制中心全局管理「壁纸模式」中配置到显示器槽位，以壁纸窗口铺满显示器桌面层运行（无边框、不注入导航栏与开发者工具栏、不响应真实鼠标）。同一插件任意时刻只有一个运行实例，壁纸模式与 Dock / Solo 模式互斥；壁纸模式下所有 API 正常可用，没有只读或写保护限制。页面需要自行按 `100vw` / `100vh` 做响应式适配并禁止滚动（建议 `html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }`），宿主不再提供缩放比例配置。
+`<工作区>/.cogx/plugins/<plugin-name>/`，`plugin-name` 仅小写字母、数字、连字符；入口 `index.html`。
 
-## 类型声明
+```html
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>示例插件</title>
+    <!-- 无 cogx-meta.title 时回退 <title> -->
+    <meta name="description" content="一句话简介" />
+    <!-- 同理可作回退 -->
+    <link rel="icon" href="./icon.png" />
+    <style>
+      /* 一般插件页面加载主题 common + plugin 样式；可直接用主题变量 */
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+      }
+    </style>
 
-- 公开类型的源码入口是 `frontend/plugin-api/src/public-types.ts`；宿主保留事件的名称与载荷类型由 Rust 契约 `crates/core/src/contract/plugin_events.rs` 生成到 `frontend/plugin-api/src/plugin-events.generated.d.ts`；`bun run precompile` 会把两者合并生成 `frontend/plugin-api/cogx.d.ts`，不要手改生成文件。
-- 声明文件包含 `Cogx`、`CogxInstance`、`CogxMeta`、`StorageApi`、`WorkspaceApi`、`EventsApi`、`WindowApi`、`WindowState`、各方法入参与返回值类型，以及宿主保留事件的载荷映射，并额外声明全局 `cogx` 与可选的 `window.cogx`。
-- TypeScript 插件可在自己的 `tsconfig.json` 里把 `cogx.d.ts` 加入 `include`，或通过 `/// <reference path="..." />` 引入，即可获得方法签名、返回类型与字段补全；普通网页代码仍先用 `if (window.cogx)` 判断。
-- 修改公开类型时只改 `src/public-types.ts`，宿主事件载荷只改 `crates/core/src/contract/plugin_events.rs`，再运行构建，并同步本文件与《4.1.API详细设计》。
+    <script id="cogx-meta" type="application/json">
+      {
+        // JSONC：允许注释、尾逗号、无引号键名；非法字段逐项降级
+        "title": "示例插件", // 缺省：<title> 或目录名
+        "description": "一句话简介", // 缺省空
+        "version": "1.0.0", // 缺省 "0.0.0"
+        "keywords": ["示例", "工具"], // 缺省 []
+        "author": "作者", // 缺省空
+        "icon": "./icon.png", // 仅插件目录内相对路径；非法忽略
+        "defaultMode": "dock", // "dock" | "solo"；缺省 "dock"
+        "navbar": false, // 默认是否显示导航栏；Weblet 缺省 true
 
-## 只读对象
+        "solo": {
+          // 默认 360×480，最小 200×200
+          "width": 360,
+          "height": 480,
+          "minWidth": 200,
+          "minHeight": 200,
+          "titlebar": true, // false = 自绘标题栏；拖拽区元素标 data-cogx-drag-region
+          "resizable": true,
+          "transparent": false // 用户可在插件管理手动覆盖；Weblet 永远不透明
+        },
 
-- `cogx.instance`：当前实例的只读上下文，身份字段在实例生命周期内固定，`language` 与 `auth` 为实时值（属性直读，变更时先由宿主推送更新）。
-  - `workspaceId`、`pluginId`、`source`、`pluginName`、`mode`：身份信息；`mode` 取 `"dock"`、`"solo"` 或 `"wallpaper"`。
-  - `language`：当前界面语言 `"zh-cn"` 或 `"en"`；初值来自引导数据（宿主启动时已按系统 locale 初始化并写入 `settings.json`，引导数据始终携带具体语言代码），不读取浏览器语言；引导数据结构非法时不会启用 `window.cogx`；控制中心切换后宿主推送 `instance-change`。
-  - `auth`：当前插件实际获得的授权快照，来自 `auth/<插件标识>.json`（运行期镜像在令牌项中）：`{ network: string[], workspace: { read: string[], write: string[] }, csp: { static: boolean }, quotaMb: number }`。它表示“用户实际给了什么”；`meta.permissions` 才表示“插件申请了什么”。
-- `cogx.meta`：合并降级后的插件元数据（`title`、`description`、`version`、`keywords`、`author`、`icon`、`defaultMode`、`navbar`、`solo`、`weblet`、`permissions`、`config` 等）。`#cogx-meta` 按宽松 JSON（JSONC：允许注释、尾逗号与无引号键名）解析，结构非法时由 Rust 逐字段降级；插件侧按契约读取引导数据里的结果，不再重复维护默认值表。`solo` 含 `width`、`height`、`minWidth`、`minHeight`、`titlebar`、`resizable`、`transparent`：`titlebar` 控制系统原生标题栏与边框是否显示（默认 `true`），`resizable` 控制是否允许缩放（默认 `true`），`transparent` 控制 Webview 背景是否透明（默认 `false`；一般 Solo 插件可由用户手动开启透明，用户手动覆盖优先于这里的声明；Weblet 固定不透明，不能开启透明背景）；Solo/Weblet 窗口实际最小宽度统一不低于 360；Weblet 的系统标题栏始终开启。`weblet` 含 `url`、`userAgent`、`openExternal`：`openExternal` 是应用外跳转名单，命中的 http/https 导航交系统默认浏览器打开，其余导航一律留在 Weblet 窗口内完成。`permissions.csp.static` 申请外部静态资源放宽项。`navbar` 只是插件声明的默认值；宿主提供的胶囊导航栏由 plugin-api 自身固定结构与最小基础样式渲染在 Shadow DOM 中，挂载在所有顶层插件页面（Solo 窗口、Weblet 窗口与 Dock iframe），多页面里内嵌的同源 iframe 不挂载；挂载按控制中心开关、Weblet 默认开启与 `meta.navbar` 合并后的有效值决定，主题导航栏 CSS 追加在基础样式之后，并把主题 `common` 中的自定义属性注入 Shadow DOM 的 `:host`，让导航栏跟随当前主题色；一般插件在页面 ready 后异步推送，Weblet 随初始化脚本同步注入，两者都会在主题切换时热更新导航栏样式（Weblet 仍不加载主题页面 CSS）。Weblet 初始化脚本还会写入 `<style data-cogx-base>`：完整注入 `cogx-base.css` 的基础 reset、公开工具类与滚动条/选区规则，变量统一加 `--cogx-` 前缀并改写 `var()` 引用避免覆盖站点变量；reset 放在 `@layer base` 内，站点未分层的样式仍可覆盖，`.cogx-*` 公开工具类放在层外；主题切换时同步热更新。导航栏不做任何存储，每次启动历史栈清空并默认收起；收起态是贴近左下角的圆角方形交叉工具图标按钮（不是圆圈），鼠标悬停自动展开胶囊并带展开动画，移出自动收起，不提供独立的收起按钮。展开后按钮依次为后退、前进、刷新、主页、设置（点击后经内部方法定位控制中心当前插件的设置页）；Weblet 额外显示地址栏，地址文本不可选中，点击地址栏直接复制完整地址并弹出“已复制 / Copied”小提示，不再提供独立复制按钮；导航栏按钮与地址栏统一使用玻璃 hover 效果。
-- `cogx.config`：当前用户配置值，属性直读的只读对象；键集合与 `meta.config` 声明一致，取值按“合法存储值 → `default` → `null`”降级。控制中心保存后宿主整体替换配置并推送 `config-change` 事件（`data: { changes: ["<key>", ...] }`）。
-- 没有顶层 `cogx.language`；语言在 `cogx.instance.language`。
+        "permissions": {
+          // 只是申请；用户授权后生效
+          "network": [{ "host": "api.example.com", "reason": "同步数据" }], // 可写 host:port
+          "workspace": [{ "access": "read", "reason": "读取笔记" }], // "read" | "write"
+          "csp": { "static": { "reason": "加载远程图片" } } // 仅外部静态资源
+        },
 
-## 命名空间与方法
+        "config": {
+          // JSON Schema 子集，驱动设置表单
+          "token": { "type": "string", "title": "令牌", "default": "" }
+        }
+      }
+    </script>
 
-- `cogx.storage`：`read({ path, responseType? })`、`write({ path, content })`、`list({ path })`、`delete({ path })`、`usage()`。
-- `cogx.workspace`：`read`、`write`、`list`、`delete`；签名与 `storage` 一致，需要 `workspace` 授权，删除走回收站软删。
-- `cogx.timer`：`every({ ms, handler })`、`after({ ms, handler })`、`at({ time, handler })`、`clear({ id })`。
-- `cogx.plugin`：`run({ target })`（精确插件标识或同源插件名，不支持通配；300 毫秒 1 次、一分钟最多 60 次）、`exit()`（结束自身实例，之后任何 API 抛 `NOT_FOUND`，message 为 `plugin instance has ended`）。
-- `cogx.window`：窗口控制，仅在一般插件 Solo 窗口可用；Dock 形态 iframe 与 Weblet 调用抛 `NOT_SUPPORTED`。方法：`minimize()`、`toggleMaximize()`、`toggleFullscreen()`、`close()`、`getState()`；`minimize` 与 `close` 返回 `{ ok: true }`，`toggleMaximize`、`toggleFullscreen` 与 `getState` 返回 `{ maximized: boolean, fullscreen: boolean }`。插件把 `meta.solo.titlebar` 设为 `false`（或用户关闭系统标题栏）时需要自己画标题栏，拖拽区给元素标 `data-cogx-drag-region`，注入脚本会把按下事件转成窗口拖动；拖拽区内的按钮、链接、输入控件等交互元素不触发窗口拖动，点击事件正常生效。
-- `cogx.requestAuth()`：请求宿主弹出当前插件的独立授权弹窗（无入参，宿主从令牌识别插件）；2 秒内只弹一次、一分钟最多 10 次，超限抛 `RATE_LIMITED`。弹窗内用户可自行修改配额、勾选网络域名与工作区文件并保存授权，也可取消；返回值保持 `{ ok: true }` 表示已受理弹窗请求，取消不会抛错也不修改授权；弹窗保存后的最终授权状态以 `cogx.instance.auth` 与 `instance-change`（`changes: ["auth"]`）为准，调用方可在需要时重新读取 `cogx.instance.auth`。独立授权弹窗标题显示“来自 xxx 工作区 xxx 插件的授权申请”。
-- `cogx.on({ event, handler })`、`cogx.off({ id })`、`cogx.emit({ event, data?, targets? })`。宿主保留事件名与载荷在 TypeScript 声明中有类型收窄；其它字符串按自定义事件处理。
-- `cogx.notify({ title, body, data? })`、`cogx.confirm({ title, message, confirmText?, cancelText? })`。
-- `cogx.openUrl({ url })`：只接受 `http://` 与 `https://`，1 秒 1 次、一分钟最多 15 次；页面里 `target="_blank"` 与 `window.open` 会自动转交此 API（Weblet 命中 `meta.weblet.openExternal` 时交系统浏览器，否则留在当前窗口内跳转）。不再接受 `cogx://` 深链。
-- `cogx.fetch({ url, method?, headers?, body?, timeout? })`：出网请求单实例并发 8、排队 32、全局并发 64，超限抛 `RATE_LIMITED`；拒绝日志按实例与 60 秒窗口聚合；响应体上限 32 MB。
+    <!-- 可选说明书：Markdown（也可用 <template id="cogx-readme"> HTML） -->
+    <script id="cogx-readme" type="text/markdown">
+      # 示例插件
+
+      说明文本。
+    </script>
+  </head>
+  <body>
+    <button id="inc">+1</button>
+    <script>
+      document.getElementById("inc").addEventListener("click", async () => {
+        const text = await cogx.storage.read({ path: "count" });
+        const next = Number(text.content || "0") + 1;
+        await cogx.storage.write({ path: "count", content: String(next) });
+      });
+    </script>
+  </body>
+</html>
+```
+
+- 形态：一般插件支持 Dock（主窗标签 iframe）与 Solo（独立窗口）；Weblet 只支持 Solo，`meta.weblet = { url, userAgent?, openExternal? }`，固定系统标题栏、不透明、不参与鼠标穿透、导航栏默认开启。Solo / Weblet 实际最小宽度不低于 360。
+- `meta.weblet.openExternal`：命中的 http/https 主机交系统浏览器，其余 http(s) 导航留在 Weblet 窗口内。
+- 壁纸模式：一般插件可在「全局管理 → 壁纸模式」或右键「以壁纸模式启动」运行；页面按 `100vw` / `100vh` 适配并禁止滚动；所有 API 正常可用；与 Dock / Solo 互斥，不改插件默认形态。
+- 同工作区同一插件只运行一个实例。
+
+## `window.cogx`
+
+```js
+// ---------- 只读上下文 ----------
+cogx.instance;
+// { workspaceId, pluginId, source, pluginName, mode: "dock"|"solo"|"wallpaper",
+//   language: "zh-cn"|"en",
+//   auth: { network: string[], workspace: { read: string[], write: string[] },
+//           csp: { static: boolean }, quotaMb: number } }
+// language 与 auth 实时更新，变更时先由宿主推送；auth 是实际授权，meta.permissions 是申请项。
+
+cogx.meta;   // 合并降级后的元数据：title/description/version/keywords/author/icon/defaultMode/navbar/solo/weblet/permissions/config
+cogx.config; // 当前配置值：合法存储值 → default → null；保存后宿主整体替换并推送 config-change
+
+// ---------- 文件：storage 免授权硬删；workspace 需 workspace 授权，删除进回收站 ----------
+await cogx.storage.read({ path: "count" });              // { content: string }
+await cogx.storage.read({ path: "a.bin", responseType: "binary" }); // { content: ArrayBuffer }
+await cogx.storage.write({ path: "count", content: "42" }); // string | JSON 值 | ArrayBuffer
+await cogx.storage.list({ path: "" });                   // { entries: [{ path, isDirectory, size, modified }], truncated }
+await cogx.storage.delete({ path: "count" });            // { ok: true }
+await cogx.storage.usage();                              // { used, quota }（字节）
+await cogx.workspace.read({ path: "notes/a.txt" });      // 其余方法签名与 storage 相同
+
+// ---------- 定时：计时在宿主，页面只收回调；ctx = { now, elapsed, missed } ----------
+const { id } = await cogx.timer.every({ ms: 1000, handler: (ctx) => {} });
+await cogx.timer.after({ ms: 500, handler: () => {} });
+await cogx.timer.at({ time: Date.now() + 5000, handler: () => {} });
+await cogx.timer.clear({ id });
+
+// ---------- 插件间 ----------
+await cogx.plugin.run({ target: "local.other" }); // 精确插件标识或同源插件名；300ms / 次、60 次 / 分
+await cogx.plugin.exit();                         // 结束自身；之后 API 抛 NOT_FOUND
+
+// ---------- Solo 窗口控制（Dock iframe 与 Weblet 抛 NOT_SUPPORTED） ----------
+await cogx.window.minimize();         // { ok: true }
+await cogx.window.toggleMaximize();   // { maximized, fullscreen }
+await cogx.window.toggleFullscreen(); // { maximized, fullscreen }
+await cogx.window.close();            // { ok: true }
+await cogx.window.getState();         // { maximized, fullscreen }
+
+// ---------- 通知 / 确认 / 外链 / 授权 ----------
+await cogx.notify({ title, body, data? });                       // 2s 内合并，15 次 / 分
+await cogx.confirm({ title, message, confirmText?, cancelText? }); // { confirmed: boolean }；500ms 间隔，30 次 / 分
+await cogx.openUrl({ url });                                     // 仅 http/https；1s 间隔，15 次 / 分
+await cogx.requestAuth(); // { ok: true } 仅表示受理；弹窗可取消；2s 内合并，10 次 / 分
+
+// ---------- 事件：自定义事件可收可发；宿主事件只可 on ----------
+const sub = await cogx.on({ event: "count-changed", handler: ({ event, sender, data }) => {} });
+await cogx.emit({ event: "count-changed", data: { count: 42 }, targets? });
+await cogx.off({ id: sub.id });
+// 宿主事件 sender 固定 "CogX"，插件不能 emit；"_cogx_" 前缀既不能 emit 也不能 on。
+
+// ---------- fetch：本地读取与出网统一接口，返回 Response 风格对象 ----------
+const res = await cogx.fetch({ url: "./assets/data.json" });
+// { status, ok, headers, text(), json(), arrayBuffer() }
+if (res.ok) console.log(await res.json());
+await cogx.fetch({
+  url: "https://api.example.com/x", // http(s) 需 meta.permissions.network 且用户放行
+  method: "POST",
+  headers: { "content-type": "application/json" }, // 禁止 cookie/origin/referer/host
+  body: "{}",                   // string | ArrayBuffer
+  timeout: 30_000               // 毫秒，缺省 30s
+});
+```
 
 ## 宿主保留事件
 
-宿主发出的事件 `sender` 固定为 `"CogX"`，插件不能 `emit`，但可以 `on` 订阅；`_cogx_` 前缀仍是内部保留命名空间，既不能 `emit` 也不能订阅。TypeScript 插件在 `cogx.on` 里传这些事件名时，回调的 `data` 会按事件名收窄为下列载荷类型。
+```js
+// 页面真正可见 ↔ 隐藏切换时推送；失焦但可见不推送。隐藏时应暂停循环。
+cogx.on({ event: "visibility-change", handler: ({ data }) => { data.visible; /* boolean */ } });
 
-- `visibility-change`：负载 `{ visible: boolean }`；只在插件页面真正可见↔隐藏切换时推送（包括 Dock 形态切走、主窗最小化/遮挡、Solo 窗口隐藏）。**失焦但可见不会推送**（例如挂副屏时用户在玩别的应用，动画应继续）；隐藏时插件应暂停循环，恢复后按当前状态重建。
-- `config-change`：负载 `{ changes: ["<key>", ...] }`；收到后以 `cogx.config` 为准。
-- `instance-change`：负载 `{ changes: ["language" | "auth", ...], ... }`，同时携带变更字段的新值；收到后以 `cogx.instance` 为准，可据 `changes` 判断是哪个字段变化。
-- `notify-click`：负载是通知当初保存的 `data`；用户点击通知卡时宿主推送。
+// 配置变更：data.changes 为变化的顶层键；随后以 cogx.config 为准。
+cogx.on({ event: "config-change", handler: ({ data }) => { data.changes; /* string[] */ } });
 
-## 二进制数据
+// 语言或授权变更：data.changes 含 "language" | "auth"，并带对应新值；以 cogx.instance 为准。
+cogx.on({ event: "instance-change", handler: ({ data }) => {
+  data.changes; data.language?; data.auth?;
+}});
 
-- `cogx.storage.write` 的 `content`、`cogx.storage.read({ responseType: "binary" })` 的返回值、`cogx.fetch` 的 `body` 与 `arrayBuffer()`、`cogx.emit` 的 `data` 均支持 `ArrayBuffer`。
-- WS 与 Tauri IPC 传输层统一只走二进制帧/载荷，原始二进制不做 base64、JSON 或 UTF-8 转换，全部转换收口在 `window.cogx` 内。
-
-## `cogx.fetch` 本地读取
-
-- 本地相对地址按 Web 规则解析：一般插件以当前页面地址为基准（走插件域无状态 HTTP 静态资源服务），Weblet 以插件 `index.html` 的虚拟根为基准（由宿主经 Tauri IPC 分块代读插件文件）。两者底层实现不同，但对插件返回相同形状的 Response 风格对象与错误语义；Weblet 本地读取同样返回 `content-type` 与 `content-length`，`timeout` 约束整个读取过程而非单块。
-- 本地读取只读插件源码目录，越界与路径中任一点开头的段一律拒绝；免授权、不校验令牌、不记审计日志，没有大小上限。
-- `http://` / `https://` 走出网通道，需要 `meta.permissions.network`（网络出口权限）声明且用户放行；主机项可写 `host` 或 `host:port`，带端口时只匹配该端口，不带端口时匹配该主机任意端口。响应体上限 32 MB。一般插件页面禁止脚本原生出网，强迫走 `cogx.fetch`；Weblet 远程页面本身保持完整浏览器行为。
-- 一般插件页面加载外部样式、图片、媒体、字体默认被 CSP 拒绝；声明 `meta.permissions.csp.static` 且用户在控制中心放行后，下一次页面加载/刷新才会放行外部静态资源。外部脚本、外部 iframe 与 `connect-src` 始终不放开；Weblet 远程页面不受该策略限制。
-
-## 错误结构
-
-所有异步 API 失败时抛结构化异常：`{ code, message }`。字段类型、取值范围、权限、配额与限流只在宿主校验；插件侧只拦截无法离开页面的值（回调不是函数、内容不可序列化）与本地订阅编号。
-
-- `code`：十一个标准错误码之一：`PERMISSION_DENIED`、`NOT_FOUND`、`INVALID_ARGUMENT`、`NOT_SUPPORTED`、`TOO_LARGE`、`TOO_MANY`、`RATE_LIMITED`、`DISCONNECTED`、`TIMEOUT`、`NETWORK_ERROR`、`INTERNAL`。
-- `message`：面向插件/用户的说明。
-- 不再有 `actionUrl` 字段；需要授权引导时调用 `cogx.requestAuth()`。
-
-## 最小示例
-
-```javascript
-const { content } = await cogx.storage.read({ path: "count" });
-await cogx.storage.write({ path: "count", content: "42" });
-
-const res = await cogx.fetch({ url: "./assets/data.json" });
-if (res.ok) console.log(await res.json());
-
-await cogx.emit({ event: "count-changed", data: { count: 42 } });
-
-const currentLanguage = cogx.instance.language;
-cogx.on({
-  event: "instance-change",
-  handler: ({ data }) => {
-    if (data.changes.includes("auth")) console.log(cogx.instance.auth);
-  },
-});
-try {
-  await cogx.workspace.read({ path: "notes/a.txt" });
-} catch (err) {
-  if (err.code === "PERMISSION_DENIED") await cogx.requestAuth();
-}
+// 用户点击通知卡：data 为 notify 时传入的原始 data。
+cogx.on({ event: "notify-click", handler: ({ data }) => {} });
 ```
+
+## 规则与限额
+
+- `cogx.fetch({ url: "./..." })` 本地读取：只读插件源码目录，以当前页面为基准（Weblet 以 `index.html` 虚拟根为基准）；免授权、无大小上限；越界与点开头路径段拒绝；Weblet 本地读取返回 `content-type` / `content-length`，`timeout` 约束整体读取。
+- `http(s)` 出网：响应体上限 32 MB，重定向上限 10 次，默认超时 30s；并发 8、排队 32、全局并发 64。插件页面禁止脚本原生出网。
+- `meta.permissions.csp.static` + 用户放行后，页面下次加载才放行外部样式/图片/媒体/字体；外部脚本、外部 iframe、`connect-src` 永不放开；Weblet 不受该策略限制。
+- 错误统一抛 `{ code, message }`，`code` ∈ `PERMISSION_DENIED` `NOT_FOUND` `INVALID_ARGUMENT` `NOT_SUPPORTED` `TOO_LARGE` `TOO_MANY` `RATE_LIMITED` `DISCONNECTED` `TIMEOUT` `NETWORK_ERROR` `INTERNAL`；无 `actionUrl`。字段、权限、配额与限流只在宿主校验；插件侧只拦截非函数回调与不可序列化内容。
+- `storage` 配额默认 1024 MB，用户可在授权弹窗修改；`cogx.instance.auth.quotaMb` 为当前配额。
+- `ArrayBuffer` 可用于 `storage/workspace.write` 的 `content`、`read({ responseType: "binary" })` 的 `content`、`fetch` 的 `body` / `arrayBuffer()` 与 `emit` 的 `data`。
+- 限流（归一化到 60s 窗口，除 `emit` 为 1s）：`notify` 2s 合并 / 15；`confirm` 500ms / 30；`openUrl` 1s / 15；`requestAuth` 2s 合并 / 10；`plugin.run` 300ms / 60；`emit` 100 / 1s。触发拒绝抛 `RATE_LIMITED`。
