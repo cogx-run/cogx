@@ -15,6 +15,7 @@ import { run } from "./lib/run.js";
 const rustOnly = process.argv.includes("--rust");
 
 if (!rustOnly) {
+  run(BUN, [join(ROOT, "script", "version.js"), "--check"]);
   checkThemes();
   buildAll();
   run("bunx", ["oxlint"]);

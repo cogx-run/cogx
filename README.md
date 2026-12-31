@@ -69,6 +69,16 @@ bun run dev
 bun run package
 ```
 
+### 版本发布
+
+```bash
+# 1. 同步版本号（tauri.conf.json / package.json / Cargo.toml / Cargo.lock）
+bun run version 0.2.0
+
+# 2. 提交改动并推送 tag，GitHub Actions 自动构建 Windows 与 macOS 包并创建 Release
+git tag v0.2.0 && git push origin v0.2.0
+```
+
 macOS 下启动拦截：
 打开“系统设置 → 隐私与安全性”，点“仍要打开”，或在终端执行一次：`xattr -dr com.apple.quarantine /Applications/CogX.app` 之后即可正常启动。
 

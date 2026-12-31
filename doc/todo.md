@@ -4,11 +4,9 @@
 
 ## P0 发布收尾与首次体验
 
-- [ ] **GitHub Actions 自动发布与版本同步**
-  - 新增 `.github/workflows/release.yml`：推送 `v*` tag 触发，`windows-latest` 与 macOS arm64 分别执行 `bun install --frozen-lockfile` 与 `bun run package`；校验 tag 与 `src-tauri/tauri.conf.json` 版本一致；创建 GitHub Release，上传 `dist/*.zip` 与 `SHA256SUMS.txt`。
-  - 新增 `bun run version <x.y.z>`：以 `tauri.conf.json` 为主，同步根 `package.json` 与 `Cargo.toml` 的 `workspace.package.version`。
-  - 可选 `ci.yml`：push / PR 执行 `bun run check`。
-  - 验收：推送 `vX.Y.Z` 后自动产出 Windows / macOS zip 并挂 Release；版本不一致时构建失败；本地版本同步命令生效。
+- [ ] **CI 自动校验（可选）**
+  - 新增 `.github/workflows/ci.yml`：push / PR 执行 `bun run check`，按平台补齐依赖（Linux 需要 WebKitGTK 等系统库）。
+  - 验收：PR 上自动跑 lint、格式、单测、类型检查与 Rust 测试。
 
 - [ ] **发布包剩余实机验证**
   - Windows：确认 `dist/CogX-<version>-windows-x64.zip` 仅含 `CogX.exe`；检查产品名、发布者、版权、图标；干净用户环境启动、WebView2 就绪、SmartScreen 提示；升级保留旧数据。
