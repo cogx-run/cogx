@@ -118,7 +118,9 @@ async function load(silent = false): Promise<void> {
       api.permission
         .get({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
         .catch(() => null),
-      api.data.report({ workspace_id: props.workspaceId }).catch(() => null),
+      api.data
+        .report({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
+        .catch(() => null),
     ]);
     const runtime = instances.items.find((item) => item.plugin_id === props.pluginId) ?? null;
     const usage =

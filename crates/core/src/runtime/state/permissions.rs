@@ -6,6 +6,7 @@ use crate::WorkspaceAccess;
 use crate::contract::AuthRecord;
 use crate::contract::PermissionRecordView;
 use crate::contract::PluginId;
+use crate::contract::WorkspaceFileEntry;
 use crate::contract::WorkspaceId;
 use crate::quota_mb_to_bytes;
 use serde_json::json;
@@ -33,6 +34,16 @@ impl CoreRuntime {
     ) -> anyhow::Result<Vec<PermissionRecordView>> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         Ok(runtime.permissions().list_records())
+    }
+
+    /// 列出授权文件树指定目录的直接子项，供授权弹窗选择目录。
+    pub fn permission_entries(
+        &self,
+        workspace_id: &WorkspaceId,
+        path: &str,
+    ) -> anyhow::Result<Vec<WorkspaceFileEntry>> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.files().list_grant_entries(path)
     }
 
     /// 授予或撤回单个网络主机：落盘后同步快照、广播变更并记审计日志。

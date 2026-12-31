@@ -16,7 +16,7 @@ use tauri::WebviewWindow;
 use tauri::WindowEvent;
 
 use super::WindowContext;
-use super::geometry::physical_to_logical;
+use super::geometry::read_window_rect;
 use super::geometry::restore_main_window_state;
 
 /// Dock 窗口默认宽度（逻辑像素）。
@@ -167,17 +167,6 @@ fn attach_dock_window_events(
 }
 
 // 读取窗口当前逻辑几何；失败返回 None。
-fn read_window_rect(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
-    let position = window.outer_position().ok()?;
-    let size = window.inner_size().ok()?;
-    let scale_factor = window.scale_factor().ok()?;
-    physical_to_logical(
-        (position.x, position.y),
-        (size.width, size.height),
-        scale_factor,
-    )
-}
-
 // 记录最新几何并安排 300ms 防抖保存；新事件到来时旧任务自动失效。
 fn schedule_dock_state_save(
     app: &AppHandle,

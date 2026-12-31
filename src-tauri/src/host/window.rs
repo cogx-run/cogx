@@ -5,7 +5,6 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ControlSettingsOpenParams;
 use cogx_core::contract::ErrorCode;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::WindowAlwaysOnTopParams;
 use cogx_core::contract::WindowResizeDirection;
 use cogx_core::contract::WindowStartResizeDraggingParams;
@@ -17,6 +16,7 @@ use serde_json::json;
 use tauri::Manager;
 use tauri::WebviewWindow;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -42,10 +42,8 @@ pub(super) async fn handle_window_minimize(
     identity: &TokenIdentity,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
-    window
-        .minimize()
-        .map_err(|error| anyhow::anyhow!("failed to minimize window: {error}"))?;
-    result_value(OkResult { ok: true })
+    crate::window::controls::minimize(&window)?;
+    ok_result()
 }
 
 /// 切换当前宿主窗口最大化/还原，并返回最新状态与平台。
@@ -54,21 +52,7 @@ pub(super) async fn handle_window_toggle_maximize(
     identity: &TokenIdentity,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
-    let maximized = window
-        .is_maximized()
-        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
-    if maximized {
-        window
-            .unmaximize()
-            .map_err(|error| anyhow::anyhow!("failed to unmaximize window: {error}"))?;
-    } else {
-        window
-            .maximize()
-            .map_err(|error| anyhow::anyhow!("failed to maximize window: {error}"))?;
-    }
-    let next = window
-        .is_maximized()
-        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
+    let next = crate::window::controls::toggle_maximize(&window)?;
     result_value(WindowStateResult {
         maximized: next,
         platform: crate::platform::window::current_platform().to_string(),
@@ -81,10 +65,8 @@ pub(super) async fn handle_window_close(
     identity: &TokenIdentity,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
-    window
-        .close()
-        .map_err(|error| anyhow::anyhow!("failed to close window: {error}"))?;
-    result_value(OkResult { ok: true })
+    crate::window::controls::close(&window)?;
+    ok_result()
 }
 
 /// 开始拖动当前宿主窗口。
@@ -96,7 +78,7 @@ pub(super) async fn handle_window_start_dragging(
     window
         .start_dragging()
         .map_err(|error| anyhow::anyhow!("failed to start dragging window: {error}"))?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 按页面自绘热区的方向开始缩放当前宿主窗口（独立 Dock 等无边框窗口使用）。
@@ -114,7 +96,7 @@ pub(super) async fn handle_window_start_resize_dragging(
         .window()
         .start_resize_dragging(direction)
         .map_err(|error| anyhow::anyhow!("failed to start resizing window: {error}"))?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 // 把契约里的缩放方向映射为 Tauri 运行时方向枚举。
@@ -141,7 +123,7 @@ pub(super) async fn handle_window_set_always_on_top(
     window
         .set_always_on_top(parsed.always_on_top)
         .map_err(|error| anyhow::anyhow!("failed to set always on top: {error}"))?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 读取当前宿主窗口状态与平台标识。
@@ -150,9 +132,7 @@ pub(super) async fn handle_window_state(
     identity: &TokenIdentity,
 ) -> anyhow::Result<Value> {
     let window = current_window(state, identity)?;
-    let maximized = window
-        .is_maximized()
-        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
+    let maximized = crate::window::controls::is_maximized(&window)?;
     result_value(WindowStateResult {
         maximized,
         platform: crate::platform::window::current_platform().to_string(),
@@ -193,7 +173,7 @@ pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> any
             core.request_window(WindowRequest::OpenControl);
         })
         .await?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 打开控制中心并定位到指定工作区页面；插件定位由 `view.settings_requested` 推送携带。
@@ -250,5 +230,5 @@ pub(super) async fn handle_window_open_control_settings(
             core.request_window(WindowRequest::OpenControl);
         })
         .await?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }

@@ -197,6 +197,55 @@ export async function loadPluginModelsBundle(
   };
 }
 
+/// 插件关联数据：运行实例与授权记录按插件标识索引。
+export interface PluginRelationMaps {
+  instances: Map<string, RunningPluginView>;
+  permissions: Map<string, AuthRecord>;
+}
+
+// 逐页拉取全部列表项，避免单页 200 条上限造成截断。
+async function collectAllPages<T>(
+  fetchPage: (page: number) => Promise<{ items: T[]; has_more: boolean }>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let page = 1;
+  for (;;) {
+    const result = await fetchPage(page);
+    for (const item of result.items) {
+      items.push(item);
+    }
+    if (!result.has_more) {
+      break;
+    }
+    page += 1;
+  }
+  return items;
+}
+
+/// 拉取工作区全部运行实例与授权记录，供页面按插件标识关联，避免分页/搜索时反复拉取全量。
+export async function loadPluginRelationMaps(
+  api: HostApi,
+  workspaceId: string,
+): Promise<PluginRelationMaps> {
+  const [instances, permissions] = await Promise.all([
+    collectAllPages((page) =>
+      api.instance.list({ workspace_id: workspaceId, page, page_size: 200 }),
+    ),
+    collectAllPages((page) =>
+      api.permission.list({ workspace_id: workspaceId, page, page_size: 200 }),
+    ),
+  ]);
+  const instanceMap = new Map<string, RunningPluginView>();
+  for (const item of instances) {
+    instanceMap.set(item.plugin_id, item);
+  }
+  const permissionMap = new Map<string, AuthRecord>();
+  for (const item of permissions) {
+    permissionMap.set(item.plugin_id, item.record);
+  }
+  return { instances: instanceMap, permissions: permissionMap };
+}
+
 /// 拉取工作区插件占用统计索引，供页面按需合并到插件模型；与列表筛选分页解耦。
 export async function loadPluginUsageMap(
   api: HostApi,

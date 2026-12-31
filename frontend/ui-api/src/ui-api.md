@@ -147,8 +147,8 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 
 ### data
 
-- `data.report({ workspace_id, record_usage? })`
-  - 入参：`workspace_id` 必填；`record_usage` 默认 `false`，只有显式传 `true` 才写入 usage 快照日志。
+- `data.report({ workspace_id, plugin_id?, record_usage? })`
+  - 入参：`workspace_id` 必填；`plugin_id` 可选，只统计指定插件（插件详情等单条场景使用，避免扫描整个工作区）；`record_usage` 默认 `false`，只有显式传 `true` 才写入 usage 快照日志。
   - 返回：`WorkspaceDataView`，含 `workspace_id`、`collected_at`、`cogx_memory_bytes`、`plugins: PluginUsageView[]`。
   - 行为：重计算接口，异步扫描各插件源码与数据占用、汇总启动阶段与内存采样；`plugins` 由 Rust 按数据占用、代码占用从大到小排序，最后按插件标识升序；合计由前端累加；普通读取不落盘。
 - `data.residuals({ workspace_id, search?, sort?, order?, page?, page_size? })`

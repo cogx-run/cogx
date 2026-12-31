@@ -4,7 +4,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::SortRule;
 use cogx_core::contract::WorkspaceCloseParams;
@@ -26,6 +25,7 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -99,14 +99,7 @@ pub(super) async fn handle_workspace_detail(
     let workspace_id = parsed.workspace_id;
     let workspace = state
         .core
-        .call(move |core| {
-            let record = {
-                let registry = core.workspace().registry();
-                registry.record_or_not_found(&workspace_id)?
-            };
-            let open = core.is_workspace_open(&workspace_id);
-            Ok::<_, anyhow::Error>(core.workspace_view(&record, open))
-        })
+        .call(move |core| core.workspace_view_by_id(&workspace_id))
         .await??;
     result_value(workspace)
 }
@@ -185,7 +178,7 @@ pub(super) async fn handle_workspace_delete(
         .core
         .call(move |core| core.unregister_workspace(&workspace_id))
         .await??;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 移动工作区目录并更新索引。
@@ -230,25 +223,11 @@ pub(super) async fn handle_workspace_open_dir(
     parsed: WorkspaceIdParams,
 ) -> anyhow::Result<Value> {
     let workspace_id = parsed.workspace_id;
-    let record = state
+    let (path, apps) = state
         .core
-        .call(move |core| {
-            let registry = core.workspace().registry();
-            registry.record_or_not_found(&workspace_id)
-        })
+        .call(move |core| core.workspace_open_target(&workspace_id))
         .await??;
-    let path = Path::new(&record.path);
-    if !path.is_dir() {
-        return Err(
-            CogxError::not_found(format!("directory is unavailable: {}", path.display())).into(),
-        );
-    }
-    let meta = cogx_core::read_workspace_meta(path);
-    let apps = if meta.preferences.open_with.is_empty() {
-        vec!["explorer".to_string()]
-    } else {
-        meta.preferences.open_with
-    };
+    let path = Path::new(&path);
     let launchers = super::launcher::resolve_launchers(state, &apps).await?;
     let mut failures: Vec<String> = Vec::new();
     for app_id in &apps {
@@ -270,5 +249,5 @@ pub(super) async fn handle_workspace_open_dir(
         ))
         .into());
     }
-    result_value(OkResult { ok: true })
+    ok_result()
 }

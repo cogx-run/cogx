@@ -12,9 +12,9 @@ use cogx_core::contract::LogExportParams;
 use cogx_core::contract::LogFilterOptionsResult;
 use cogx_core::contract::LogListParams;
 use cogx_core::contract::LogOpenDirParams;
-use cogx_core::contract::OkResult;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -97,7 +97,7 @@ pub(super) async fn handle_log_open_dir(
     };
     cogx_fs::create_dir_all(&directory)?;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 按完整筛选条件逐条清理日志。

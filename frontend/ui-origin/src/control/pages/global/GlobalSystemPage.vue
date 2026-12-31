@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { useEnsureSettings } from "@src/control/composables/useEnsureSettings";
 import { errorMessage } from "@cogx/ui-api";
 import { Badge } from "@src/components/ui/badge";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -16,7 +17,7 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const notice = useToastNotice();
-const loading = ref(true);
+const { loading, load } = useEnsureSettings();
 const togglingDeveloper = ref(false);
 const developerMode = computed(() => store.settings.value?.developer_mode ?? false);
 
@@ -34,19 +35,6 @@ const comingSoonItems = computed(() => [
   { key: "cli", title: t("globalSystem.cliTitle"), desc: t("globalSystem.cliDesc") },
   { key: "deeplink", title: t("globalSystem.deeplinkTitle"), desc: t("globalSystem.deeplinkDesc") },
 ]);
-
-async function load(): Promise<void> {
-  loading.value = true;
-  try {
-    if (store.settings.value === null) {
-      await store.refreshSettings();
-    }
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function toggleDeveloperMode(next: boolean): Promise<void> {
   if (togglingDeveloper.value) {

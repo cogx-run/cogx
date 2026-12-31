@@ -12,6 +12,7 @@ use crate::contract::WallpaperMonitor;
 use crate::contract::WallpaperTargetKind;
 use crate::contract::WorkspaceId;
 use crate::identity::HostCapability;
+use crate::identity::TokenIdentity;
 
 use crate::lock_recover;
 use crate::runtime::state::BatchItem;
@@ -34,27 +35,49 @@ impl CoreRuntime {
         };
         let mut views: Vec<PresetView> = Vec::new();
         for preset in presets {
-            let mut running = false;
-            let mut running_place = None;
-            for (_, entry) in &capabilities {
-                if matches!(
-                    entry.capability(),
-                    Some(HostCapability::Preset(id)) if id == &preset.preset_id
-                ) {
-                    running = true;
-                    running_place = Some(if entry.embedded() {
-                        PresetPlace::Embedded
-                    } else if entry.display_id().is_some() {
-                        PresetPlace::Wallpaper
-                    } else {
-                        PresetPlace::Window
+            let running_place =
+                capabilities
+                    .iter()
+                    .find_map(|(_, entry)| match entry.capability() {
+                        Some(HostCapability::Preset(id)) if id == &preset.preset_id => {
+                            Some(preset_place_of(entry))
+                        }
+                        _ => None,
                     });
-                    break;
-                }
-            }
-            views.push(build_preset_view(&preset, running, running_place));
+            views.push(build_preset_view(
+                &preset,
+                running_place.is_some(),
+                running_place,
+            ));
         }
         Ok(views)
+    }
+
+    /// 读取单个分屏预设及其运行状态：按标识直接取存储记录，不再遍历整张列表。
+    pub fn preset_view(
+        &self,
+        workspace_id: &WorkspaceId,
+        preset_id: &PresetId,
+    ) -> anyhow::Result<PresetView> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        let preset = {
+            let store = lock_recover(&runtime.preset_store);
+            store.get(preset_id).cloned()
+        };
+        let Some(preset) = preset else {
+            return Err(CogxError::not_found("preset not found").into());
+        };
+        let running_place = {
+            let tokens = lock_recover(&self.tokens);
+            tokens
+                .find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
+                .map(|(_, entry)| preset_place_of(&entry))
+        };
+        Ok(build_preset_view(
+            &preset,
+            running_place.is_some(),
+            running_place,
+        ))
     }
 
     /// 保存分屏预设：校验 Weblet 只能进 Solo 槽；写盘成功后返回最新视图。
@@ -91,7 +114,7 @@ impl CoreRuntime {
             "SAVED",
             Some(format!("preset_id={}", saved.preset_id.as_str()).as_str()),
         );
-        let view = self.preset_view_from_list(workspace_id, &saved.preset_id)?;
+        let view = self.preset_view(workspace_id, &saved.preset_id)?;
         Ok(view)
     }
 
@@ -191,7 +214,7 @@ impl CoreRuntime {
             "CLOSED",
             Some(format!("preset_id={}", preset_id.as_str()).as_str()),
         );
-        self.preset_view_from_list(workspace_id, preset_id)
+        self.preset_view(workspace_id, preset_id)
     }
 
     // 关闭预设当前承载窗口：壁纸窗口发 CloseWallpaper 并复位槽位运行标记，独立窗发 ClosePresets。
@@ -263,7 +286,7 @@ impl CoreRuntime {
                 preset_id.as_str(),
                 monitors,
             )?;
-            return self.preset_view_from_list(workspace_id, preset_id);
+            return self.preset_view(workspace_id, preset_id);
         }
         self.open_preset_with_mode(workspace_id, preset_id, mode)
     }
@@ -293,15 +316,7 @@ impl CoreRuntime {
             let tokens = lock_recover(&self.tokens);
             tokens
                 .find_capability(workspace_id, &HostCapability::Preset(preset_id.clone()))
-                .map(|(_, entry)| {
-                    if entry.embedded() {
-                        PresetPlace::Embedded
-                    } else if entry.display_id().is_some() {
-                        PresetPlace::Wallpaper
-                    } else {
-                        PresetPlace::Window
-                    }
-                })
+                .map(|(_, entry)| preset_place_of(&entry))
         };
         if let Some(place) = existing_place {
             let target_place = match mode_override {
@@ -313,7 +328,7 @@ impl CoreRuntime {
             {
                 match place {
                     PresetPlace::Wallpaper => {
-                        return self.preset_view_from_list(workspace_id, preset_id);
+                        return self.preset_view(workspace_id, preset_id);
                     }
                     PresetPlace::Embedded => {
                         self.request_window(WindowRequest::OpenWorkspace {
@@ -330,7 +345,7 @@ impl CoreRuntime {
                         });
                     }
                 }
-                return self.preset_view_from_list(workspace_id, preset_id);
+                return self.preset_view(workspace_id, preset_id);
             }
             // 切换到另一承载形态：先关闭旧视口与槽位实例；从壁纸模式切走时清空原显示器槽位选择。
             let _ = self.close_preset(workspace_id, preset_id);
@@ -376,22 +391,7 @@ impl CoreRuntime {
             "OPENED",
             Some(format!("preset_id={}", preset_id.as_str()).as_str()),
         );
-        self.preset_view_from_list(workspace_id, preset_id)
-    }
-
-    // 从列表视图中取单个预设视图。
-    fn preset_view_from_list(
-        &self,
-        workspace_id: &WorkspaceId,
-        preset_id: &PresetId,
-    ) -> anyhow::Result<PresetView> {
-        let views = self.list_presets(workspace_id)?;
-        for view in views {
-            if &view.preset_id == preset_id {
-                return Ok(view);
-            }
-        }
-        Err(CogxError::not_found("preset not found").into())
+        self.preset_view(workspace_id, preset_id)
     }
 }
 
@@ -420,6 +420,17 @@ pub(crate) fn preset_batch_items(preset: &Preset, include_solo: bool) -> Vec<Bat
         }
     }
     items
+}
+
+// 由宿主能力条目判断预设当前承载位置：寄生在插件坞、独立窗或壁纸槽位。
+fn preset_place_of(entry: &TokenIdentity) -> PresetPlace {
+    if entry.embedded() {
+        PresetPlace::Embedded
+    } else if entry.display_id().is_some() {
+        PresetPlace::Wallpaper
+    } else {
+        PresetPlace::Window
+    }
 }
 
 // 按预设配置与运行状态拼装视图。

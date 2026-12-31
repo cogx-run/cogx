@@ -12,6 +12,17 @@ impl CoreRuntime {
         lock_recover(&self.launchers).list()
     }
 
+    /// 读取启动器快照：合并列表、隐藏项、是否已扫描与最近扫描时间，一次加锁取齐。
+    pub fn launcher_snapshot(&self) -> (Vec<LauncherView>, Vec<LauncherView>, bool, Option<i64>) {
+        let store = lock_recover(&self.launchers);
+        (
+            store.list(),
+            store.hidden_list(),
+            store.has_scanned(),
+            store.scanned_at(),
+        )
+    }
+
     /// 写入一次平台扫描结果并返回合并后的完整列表。
     pub fn launcher_sync_scanned(&self, scanned: Vec<LauncherView>) -> Vec<LauncherView> {
         lock_recover(&self.launchers).sync_scanned(scanned)

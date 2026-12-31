@@ -32,10 +32,7 @@ pub(super) async fn handle_trash_list(
 ) -> anyhow::Result<Value> {
     let snapshot = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            Ok::<_, anyhow::Error>(runtime.trash().snapshot())
-        })
+        .call(move |core| core.trash_snapshot(&parsed.workspace_id))
         .await??;
     let mut entries = snapshot.entries;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
@@ -92,10 +89,7 @@ pub(super) async fn handle_trash_soft_delete(
     let log_workspace = workspace_id.clone();
     let entry = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&workspace_id)?;
-            runtime.trash().soft_delete(&parsed.path, now_unix_ms())
-        })
+        .call(move |core| core.trash_soft_delete(&workspace_id, &parsed.path, now_unix_ms()))
         .await??;
     state.logger().log_system(
         "info",
@@ -122,10 +116,7 @@ pub(super) async fn handle_trash_restore(
     let log_workspace = parsed.workspace_id.clone();
     let entry = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            runtime.trash().restore(&parsed.trash_name)
-        })
+        .call(move |core| core.trash_restore(&parsed.workspace_id, &parsed.trash_name))
         .await??;
     state.logger().log_system(
         "info",
@@ -153,10 +144,7 @@ pub(super) async fn handle_trash_purge(
     let log_trash_name = parsed.trash_name.clone();
     let removed = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            runtime.trash().purge(&parsed.trash_name)
-        })
+        .call(move |core| core.trash_purge(&parsed.workspace_id, &parsed.trash_name))
         .await??;
     state.logger().log_system(
         "info",
@@ -177,10 +165,7 @@ pub(super) async fn handle_trash_empty(
     let log_workspace = parsed.workspace_id.clone();
     let removed = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            runtime.trash().empty()
-        })
+        .call(move |core| core.trash_empty(&parsed.workspace_id))
         .await??;
     state.logger().log_system(
         "info",

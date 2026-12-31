@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::host_api::WorkspaceFileListParams;
 use cogx_core::contract::host_api::WorkspaceFileOpenParams;
@@ -18,6 +17,7 @@ use cogx_core::contract::host_api::WorkspaceTabsReorderParams;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -31,31 +31,11 @@ async fn resolve_workspace_entry(
     let id_for_record = workspace_id.clone();
     let record = state
         .core
-        .call(move |core| {
-            let registry = core.workspace().registry();
-            registry.record_or_not_found(&id_for_record)
-        })
+        .call(move |core| core.workspace_record(&id_for_record))
         .await??;
-    let validated = cogx_core::file::validate_explorer_relative_path(path)?;
     let root = PathBuf::from(&record.path);
-    let canonical_root = cogx_fs::canonicalize(&root).map_err(|error| {
-        CogxError::internal(format!("failed to resolve workspace root: {error}"))
-    })?;
-    let resolved = cogx_core::file::resolve_within_root(&canonical_root, &validated)?;
-    let metadata = match cogx_fs::metadata(&resolved) {
-        Ok(value) => value,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(CogxError::not_found("workspace file not found").into());
-        }
-        Err(error) => {
-            return Err(
-                CogxError::internal(format!("failed to inspect workspace file: {error}")).into(),
-            );
-        }
-    };
-    if require_file && !metadata.is_file() {
-        return Err(CogxError::invalid_argument("workspace path is not a file").into());
-    }
+    let (resolved, validated, _) =
+        cogx_core::workspace_explorer::resolve_workspace_entry(&root, path, require_file)?;
     let name = validated
         .rsplit('/')
         .next()
@@ -162,7 +142,7 @@ pub(super) async fn handle_workspace_files_open_with(
         "OPENED_WITH",
         Some(format!("path={} {detail}", parsed.path).as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `workspace.files.open_window`：请求窗口层打开独立文件预览窗口。
@@ -193,7 +173,7 @@ pub(super) async fn handle_workspace_files_open_window(
         "OPEN_WINDOW",
         Some(format!("path={}", parsed.path).as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `workspace.files.reveal`：在系统文件管理器中显示并选中工作区文件。
@@ -213,7 +193,7 @@ pub(super) async fn handle_workspace_files_reveal(
         "REVEALED",
         Some(format!("path={}", parsed.path).as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `workspace.tabs.list`：读取工作区标签页列表与当前激活项。

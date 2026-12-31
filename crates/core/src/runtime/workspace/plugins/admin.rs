@@ -124,45 +124,19 @@ impl CoreRuntime {
             Err(error) => return Err(error),
         };
         self.notify_plugins_changed(workspace_id);
+        // 一次更新合并写一条审计日志，按实际变更字段拼接明细。
+        let mut changes: Vec<String> = Vec::new();
         if let Some(added) = patch.added {
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "plugin.manage",
-                "FAVORITE_UPDATED",
-                Some(format!("added={added}").as_str()),
-            );
+            changes.push(format!("added={added}"));
         }
         if let Some(enabled) = enabled_update {
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "plugin.manage",
-                "ENABLED_UPDATED",
-                Some(format!("enabled={enabled}").as_str()),
-            );
+            changes.push(format!("enabled={enabled}"));
         }
         if let Some(auto_reload) = patch.auto_reload {
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "plugin.manage",
-                "AUTO_RELOAD_UPDATED",
-                Some(format!("auto_reload={auto_reload}").as_str()),
-            );
+            changes.push(format!("auto_reload={auto_reload}"));
         }
         if let Some(navbar) = patch.navbar {
-            self.logger.log_system(
-                "info",
-                Some(workspace_id),
-                Some(plugin_id),
-                "plugin.manage",
-                "NAVBAR_UPDATED",
-                Some(format!("navbar={navbar}").as_str()),
-            );
+            changes.push(format!("navbar={navbar}"));
         }
         if let Some(mode) = default_mode_update {
             let mode_text = match mode {
@@ -171,13 +145,16 @@ impl CoreRuntime {
                 Some(PluginMode::Wallpaper) => "wallpaper",
                 None => "auto",
             };
+            changes.push(format!("default_mode={mode_text}"));
+        }
+        if !changes.is_empty() {
             self.logger.log_system(
                 "info",
                 Some(workspace_id),
                 Some(plugin_id),
                 "plugin.manage",
-                "DEFAULT_MODE_UPDATED",
-                Some(format!("mode={mode_text}").as_str()),
+                "UPDATED",
+                Some(changes.join(" ").as_str()),
             );
         }
         Ok(view)

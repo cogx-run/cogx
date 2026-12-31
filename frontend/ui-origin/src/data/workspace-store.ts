@@ -9,6 +9,7 @@ import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createSliceRunner } from "@src/data/slice-runner";
+import { fetchLaunchers } from "@src/ui/launcher-data";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
@@ -90,15 +91,10 @@ export function createWorkspaceStore(
     }
   }
 
-  async function fetchLaunchers(): Promise<void> {
+  async function fetchLauncherList(): Promise<void> {
     try {
-      const result = await api.launcher.list();
-      if (!result.scanned) {
-        // 尚未扫描过系统应用时自动扫描一次，保证插件坞的程序启动器分类可用。
-        const scanned = await api.launcher.scan();
-        launchers.value = scanned.items;
-        return;
-      }
+      // 尚未扫描过系统应用时自动扫描一次，保证插件坞的程序启动器分类可用。
+      const result = await fetchLaunchers(api, { autoScan: true });
       launchers.value = result.items;
     } catch (error) {
       notice.value = errorMessage(error);
@@ -117,7 +113,7 @@ export function createWorkspaceStore(
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
     plugins: createSliceRunner(fetchPlugins),
     presets: createSliceRunner(fetchPresets),
-    launchers: createSliceRunner(fetchLaunchers),
+    launchers: createSliceRunner(fetchLauncherList),
     dock: createSliceRunner(fetchDock),
   };
 

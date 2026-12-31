@@ -11,7 +11,6 @@ use cogx_core::contract::DialogPickFilesResult;
 use cogx_core::contract::DialogResolveParams;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::NotifyAckAction;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::ResolvedResult;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::identity::WindowKind;
@@ -19,6 +18,7 @@ use cogx_core::plugin_domain;
 use serde_json::Value;
 use serde_json::json;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
@@ -50,7 +50,7 @@ pub(super) async fn handle_dialog_native_alert(
     })
     .await
     .map_err(|error| CogxError::internal(format!("native alert task failed: {error}")))?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 调用系统原生文件夹选择器，返回用户选中的目录绝对路径；取消返回 null。

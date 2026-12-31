@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::OkResult;
 use cogx_core::contract::PermissionEntriesResult;
 use cogx_core::contract::PermissionListParams;
 use cogx_core::contract::PermissionListResult;
@@ -22,6 +21,7 @@ use cogx_core::contract::resolve_page;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -80,10 +80,7 @@ pub(super) async fn handle_permission_list_entries(
 ) -> anyhow::Result<Value> {
     let entries = state
         .core
-        .call(move |core| {
-            let runtime = core.workspace_data_runtime(&parsed.workspace_id)?;
-            runtime.files().list_grant_entries(&parsed.path)
-        })
+        .call(move |core| core.permission_entries(&parsed.workspace_id, &parsed.path))
         .await??;
     result_value(PermissionEntriesResult { entries })
 }
@@ -105,7 +102,7 @@ pub(super) async fn handle_permission_open_dialog(
             Ok(())
         })
         .await??;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 保存完整授权记录：一次性校验落盘并返回归一化后的最新记录。

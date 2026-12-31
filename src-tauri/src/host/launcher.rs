@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::LauncherView;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::host_api::{
     LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherListResult,
     LauncherUpdateParams, RemovedResult,
 };
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -45,17 +45,8 @@ pub(super) async fn resolve_launchers(
 
 /// `launcher.list`：返回内置、已缓存扫描与手动添加合并后的启动器列表，不触发扫描。
 pub(super) async fn handle_launcher_list(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    let (launchers, hidden, scanned, scanned_at) = state
-        .core
-        .call(|core| {
-            (
-                core.launcher_list(),
-                core.launcher_hidden_list(),
-                core.launcher_has_scanned(),
-                core.launcher_scanned_at(),
-            )
-        })
-        .await?;
+    let (launchers, hidden, scanned, scanned_at) =
+        state.core.call(|core| core.launcher_snapshot()).await?;
     result_value(LauncherListResult {
         items: launchers,
         hidden,
@@ -144,7 +135,7 @@ pub(super) async fn handle_launcher_launch(
         "LAUNCHED",
         Some(format!("id={launcher_id}").as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `launcher.add`：解析手动路径后交给 Core 落盘并返回解析后的记录。

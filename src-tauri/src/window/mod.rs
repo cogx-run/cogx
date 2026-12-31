@@ -5,6 +5,7 @@
 mod appearance;
 mod builder;
 mod context;
+pub(crate) mod controls;
 mod detail;
 mod dialog;
 mod dock;

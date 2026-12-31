@@ -2,11 +2,10 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::OkResult;
 use cogx_core::contract::WindowDevtoolsOpenParams;
 use serde_json::Value;
 
-use super::result_value;
+use super::ok_result;
 use crate::state::ServerState;
 use crate::window::WindowRequest;
 
@@ -45,5 +44,5 @@ pub(super) async fn handle_window_devtools_open(
         "OPENED",
         Some(detail.as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }

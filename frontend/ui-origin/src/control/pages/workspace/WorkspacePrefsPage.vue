@@ -8,6 +8,7 @@ import type { StartupTarget } from "@cogx/shared/types/StartupTarget";
 import type { WorkspaceUpdateParams } from "@cogx/shared/types/WorkspaceUpdateParams";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
+import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
@@ -139,7 +140,7 @@ function setAutoStart(next: StartupTarget[]): void {
 // 加载启动器列表，供“打开工作区时使用”下拉框展示全部可打开目录的启动器。
 async function loadLaunchers(): Promise<void> {
   try {
-    const result = await api.launcher.list();
+    const result = await fetchLaunchers(api);
     launchers.value = result.items;
   } catch (error) {
     notice.value = errorMessage(error);

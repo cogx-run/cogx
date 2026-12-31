@@ -114,8 +114,14 @@ pub fn list_workspace_entries(
     Ok(WorkspaceFileListResult { items, truncated })
 }
 
-// 校验并解析工作区文件：返回规范根下的绝对路径、规范化相对路径与文件大小。
-fn resolve_workspace_file(root: &Path, relative: &str) -> anyhow::Result<(PathBuf, String, u64)> {
+/// 校验并解析工作区内的相对路径：返回规范根下的绝对路径、规范化相对路径与目标大小。
+///
+/// `require_file` 为真时拒绝目录；宿主与核心的预览、打开与查找共用这一套边界校验。
+pub fn resolve_workspace_entry(
+    root: &Path,
+    relative: &str,
+    require_file: bool,
+) -> anyhow::Result<(PathBuf, String, u64)> {
     let validated = validate_explorer_relative_path(relative)?;
     let canonical_root = fs::canonicalize(root).map_err(|error| {
         CogxError::internal(format!("failed to resolve workspace root: {error}"))
@@ -132,10 +138,15 @@ fn resolve_workspace_file(root: &Path, relative: &str) -> anyhow::Result<(PathBu
             );
         }
     };
-    if !metadata.is_file() {
+    if require_file && !metadata.is_file() {
         return Err(CogxError::invalid_argument("workspace path is not a file").into());
     }
     Ok((resolved, validated, metadata.len()))
+}
+
+// 校验并解析工作区文件：返回规范根下的绝对路径、规范化相对路径与文件大小。
+fn resolve_workspace_file(root: &Path, relative: &str) -> anyhow::Result<(PathBuf, String, u64)> {
+    resolve_workspace_entry(root, relative, true)
 }
 
 /// 仅校验工作区文件并返回占位预览（不读取内容），供关闭内置预览的规则使用。

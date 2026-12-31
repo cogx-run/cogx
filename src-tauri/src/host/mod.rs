@@ -8,6 +8,7 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::HostRequest;
+use cogx_core::contract::OkResult;
 use cogx_core::contract::is_host_event;
 use serde_json::Value;
 
@@ -315,6 +316,11 @@ async fn dispatch_host_request(
         HostRequest::TrashPurge(parsed) => trash::handle_trash_purge(state, parsed).await,
         HostRequest::TrashEmpty(parsed) => trash::handle_trash_empty(state, parsed).await,
     }
+}
+
+/// 构造统一的成功响应 `{ ok: true }`。
+pub(super) fn ok_result() -> anyhow::Result<Value> {
+    result_value(OkResult { ok: true })
 }
 
 /// 把宿主响应契约结构序列化成 JSON，保证响应字段与生成的 TS 结果类型同源。

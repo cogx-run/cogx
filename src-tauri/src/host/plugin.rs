@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use cogx_core::contract::OkResult;
 use cogx_core::contract::PluginCategoryCounts;
 use cogx_core::contract::PluginCloneParams;
 use cogx_core::contract::PluginConfigSaveParams;
@@ -25,6 +24,7 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -251,7 +251,7 @@ pub(super) async fn handle_plugin_close(
         .core
         .call(move |core| core.close_plugin(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// 克隆插件为新的本地插件；内置插件拒绝克隆。
@@ -316,5 +316,5 @@ pub(super) async fn handle_plugin_open_source_dir(
         .call(move |core| core.plugin_source_directory(&parsed.workspace_id, &parsed.plugin_id))
         .await??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }

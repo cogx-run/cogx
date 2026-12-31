@@ -237,15 +237,18 @@ pub enum WorkspaceCleanupTarget {
     All,
 }
 
-/// `data.report` 请求：读取工作区占用报告，可选记录一次 usage 快照日志。
+/// `data.report` 请求：读取工作区占用报告，可选只看单个插件或记录一次 usage 快照日志。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct DataReportParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
-    /// 是否把本次占用写入 usage 日志；默认 false，读取不产生写盘副作用。
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub record_usage: bool,
+    /// 只统计指定插件；缺省统计工作区全部插件。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<PluginId>,
+    /// 是否把本次占用写入 usage 日志；缺省 false，读取不产生写盘副作用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_usage: Option<bool>,
 }
 
 /// `data.cleanup` 请求。

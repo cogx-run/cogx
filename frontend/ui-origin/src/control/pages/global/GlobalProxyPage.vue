@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
+import { useEnsureSettings } from "@src/control/composables/useEnsureSettings";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
 import PageShell from "@src/components/common/PageShell.vue";
@@ -15,10 +16,10 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const notice = useToastNotice();
+const { loading, load } = useEnsureSettings();
 
 const proxy = ref("");
 const syncedProxy = ref<string | null>(null);
-const loading = ref(true);
 const savingProxy = ref(false);
 const readingProxy = ref(false);
 
@@ -38,19 +39,6 @@ watch(
   },
   { immediate: true },
 );
-
-async function load(): Promise<void> {
-  loading.value = true;
-  try {
-    if (store.settings.value === null) {
-      await store.refreshSettings();
-    }
-  } catch (error) {
-    notice.value = errorMessage(error);
-  } finally {
-    loading.value = false;
-  }
-}
 
 async function readSystemProxy(): Promise<void> {
   if (readingProxy.value) {

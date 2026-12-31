@@ -1,15 +1,11 @@
 <script setup lang="ts">
 // 随工作区主窗启动多选下拉框：选择当前工作区的插件或分屏预设。
 
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { StartupTarget } from "@cogx/shared/types/StartupTarget";
 import type { StartupTargetKind } from "@cogx/shared/types/StartupTargetKind";
-import { errorMessage } from "@cogx/ui-api";
-import { useControlStore } from "@src/control/context";
-import { loadPluginModels } from "@src/ui/plugin-model";
-import type { PluginViewModel } from "@src/ui/plugin-model";
+import { useStartupTargets } from "@src/control/composables/useStartupTargets";
 import { Button } from "@src/components/ui/button";
 import {
   DropdownMenu,
@@ -29,14 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const store = useControlStore();
-const { api } = store.client;
-
-const plugins = ref<PluginViewModel[]>([]);
-const presets = ref<PresetView[]>([]);
-const loading = ref(false);
-const loadError = ref<string | null>(null);
-let loadToken = 0;
+const { plugins, presets, loading, loadError } = useStartupTargets(() => props.workspaceId);
 
 function targetKey(target: StartupTarget): string {
   return `${target.kind}:${target.target_id}`;
@@ -51,40 +40,6 @@ const summary = computed(() => {
   return t("workspacePrefs.autoStartCount", { count: props.modelValue.length });
 });
 
-async function loadTargets(workspaceId: string): Promise<void> {
-  loadToken += 1;
-  const current = loadToken;
-  loading.value = true;
-  loadError.value = null;
-  plugins.value = [];
-  presets.value = [];
-  if (workspaceId.length === 0) {
-    loading.value = false;
-    return;
-  }
-  try {
-    const [models, presetResult] = await Promise.all([
-      loadPluginModels(api, workspaceId, { includeRuntime: false }),
-      api.preset.list({ workspace_id: workspaceId, page_size: 200 }),
-    ]);
-    if (current !== loadToken) {
-      return;
-    }
-    plugins.value = models.filter(
-      (plugin) => plugin.installed && !plugin.is_weblet && plugin.enabled && plugin.added,
-    );
-    presets.value = presetResult.items;
-  } catch (error) {
-    if (current === loadToken) {
-      loadError.value = errorMessage(error);
-    }
-  } finally {
-    if (current === loadToken) {
-      loading.value = false;
-    }
-  }
-}
-
 function toggleTarget(kind: StartupTargetKind, targetId: string): void {
   const key = `${kind}:${targetId}`;
   if (selectedKeys.value.has(key)) {
@@ -96,14 +51,6 @@ function toggleTarget(kind: StartupTargetKind, targetId: string): void {
   }
   emit("update:modelValue", [...props.modelValue, { kind, target_id: targetId }]);
 }
-
-watch(
-  () => props.workspaceId,
-  (workspaceId) => {
-    void loadTargets(workspaceId);
-  },
-  { immediate: true },
-);
 </script>
 
 <template>

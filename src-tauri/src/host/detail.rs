@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::DetailKind;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::host_api::DetailOpenParams;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
 
-use super::result_value;
+use super::ok_result;
 use crate::state::ServerState;
 
 /// `detail.open`：打开插件详情、分屏预设编辑或说明书独立窗口。
@@ -26,10 +25,7 @@ pub(super) async fn handle_detail_open(
     let id_for_record = workspace_id.clone();
     let record = state
         .core
-        .call(move |core| {
-            let registry = core.workspace().registry();
-            registry.record_or_not_found(&id_for_record)
-        })
+        .call(move |core| core.workspace_record(&id_for_record))
         .await??;
     let target_title = match parsed
         .title
@@ -68,5 +64,5 @@ pub(super) async fn handle_detail_open(
         "OPENED",
         Some(detail.as_str()),
     );
-    result_value(OkResult { ok: true })
+    ok_result()
 }

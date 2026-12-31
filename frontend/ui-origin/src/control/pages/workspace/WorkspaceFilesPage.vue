@@ -9,6 +9,7 @@ import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { errorMessage } from "@cogx/ui-api";
 import { PhPlus, PhTrash } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
+import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { launcherOpensExtension, normalizeExtensionInput } from "@src/ui/file-open";
@@ -60,7 +61,7 @@ function suffixCandidates(extension: string): LauncherView[] {
 
 async function loadLaunchers(): Promise<void> {
   try {
-    const result = await api.launcher.list();
+    const result = await fetchLaunchers(api);
     launchers.value = result.items;
   } catch (error) {
     notice.value = errorMessage(error);

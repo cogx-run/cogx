@@ -19,7 +19,7 @@ use tauri::WindowEvent;
 use super::CONTROL_WINDOW_LABEL;
 use super::WindowContext;
 use super::geometry::logical_monitor_rect;
-use super::geometry::physical_to_logical;
+use super::geometry::read_window_rect;
 use super::geometry::restore_main_window_state;
 use cogx_core::lock_recover;
 
@@ -269,17 +269,6 @@ fn attach_workspace_window_events(
 }
 
 // 读取窗口当前逻辑几何；查看失败时返回 None。
-fn read_window_rect(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
-    let position = window.outer_position().ok()?;
-    let size = window.inner_size().ok()?;
-    let scale_factor = window.scale_factor().ok()?;
-    physical_to_logical(
-        (position.x, position.y),
-        (size.width, size.height),
-        scale_factor,
-    )
-}
-
 // 更新普通几何与最大化状态，并安排 300ms 防抖保存；新事件到来时旧任务自动失效。
 fn schedule_workspace_window_save(
     app: &AppHandle,

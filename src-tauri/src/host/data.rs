@@ -11,7 +11,6 @@ use cogx_core::contract::DataClearSiteDataResult;
 use cogx_core::contract::DataReportParams;
 use cogx_core::contract::DataResidualsParams;
 use cogx_core::contract::DataResidualsResult;
-use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PluginId;
 use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::ResidualEntryView;
@@ -39,11 +38,12 @@ pub(super) async fn handle_data_report(
     parsed: DataReportParams,
 ) -> anyhow::Result<Value> {
     let workspace_id = parsed.workspace_id;
+    let filter_plugin = parsed.plugin_id;
     let snapshot = {
         let workspace_id = workspace_id.clone();
         state
             .core
-            .call(move |core| core.data_report_snapshot(&workspace_id))
+            .call(move |core| core.data_report_snapshot(&workspace_id, filter_plugin.as_ref()))
             .await??
     };
     // 报告要读取启动日志，先刷出写线程队列避免漏掉最近一次启动。
@@ -68,7 +68,7 @@ pub(super) async fn handle_data_report(
     .await
     .map_err(|error| CogxError::internal(format!("data report task failed: {error}")))??;
     // 占用快照只在显式采样时写入 usage 日志；配额从授权记录读取，CogX 自身内存只留在响应里，不落盘。
-    if parsed.record_usage {
+    if parsed.record_usage.unwrap_or(false) {
         let plugin_ids: Vec<PluginId> = report
             .plugins
             .iter()
@@ -125,12 +125,17 @@ pub(super) async fn handle_data_residuals(
         .core
         .call(move |core| core.residual_report_snapshot(&snapshot_workspace))
         .await??;
-    let mut report = build_residual_report(
-        &snapshot.root,
-        &snapshot.added,
-        &snapshot.installed,
-        &workspace_id,
-    )?;
+    let report_workspace = workspace_id.clone();
+    let mut report = tokio::task::spawn_blocking(move || {
+        build_residual_report(
+            &snapshot.root,
+            &snapshot.added,
+            &snapshot.installed,
+            &report_workspace,
+        )
+    })
+    .await
+    .map_err(|error| CogxError::internal(format!("residual report task failed: {error}")))??;
     if let Some(needle) = normalize_search(parsed.search.as_deref()) {
         report.entries.retain(|entry| {
             matches_search(
@@ -227,22 +232,10 @@ pub(super) async fn handle_data_clear_site_data(
     {
         let check_workspace = workspace_id.clone();
         let check_plugin = plugin_id.clone();
-        let is_weblet = state
+        state
             .core
-            .call(move |core| {
-                let runtime = core.workspace_data_runtime(&check_workspace)?;
-                runtime.rescan()?;
-                let is_weblet = core.plugin_is_weblet(&check_workspace, &check_plugin);
-                if is_weblet {
-                    core.terminate_plugin_instance(&check_workspace, &check_plugin);
-                    core.notify_plugins_changed(&check_workspace);
-                }
-                Ok::<_, anyhow::Error>(is_weblet)
-            })
+            .call(move |core| core.prepare_weblet_site_data_clear(&check_workspace, &check_plugin))
             .await??;
-        if !is_weblet {
-            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not a weblet").into());
-        }
     }
     let cleared = remove_weblet_profile(state, &workspace_id, &plugin_id).await?;
     state.logger().log_system(

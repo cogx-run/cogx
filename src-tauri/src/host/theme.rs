@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::DEFAULT_UI_ID;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::SortOrder;
 use cogx_core::contract::SortRule;
 use cogx_core::contract::ThemeCloneParams;
@@ -30,6 +29,7 @@ use cogx_core::contract::paginate;
 use cogx_core::contract::resolve_page;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -117,7 +117,7 @@ pub(super) async fn handle_theme_select(
         .core
         .call(move |core| core.select_theme(parsed.workspace_id.as_ref(), &parsed.theme))
         .await??;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `theme.context.update`：宿主窗口上报当前全域切换器所在域与工作区；上下文变化时由 Rust 主动推送主题链接。
@@ -171,7 +171,7 @@ pub(super) async fn handle_theme_context_update(
             );
         })
         .await?;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `theme.schedule.save`：设置控制中心或工作区的主题时间表；保存后立即按当前时间套用一次。
@@ -207,7 +207,7 @@ pub(super) async fn handle_theme_delete(
         .core
         .call(move |core| core.delete_theme(parsed.workspace_id.as_ref(), &parsed.theme_id))
         .await??;
-    result_value(OkResult { ok: true })
+    ok_result()
 }
 
 /// `ui.list`：列出内置与全局 UI 资源，支持搜索、排序与分页。
@@ -286,7 +286,7 @@ pub(super) async fn handle_ui_select(
         Ok(Ok(())) => {
             apply_ui_host_root(state, &ui_id).await;
             reload_all_windows(state);
-            result_value(OkResult { ok: true })
+            ok_result()
         }
         Ok(Err(error)) => {
             // select_ui 已把 settings.json 重置为内置默认 UI 并清空所有主题。

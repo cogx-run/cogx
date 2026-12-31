@@ -52,9 +52,7 @@ pub(super) async fn handle_window_minimize(
     domain: &str,
 ) -> anyhow::Result<Value> {
     let window = solo_window(state, plugin_id, domain).await?;
-    window
-        .minimize()
-        .map_err(|error| anyhow::anyhow!("failed to minimize window: {error}"))?;
+    crate::window::controls::minimize(&window)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -65,18 +63,7 @@ pub(super) async fn handle_window_toggle_maximize(
     domain: &str,
 ) -> anyhow::Result<Value> {
     let window = solo_window(state, plugin_id, domain).await?;
-    let maximized = window
-        .is_maximized()
-        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
-    if maximized {
-        window
-            .unmaximize()
-            .map_err(|error| anyhow::anyhow!("failed to unmaximize window: {error}"))?;
-    } else {
-        window
-            .maximize()
-            .map_err(|error| anyhow::anyhow!("failed to maximize window: {error}"))?;
-    }
+    crate::window::controls::toggle_maximize(&window)?;
     window_state_json(&window)
 }
 
@@ -87,9 +74,7 @@ pub(super) async fn handle_window_toggle_fullscreen(
     domain: &str,
 ) -> anyhow::Result<Value> {
     let window = solo_window(state, plugin_id, domain).await?;
-    let fullscreen = window
-        .is_fullscreen()
-        .map_err(|error| anyhow::anyhow!("failed to read fullscreen state: {error}"))?;
+    let fullscreen = crate::window::controls::is_fullscreen(&window)?;
     window
         .set_fullscreen(!fullscreen)
         .map_err(|error| anyhow::anyhow!("failed to toggle fullscreen: {error}"))?;
@@ -103,9 +88,7 @@ pub(super) async fn handle_window_close(
     domain: &str,
 ) -> anyhow::Result<Value> {
     let window = solo_window(state, plugin_id, domain).await?;
-    window
-        .close()
-        .map_err(|error| anyhow::anyhow!("failed to close window: {error}"))?;
+    crate::window::controls::close(&window)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -121,11 +104,7 @@ pub(super) async fn handle_window_state(
 
 // 组装窗口状态响应：{ maximized, fullscreen }。
 fn window_state_json(window: &WebviewWindow) -> anyhow::Result<Value> {
-    let maximized = window
-        .is_maximized()
-        .map_err(|error| anyhow::anyhow!("failed to read window state: {error}"))?;
-    let fullscreen = window
-        .is_fullscreen()
-        .map_err(|error| anyhow::anyhow!("failed to read fullscreen state: {error}"))?;
+    let maximized = crate::window::controls::is_maximized(window)?;
+    let fullscreen = crate::window::controls::is_fullscreen(window)?;
     Ok(json!({ "maximized": maximized, "fullscreen": fullscreen }))
 }

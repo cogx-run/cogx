@@ -32,6 +32,45 @@ fn workspace_has_private_plugins(root: &std::path::Path) -> bool {
 }
 
 impl CoreRuntime {
+    /// 按短 ID 读取工作区登记记录；不存在返回 NOT_FOUND。
+    pub fn workspace_record(&self, workspace_id: &WorkspaceId) -> anyhow::Result<WorkspaceRecord> {
+        let registry = self.workspace.registry();
+        registry.record_or_not_found(workspace_id)
+    }
+
+    /// 按短 ID 组装工作区视图（含打开状态）。
+    pub fn workspace_view_by_id(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<WorkspaceView> {
+        let record = self.workspace_record(workspace_id)?;
+        let open = self.is_workspace_open(workspace_id);
+        Ok(self.workspace_view(&record, open))
+    }
+
+    /// 解析打开工作区目录所需的目录路径与启动器标识列表；目录不可用时返回 NOT_FOUND。
+    pub fn workspace_open_target(
+        &self,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<(PathBuf, Vec<String>)> {
+        let record = self.workspace_record(workspace_id)?;
+        let path = PathBuf::from(&record.path);
+        if !path.is_dir() {
+            return Err(CogxError::not_found(format!(
+                "directory is unavailable: {}",
+                path.display()
+            ))
+            .into());
+        }
+        let meta = crate::read_workspace_meta(&path);
+        let apps = if meta.preferences.open_with.is_empty() {
+            vec!["explorer".to_string()]
+        } else {
+            meta.preferences.open_with
+        };
+        Ok((path, apps))
+    }
+
     /// 取已打开工作区的运行时；未打开返回 NOT_FOUND。
     pub fn workspace_runtime(
         &self,

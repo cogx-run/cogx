@@ -10,11 +10,14 @@ use std::path::PathBuf;
 use crate::CogxError;
 use crate::DEFAULT_STORAGE_QUOTA_BYTES;
 use crate::ResidualCleanupOutcome;
+use crate::TrashSnapshot;
 use crate::contract::AuthRecord;
+use crate::contract::ErrorCode;
 use crate::contract::PluginId;
 use crate::contract::PluginUsageView;
 use crate::contract::ResidualEntryView;
 use crate::contract::ResidualReportView;
+use crate::contract::TrashEntryView;
 use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
 use crate::logs::latest_startup_phases_by_plugin;
@@ -116,12 +119,17 @@ impl CoreRuntime {
     pub fn data_report_snapshot(
         &self,
         workspace_id: &WorkspaceId,
+        plugin_id: Option<&PluginId>,
     ) -> anyhow::Result<DataReportSnapshot> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         runtime.rescan()?;
+        let mut targets = runtime.ordered_targets();
+        if let Some(plugin_id) = plugin_id {
+            targets.retain(|target| &target.plugin_id == plugin_id);
+        }
         Ok(DataReportSnapshot {
             root: runtime.root().to_path_buf(),
-            targets: runtime.ordered_targets(),
+            targets,
         })
     }
 
@@ -154,6 +162,65 @@ impl CoreRuntime {
             .scanned_plugin(plugin_id)
             .map(|plugin| plugin.meta.weblet.is_some())
             .unwrap_or(false)
+    }
+
+    /// 读取工作区回收站快照：当前存在的条目与总占用。
+    pub fn trash_snapshot(&self, workspace_id: &WorkspaceId) -> anyhow::Result<TrashSnapshot> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        Ok(runtime.trash().snapshot())
+    }
+
+    /// 把工作区里的文件或目录软删除到回收站。
+    pub fn trash_soft_delete(
+        &self,
+        workspace_id: &WorkspaceId,
+        path: &str,
+        now_ms: i64,
+    ) -> anyhow::Result<TrashEntryView> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.trash().soft_delete(path, now_ms)
+    }
+
+    /// 按原路径把回收站条目复原回工作区；原位置被占用时不覆盖。
+    pub fn trash_restore(
+        &self,
+        workspace_id: &WorkspaceId,
+        trash_name: &str,
+    ) -> anyhow::Result<TrashEntryView> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.trash().restore(trash_name)
+    }
+
+    /// 彻底删除单个回收站条目；条目不存在返回 false。
+    pub fn trash_purge(
+        &self,
+        workspace_id: &WorkspaceId,
+        trash_name: &str,
+    ) -> anyhow::Result<bool> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.trash().purge(trash_name)
+    }
+
+    /// 清空回收站并返回清理的条目数。
+    pub fn trash_empty(&self, workspace_id: &WorkspaceId) -> anyhow::Result<u64> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.trash().empty()
+    }
+
+    /// 清理 Weblet 站点数据前的准备：重扫工作区、校验目标是 Weblet、结束实例并通知刷新。
+    pub fn prepare_weblet_site_data_clear(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<()> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.rescan()?;
+        if !self.plugin_is_weblet(workspace_id, plugin_id) {
+            return Err(CogxError::new(ErrorCode::NotSupported, "plugin is not a weblet").into());
+        }
+        self.terminate_plugin_instance(workspace_id, plugin_id);
+        self.notify_plugins_changed(workspace_id);
+        Ok(())
     }
 
     /// 重置单个插件的配置文件并推送默认配置。

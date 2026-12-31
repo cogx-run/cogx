@@ -6,7 +6,9 @@ import { useI18n } from "vue-i18n";
 import type { DetailOpenParams } from "@cogx/shared/types/DetailOpenParams";
 import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
-import type { EnabledFilter, PluginViewModel } from "@src/ui/plugin-model";
+import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { EnabledFilter, PluginRelationMaps, PluginViewModel } from "@src/ui/plugin-model";
+import { buildPluginModel, loadPluginRelationMaps } from "@src/ui/plugin-model";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
@@ -29,7 +31,7 @@ import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import PluginCard from "@src/control/components/PluginCard.vue";
 import PluginToolbar from "@src/control/pages/workspace/PluginToolbar.vue";
-import { loadPluginModelsBundle, loadPluginUsageMap, mergePluginUsage } from "@src/ui/plugin-model";
+import { loadPluginUsageMap, mergePluginUsage } from "@src/ui/plugin-model";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -50,8 +52,15 @@ const page = ref(1);
 const total = ref(0);
 const hasMore = ref(false);
 const usageByPlugin = ref<Map<string, PluginUsageView>>(new Map());
+const rawPlugins = ref<PluginView[]>([]);
+const relationMaps = ref<PluginRelationMaps>({
+  instances: new Map(),
+  permissions: new Map(),
+});
 let usageWorkspaceId: string | null = null;
 let usageToken = 0;
+let relationsWorkspaceId: string | null = null;
+let relationsToken = 0;
 let refreshToken = 0;
 const pendingAction = ref<{ pluginId: string; action: string } | null>(null);
 const cloneWithData = ref(false);
@@ -66,9 +75,16 @@ const hasActiveFilter = computed(
     enabledFilter.value !== "all",
 );
 
-function mergeUsageIntoCachedModels(): void {
-  plugins.value = plugins.value.map((model) =>
-    mergePluginUsage(model, usageByPlugin.value.get(model.plugin_id)),
+// 用原始插件列表与当前关联数据（运行实例、授权、占用）重新组合展示模型。
+function applyModels(): void {
+  plugins.value = rawPlugins.value.map((plugin) =>
+    mergePluginUsage(
+      buildPluginModel(plugin, {
+        runtime: relationMaps.value.instances.get(plugin.plugin_id) ?? null,
+        permission: relationMaps.value.permissions.get(plugin.plugin_id) ?? null,
+      }),
+      usageByPlugin.value.get(plugin.plugin_id),
+    ),
   );
 }
 
@@ -86,9 +102,31 @@ async function loadUsage(workspaceId: string, force = false): Promise<void> {
     }
     usageByPlugin.value = usageMap;
     usageWorkspaceId = workspaceId;
-    mergeUsageIntoCachedModels();
+    applyModels();
   } catch (error) {
     if (current === usageToken && selectedWorkspaceId.value === workspaceId) {
+      notice.value = errorMessage(error);
+    }
+  }
+}
+
+// 加载工作区运行实例与授权索引；与列表筛选分页解耦，同一工作区只拉一次，推送时强制刷新。
+async function loadRelations(workspaceId: string, force = false): Promise<void> {
+  if (!force && relationsWorkspaceId === workspaceId) {
+    return;
+  }
+  relationsToken += 1;
+  const current = relationsToken;
+  try {
+    const maps = await loadPluginRelationMaps(api, workspaceId);
+    if (current !== relationsToken || selectedWorkspaceId.value !== workspaceId) {
+      return;
+    }
+    relationMaps.value = maps;
+    relationsWorkspaceId = workspaceId;
+    applyModels();
+  } catch (error) {
+    if (current === relationsToken && selectedWorkspaceId.value === workspaceId) {
       notice.value = errorMessage(error);
     }
   }
@@ -98,6 +136,7 @@ async function refresh(reset = true, clearList = false): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     refreshToken += 1;
+    rawPlugins.value = [];
     plugins.value = [];
     sources.value = [];
     total.value = 0;
@@ -121,36 +160,32 @@ async function refresh(reset = true, clearList = false): Promise<void> {
       page.value = 1;
     }
     void loadUsage(workspaceId);
+    void loadRelations(workspaceId);
   } else {
     loadingMore.value = true;
   }
   const current = refreshToken;
   try {
     const targetPage = reset ? 1 : page.value + 1;
-    const bundle = await loadPluginModelsBundle(api, workspaceId, {
-      includeRuntime: true,
-      includePermissions: true,
-      listParams: {
-        search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
-        source: sourceFilter.value === "all" ? undefined : sourceFilter.value,
-        enabled: enabledFilter.value === "all" ? undefined : enabledFilter.value === "enabled",
-        category: category.value,
-        page: targetPage,
-        page_size: DEFAULT_PAGE_SIZE,
-      },
+    const result = await api.plugin.list({
+      workspace_id: workspaceId,
+      search: searchText.value.trim().length > 0 ? searchText.value.trim() : undefined,
+      source: sourceFilter.value === "all" ? undefined : sourceFilter.value,
+      enabled: enabledFilter.value === "all" ? undefined : enabledFilter.value === "enabled",
+      category: category.value,
+      page: targetPage,
+      page_size: DEFAULT_PAGE_SIZE,
     });
     if (current !== refreshToken || selectedWorkspaceId.value !== workspaceId) {
       return;
     }
-    const models = bundle.models.map((model) =>
-      mergePluginUsage(model, usageByPlugin.value.get(model.plugin_id)),
-    );
-    plugins.value = reset ? models : [...plugins.value, ...models];
-    sources.value = bundle.sources;
-    categoryCounts.value = bundle.category_counts;
-    page.value = bundle.page;
-    total.value = bundle.total;
-    hasMore.value = bundle.has_more;
+    rawPlugins.value = reset ? result.items : [...rawPlugins.value, ...result.items];
+    applyModels();
+    sources.value = result.sources;
+    categoryCounts.value = result.category_counts;
+    page.value = result.page;
+    total.value = result.total;
+    hasMore.value = result.has_more;
   } catch (error) {
     if (current === refreshToken) {
       notice.value = errorMessage(error);
@@ -169,6 +204,7 @@ function refreshWithUsage(): void {
   void refresh(true, false);
   if (workspaceId !== null) {
     void loadUsage(workspaceId, true);
+    void loadRelations(workspaceId, true);
   }
 }
 
@@ -181,6 +217,13 @@ useActivePage({
   menu: "plugins",
   refresh: () => refresh(true, false),
   pushEvents: ["plugin.changed", "permission.changed"],
+  onPush: () => {
+    const workspaceId = selectedWorkspaceId.value;
+    if (workspaceId !== null) {
+      void loadRelations(workspaceId, true);
+    }
+    void refresh(true, false);
+  },
 });
 
 // 搜索输入框保留短暂防抖；分类与下拉筛选点击后立即清空列表并加载。
@@ -205,6 +248,9 @@ watch([sourceFilter, enabledFilter, category], () => {
 watch(selectedWorkspaceId, () => {
   usageByPlugin.value = new Map();
   usageWorkspaceId = null;
+  relationMaps.value = { instances: new Map(), permissions: new Map() };
+  relationsWorkspaceId = null;
+  rawPlugins.value = [];
   void refresh(true, true);
 });
 

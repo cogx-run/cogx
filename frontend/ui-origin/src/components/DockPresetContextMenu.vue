@@ -13,6 +13,8 @@ import {
 } from "@phosphor-icons/vue";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import { t } from "@src/i18n";
+import { dockRunModeLabel } from "@src/ui/dock-labels";
+import type { DockRunMode } from "@src/ui/dock-labels";
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -31,23 +33,8 @@ const running = computed(() => props.preset.running);
 const modeIcon = computed(() => (running.value ? PhArrowClockwise : null));
 
 // 按运行状态取菜单文案：已运行显示“重启”，未运行显示“启动”。
-function modeLabel(mode: "dock" | "solo" | "wallpaper"): string {
-  if (running.value) {
-    if (mode === "dock") {
-      return t("dockMenu.runDockRestart");
-    }
-    if (mode === "solo") {
-      return t("dockMenu.runSoloRestart");
-    }
-    return t("dockMenu.runWallpaperRestart");
-  }
-  if (mode === "dock") {
-    return t("dockMenu.runDock");
-  }
-  if (mode === "solo") {
-    return t("dockMenu.runSolo");
-  }
-  return t("dockMenu.runWallpaper");
+function modeLabel(mode: DockRunMode): string {
+  return dockRunModeLabel(running.value, mode);
 }
 </script>
 

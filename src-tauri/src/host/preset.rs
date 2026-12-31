@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use cogx_core::CogxError;
-use cogx_core::contract::OkResult;
 use cogx_core::contract::PresetListParams;
 use cogx_core::contract::PresetListResult;
 use cogx_core::contract::PresetRunParams;
@@ -22,6 +20,7 @@ use cogx_core::contract::resolve_page;
 use cogx_core::runtime::workspace::PresetReopenStep;
 use serde_json::Value;
 
+use super::ok_result;
 use super::result_value;
 use crate::state::ServerState;
 
@@ -83,18 +82,11 @@ pub(super) async fn handle_preset_detail(
     state: &Arc<ServerState>,
     parsed: PresetTargetParams,
 ) -> anyhow::Result<Value> {
-    let preset_id = parsed.preset_id.clone();
-    let workspace_id = parsed.workspace_id;
-    let presets = state
+    let preset = state
         .core
-        .call(move |core| core.list_presets(&workspace_id))
+        .call(move |core| core.preset_view(&parsed.workspace_id, &parsed.preset_id))
         .await??;
-    for preset in presets {
-        if preset.preset_id == preset_id {
-            return result_value(preset);
-        }
-    }
-    Err(CogxError::not_found("preset not found").into())
+    result_value(preset)
 }
 
 /// 新建或更新分屏预设。
@@ -177,5 +169,5 @@ pub(super) async fn handle_preset_reopen_slot(
             })
             .await??;
     }
-    result_value(OkResult { ok: true })
+    ok_result()
 }

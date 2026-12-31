@@ -2,6 +2,7 @@
 
 use cogx_core::MonitorRect;
 use cogx_core::contract::MainWindowState;
+use tauri::WebviewWindow;
 
 /// 物理像素位置尺寸换算为逻辑坐标；比例或数值非法时返回 None。
 pub(super) fn physical_to_logical(
@@ -23,6 +24,18 @@ pub(super) fn physical_to_logical(
         return None;
     }
     Some((x, y, width, height))
+}
+
+/// 读取窗口当前逻辑几何（x, y, 宽, 高）；任一步失败返回 None。
+pub(super) fn read_window_rect(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
+    let position = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    let scale_factor = window.scale_factor().ok()?;
+    physical_to_logical(
+        (position.x, position.y),
+        (size.width, size.height),
+        scale_factor,
+    )
 }
 
 /// 显示器物理几何换算为逻辑可用区域；比例或数值非法时返回 None。

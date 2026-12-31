@@ -9,6 +9,7 @@ import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import { errorMessage } from "@cogx/ui-api";
 import { PhArrowClockwise, PhEyeSlash, PhPlus, PhX } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
+import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
@@ -210,12 +211,7 @@ async function refresh(): Promise<void> {
 
 async function loadLaunchers(): Promise<void> {
   try {
-    const result = await api.launcher.list();
-    if (!result.scanned) {
-      const scanned = await api.launcher.scan();
-      launchers.value = scanned.items;
-      return;
-    }
+    const result = await fetchLaunchers(api, { autoScan: true });
     launchers.value = result.items;
   } catch (error) {
     toast.value = errorMessage(error);

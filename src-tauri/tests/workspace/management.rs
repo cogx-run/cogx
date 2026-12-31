@@ -152,8 +152,9 @@ async fn host_management_actions_write_audit_logs() -> anyhow::Result<()> {
             }
         }
         if log["event"] == "plugin.manage"
-            && log["result"] == "ENABLED_UPDATED"
+            && log["result"] == "UPDATED"
             && log["plugin_id"] == "local.alpha"
+            && log["message"].as_str().unwrap_or("").contains("enabled=")
         {
             enabled_found = true;
         }

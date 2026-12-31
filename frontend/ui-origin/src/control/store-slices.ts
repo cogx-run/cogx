@@ -92,29 +92,14 @@ export function createStoreSlices(
       return;
     }
     try {
+      // 插件模型与运行实例一次拉取同时写入两个分片；控制中心页面不展示授权标记，不再额外拉授权表。
       const bundle = await loadPluginModelsBundle(api, workspaceId, {
         includeRuntime: true,
-        includePermissions: true,
+        includePermissions: false,
       });
       if (state.selectedWorkspaceId.value === workspaceId) {
         state.plugins.value = bundle.models;
         state.running.value = bundle.instances;
-      }
-    } catch (error) {
-      hooks.setNotice(errorMessage(error));
-    }
-  }
-
-  async function fetchRunning(): Promise<void> {
-    const workspaceId = state.selectedWorkspaceId.value;
-    if (workspaceId === null) {
-      state.running.value = [];
-      return;
-    }
-    try {
-      const result = await api.instance.list({ workspace_id: workspaceId, page_size: 200 });
-      if (state.selectedWorkspaceId.value === workspaceId) {
-        state.running.value = result.items;
       }
     } catch (error) {
       hooks.setNotice(errorMessage(error));
@@ -211,7 +196,8 @@ export function createStoreSlices(
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
     workspaces: createSliceRunner(fetchWorkspaces),
     plugins: createSliceRunner(fetchPlugins),
-    running: createSliceRunner(fetchRunning),
+    // 运行实例与插件模型同源，刷新运行列表即刷新插件分片。
+    running: () => sliceRunners.plugins(),
     presets: createSliceRunner(fetchPresets),
     dock: createSliceRunner(fetchDock),
     themes: createSliceRunner(fetchThemes),
