@@ -13,6 +13,7 @@ pub mod host;
 pub mod host_api;
 pub mod identifiers;
 pub mod import;
+pub mod import_endpoints;
 pub mod instance;
 pub mod launcher;
 pub mod limits;
@@ -77,23 +78,23 @@ pub use host_api::{
     BackupListResult, BackupRestoreParams, BackupRestoreResult, CacheCleanParams, CacheCleanResult,
     CacheListParams, ControlSettingsOpenParams, DataCleanupResult, DataClearSiteDataResult,
     DataReportParams, DataResidualsParams, DataResidualsResult, DetailOpenParams,
-    DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickDirectoryResult,
-    DialogPickFilesParams, DialogPickFilesResult, DialogResolveParams, DockSaveParams,
-    ImportClipboardResult, ImportCommitParams, ImportCommitResult, ImportFromPathsParams,
-    ImportFromPathsResult, ImportPrepareParams, ImportPrepareResult, ImportStagingOverride,
-    LauncherAddParams, LauncherIdParams, LauncherLaunchParams, LauncherListResult,
-    LauncherUpdateParams, LogCleanupParams, LogDirTarget, LogExportParams, LogFilter,
-    LogFilterOptionsResult, LogListParams, LogOpenDirParams, MountSourceListResult,
-    NotifyAckAction, OkResult, PermissionEntriesResult, PermissionListParams, PermissionListResult,
-    PermissionPathParams, PermissionSaveParams, PluginCloneParams, PluginConfigSaveParams,
-    PluginInstanceListParams, PluginInstanceListResult, PluginListParams, PluginListResult,
-    PluginRestartParams, PluginRunParams, PluginScopedParams, PluginUpdateParams,
-    PluginWindowDevtoolsParams, PluginWindowResult, PluginWindowUpdateParams, PresetListParams,
-    PresetListResult, PresetRunParams, PresetSaveParams, PresetSlotParams, PresetTargetParams,
-    RemovedResult, ResolvedResult, SettingsUpdateParams, SourceIdParams, SourceListParams,
-    SourceRegisterParams, SourceRenameParams, SystemAutostartSetParams, SystemProxyResult,
-    ThemeCloneParams, ThemeContextUpdateParams, ThemeDeleteParams, ThemeDetailParams,
-    ThemeListParams, ThemeListResult, ThemeScheduleSaveParams, ThemeSelectParams, TrashEmptyResult,
+    DialogAlertParams, DialogPickDirectoryParams, DialogPickDirectoryResult, DialogPickFilesParams,
+    DialogPickFilesResult, DialogResolveParams, DockSaveParams, ImportClipboardResult,
+    ImportCommitParams, ImportCommitResult, ImportFromPathsParams, ImportFromPathsResult,
+    ImportPrepareParams, ImportPrepareResult, ImportStagingOverride, LauncherAddParams,
+    LauncherIdParams, LauncherLaunchParams, LauncherListResult, LauncherUpdateParams,
+    LogCleanupParams, LogDirTarget, LogExportParams, LogFilter, LogFilterOptionsResult,
+    LogListParams, LogOpenDirParams, MountSourceListResult, NotifyAckAction, OkResult,
+    PermissionEntriesResult, PermissionListParams, PermissionListResult, PermissionPathParams,
+    PermissionSaveParams, PluginCloneParams, PluginConfigSaveParams, PluginInstanceListParams,
+    PluginInstanceListResult, PluginListParams, PluginListResult, PluginRestartParams,
+    PluginRunParams, PluginScopedParams, PluginUpdateParams, PluginWindowDevtoolsParams,
+    PluginWindowResult, PluginWindowUpdateParams, PresetListParams, PresetListResult,
+    PresetRunParams, PresetSaveParams, PresetSlotParams, PresetTargetParams, RemovedResult,
+    ResolvedResult, SettingsUpdateParams, SourceIdParams, SourceListParams, SourceRegisterParams,
+    SourceRenameParams, SystemAutostartSetParams, SystemProxyResult, ThemeCloneParams,
+    ThemeContextUpdateParams, ThemeDeleteParams, ThemeDetailParams, ThemeListParams,
+    ThemeListResult, ThemeScheduleSaveParams, ThemeSelectParams, TrashEmptyResult,
     TrashEntryParams, TrashListParams, TrashSoftDeleteParams, UiDetailParams, UiListParams,
     UiListResult, UiSelectParams, WallpaperDisplayParams, WallpaperListParams,
     WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
@@ -111,6 +112,7 @@ pub use import::{
     ImportCandidateView, ImportOutcomeView, ImportPathOutcomeView, ImportResourceKind,
     ImportedPluginView, ImportedThemeView,
 };
+pub use import_endpoints::{IMPORT_BEGIN_PATH, IMPORT_FILE_PATH, IMPORT_UPLOAD_PATH};
 pub use instance::{InstanceState, PageConnectionId};
 pub use launcher::{LauncherKind, LauncherSource, LauncherView};
 pub use limits::{

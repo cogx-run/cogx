@@ -228,7 +228,7 @@ async fn dispatch_host_request(
         HostRequest::DialogPickFiles(parsed) => {
             dialog::handle_dialog_pick_files(state, parsed).await
         }
-        HostRequest::DialogAlert(parsed) => dialog::handle_dialog_native_alert(state, parsed).await,
+        HostRequest::DialogAlert(parsed) => dialog::handle_dialog_alert(state, parsed).await,
         HostRequest::DialogResolve(parsed) => {
             dialog::handle_dialog_resolve(state, identity, parsed).await
         }

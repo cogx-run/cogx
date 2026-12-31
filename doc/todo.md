@@ -4,10 +4,6 @@
 
 ## P0 发布收尾与首次体验
 
-- [ ] **CI 自动校验（可选）**
-  - 新增 `.github/workflows/ci.yml`：push / PR 执行 `bun run check`，按平台补齐依赖（Linux 需要 WebKitGTK 等系统库）。
-  - 验收：PR 上自动跑 lint、格式、单测、类型检查与 Rust 测试。
-
 - [ ] **发布包剩余实机验证**
   - Windows：确认 `dist/CogX-<version>-windows-x64.zip` 仅含 `CogX.exe`；检查产品名、发布者、版权、图标；干净用户环境启动、WebView2 就绪、SmartScreen 提示；升级保留旧数据。
   - macOS：release 包基础回归已通过，保留多显示器/负坐标/休眠唤醒/托盘/窗口外观等剩余平台差异项。

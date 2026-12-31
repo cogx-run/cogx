@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cogx_core::CogxError;
-use cogx_core::contract::DialogNativeAlertParams;
+use cogx_core::contract::DialogAlertParams;
 use cogx_core::contract::DialogPickDirectoryParams;
 use cogx_core::contract::DialogPickDirectoryResult;
 use cogx_core::contract::DialogPickFilesParams;
@@ -24,9 +24,9 @@ use crate::state::ServerState;
 use crate::window::WindowRequest;
 
 /// 弹出系统原生消息框；供宿主页面与启动/崩溃提示共用。
-pub(super) async fn handle_dialog_native_alert(
+pub(super) async fn handle_dialog_alert(
     state: &Arc<ServerState>,
-    parsed: DialogNativeAlertParams,
+    parsed: DialogAlertParams,
 ) -> anyhow::Result<Value> {
     let Some(app) = state.app_handle.clone() else {
         return Err(CogxError::new(

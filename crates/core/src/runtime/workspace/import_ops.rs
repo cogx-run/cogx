@@ -171,7 +171,8 @@ impl CoreRuntime {
                 }
             }
             Err(error) => {
-                let host_error = crate::host_error_from(error);
+                // 日志记完整细节，对外结果只带安全摘要（INTERNAL 不带磁盘路径）。
+                let (host_error, detail) = crate::host_error_with_detail(error);
                 self.logger().log_system(
                     host_error.code.log_level(),
                     Some(workspace_id),
@@ -180,10 +181,9 @@ impl CoreRuntime {
                     "IMPORT_FAILED",
                     Some(
                         format!(
-                            "staging={staging_id} name={} code={} error={}",
+                            "staging={staging_id} name={} code={} error={detail}",
                             before.source_name,
                             host_error.code.as_str(),
-                            host_error.message
                         )
                         .as_str(),
                     ),
@@ -208,7 +208,7 @@ impl CoreRuntime {
         staging_id: &str,
         error: anyhow::Error,
     ) -> ImportOutcomeView {
-        let host_error = crate::host_error_from(error);
+        let (host_error, detail) = crate::host_error_with_detail(error);
         self.logger().log_system(
             host_error.code.log_level(),
             Some(workspace_id),
@@ -217,9 +217,8 @@ impl CoreRuntime {
             "IMPORT_FAILED",
             Some(
                 format!(
-                    "staging={staging_id} code={} error={}",
+                    "staging={staging_id} code={} error={detail}",
                     host_error.code.as_str(),
-                    host_error.message
                 )
                 .as_str(),
             ),

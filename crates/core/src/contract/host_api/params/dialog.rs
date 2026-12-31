@@ -31,7 +31,7 @@ pub struct DialogPickFilesParams {
 /// `dialog.alert` 请求。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
-pub struct DialogNativeAlertParams {
+pub struct DialogAlertParams {
     /// 提示标题；缺省为 CogX。
     #[serde(default)]
     pub title: Option<String>,

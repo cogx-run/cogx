@@ -11,7 +11,7 @@ use ts_rs::TS;
 use super::params::{
     BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
     CacheCleanParams, CacheListParams, ControlSettingsOpenParams, DataReportParams,
-    DataResidualsParams, DetailOpenParams, DialogNativeAlertParams, DialogPickDirectoryParams,
+    DataResidualsParams, DetailOpenParams, DialogAlertParams, DialogPickDirectoryParams,
     DialogPickFilesParams, DialogResolveParams, DockSaveParams, ImportCommitParams,
     ImportFromPathsParams, ImportPrepareParams, LauncherAddParams, LauncherIdParams,
     LauncherLaunchParams, LauncherUpdateParams, LogCleanupParams, LogExportParams, LogListParams,
@@ -198,7 +198,7 @@ host_events! {
     "helper.copy_prompt" => HelperCopyPrompt(NoParams) -> HelperCopyResult, Business, "合并 AI 助手文档与工作区路径并复制到剪贴板";
     "dialog.pick_directory" => DialogPickDirectory(DialogPickDirectoryParams) -> DialogPickDirectoryResult, Ui, "打开目录选择器";
     "dialog.pick_files" => DialogPickFiles(DialogPickFilesParams) -> DialogPickFilesResult, Ui, "打开文件选择器";
-    "dialog.alert" => DialogAlert(DialogNativeAlertParams) -> OkResult, Ui, "弹出系统原生提示";
+    "dialog.alert" => DialogAlert(DialogAlertParams) -> OkResult, Ui, "弹出系统原生提示";
     "dialog.resolve" => DialogResolve(DialogResolveParams) -> ResolvedResult, Ui, "统一处理各类弹窗回执";
     "plugin.list" => PluginList(PluginListParams) -> PluginListResult, Business, "列出工作区插件资源";
     "plugin.get" => PluginGet(PluginScopedParams) -> PluginDetailView, Business, "读取插件资源与说明书";
@@ -332,6 +332,34 @@ mod tests {
         }));
         assert!(unknown.is_err());
         Ok(())
+    }
+
+    // 覆盖：调用面归属按“是否改变运行/持久状态或结束实例”划死，防止无意改动。
+    #[test]
+    fn event_surfaces_classification_is_pinned() {
+        let cases = [
+            // 会结束插件或预设实例、改变持久状态：归 business，CLI / DeepLink / AI 可直接调用。
+            ("tab.close", HostEventSurface::Business),
+            ("tab.close_all", HostEventSurface::Business),
+            ("workspace.create", HostEventSurface::Business),
+            ("workspace.update", HostEventSurface::Business),
+            ("plugin.run", HostEventSurface::Business),
+            ("preset.run", HostEventSurface::Business),
+            ("ui.select", HostEventSurface::Business),
+            // 宿主窗口专属动作：标签栏视图、弹窗、导航与窗口按钮归 ui。
+            ("tab.list", HostEventSurface::Ui),
+            ("tab.activate", HostEventSurface::Ui),
+            ("tab.reorder", HostEventSurface::Ui),
+            ("file.open", HostEventSurface::Ui),
+            ("dialog.alert", HostEventSurface::Ui),
+            ("window.minimize", HostEventSurface::Ui),
+            ("view.open_preview", HostEventSurface::Ui),
+        ];
+        for (name, expected) in cases {
+            let spec =
+                host_event(name).unwrap_or_else(|| panic!("{name} missing from HOST_EVENTS"));
+            assert_eq!(spec.surface, expected, "{name} surface changed");
+        }
     }
 
     // 覆盖：导出事件清单与类型映射到共享类型目录；TS 侧 HostEventMap 与方法名清单由这里生成。

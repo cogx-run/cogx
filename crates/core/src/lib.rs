@@ -67,7 +67,7 @@ pub use contract::{
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
-pub use error::{CogxError, host_error_from};
+pub use error::{CogxError, INTERNAL_ERROR_MESSAGE, host_error_from, host_error_with_detail};
 pub use file::{
     AtomicFileWriter, decode_static_path, is_file_within_root, resolve_api_path,
     resolve_within_root, validate_relative_path,

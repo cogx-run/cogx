@@ -64,8 +64,10 @@ pub(super) async fn handle_file_read(
             payload: Some(bytes),
         });
     }
+    // 内容不是合法 UTF-8 属于调用方请求方式不对（要了文本），不是宿主故障：归 INVALID_ARGUMENT，
+    // 让插件按错误码改用二进制读取，同时保留可读提示。
     let content = String::from_utf8(bytes)
-        .map_err(|_| cogx_core::CogxError::internal(namespace.invalid_utf8_message()))?;
+        .map_err(|_| cogx_core::CogxError::invalid_argument(namespace.invalid_utf8_message()))?;
     Ok(DispatchOutput::json(json!({ "content": content })))
 }
 

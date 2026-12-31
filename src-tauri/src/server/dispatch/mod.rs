@@ -13,7 +13,7 @@ use cogx_core::contract::RequestFrame;
 use cogx_core::contract::ResponseFrame;
 use cogx_core::contract::WorkspaceId;
 use cogx_core::contract::plugin_method;
-use cogx_core::host_error_from;
+use cogx_core::host_error_with_detail;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::runtime::state::RequestAdmission;
 use serde_json::Value;
@@ -117,15 +117,15 @@ pub(crate) async fn handle_request(
     {
         Ok(value) => value,
         Err(error) => {
-            // Core 队列满会返回 RATE_LIMITED，其它内部错误回落 INTERNAL；统一按错误码映射级别并记日志。
-            let host_error = host_error_from(error);
+            // Core 队列满会返回 RATE_LIMITED，其它内部错误回落 INTERNAL；日志记完整细节，对外只给安全摘要。
+            let (host_error, detail) = host_error_with_detail(error);
             state.logger().log_system(
                 log_level_for_error(host_error.code),
                 None,
                 None,
                 "request.admit",
                 host_error.code.as_str(),
-                Some(host_error.message.as_str()),
+                Some(detail.as_str()),
             );
             return RequestResponse::empty(ResponseFrame::error(frame.id, host_error));
         }
@@ -179,14 +179,14 @@ pub(crate) async fn handle_request(
         return match host::dispatch_host(state, &identity, frame.event.as_str(), frame.data).await {
             Ok(result) => RequestResponse::empty(ResponseFrame::ok(frame.id, result)),
             Err(error) => {
-                let host_error = host_error_from(error);
+                let (host_error, detail) = host_error_with_detail(error);
                 state.logger().log_system(
                     log_level_for_error(host_error.code),
                     None,
                     None,
                     frame.event.as_str(),
                     host_error.code.as_str(),
-                    Some(host_error.message.as_str()),
+                    Some(detail.as_str()),
                 );
                 RequestResponse::empty(ResponseFrame::error(frame.id, host_error))
             }
@@ -273,7 +273,7 @@ pub(crate) async fn handle_request(
             }
         }
         Err(error) => {
-            let plugin_error = host_error_from(error);
+            let (plugin_error, detail) = host_error_with_detail(error);
             // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
             if plugin_error.code != ErrorCode::RateLimited && !is_internal {
                 let authorization = authorization_label(event.as_str(), Some(plugin_error.code));
@@ -284,7 +284,7 @@ pub(crate) async fn handle_request(
                     plugin_error.code.as_str(),
                     authorization,
                     &audit_target,
-                    Some((plugin_error.code, plugin_error.message.as_str())),
+                    Some((plugin_error.code, detail.as_str())),
                 );
             }
             RequestResponse::empty(ResponseFrame::error(id, plugin_error))

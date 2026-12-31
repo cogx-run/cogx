@@ -14,7 +14,7 @@ pub use events::{
 pub use params::{
     BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
     CacheCleanParams, CacheListParams, ControlSettingsOpenParams, DataReportParams,
-    DataResidualsParams, DetailOpenParams, DialogNativeAlertParams, DialogPickDirectoryParams,
+    DataResidualsParams, DetailOpenParams, DialogAlertParams, DialogPickDirectoryParams,
     DialogPickFilesParams, DialogResolveParams, DockSaveParams, ImportCommitParams,
     ImportFromPathsParams, ImportPrepareParams, ImportStagingOverride, LauncherAddParams,
     LauncherIdParams, LauncherLaunchParams, LauncherUpdateParams, LogCleanupParams, LogDirTarget,

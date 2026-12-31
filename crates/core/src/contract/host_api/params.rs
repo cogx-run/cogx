@@ -20,7 +20,7 @@ mod window;
 
 pub use crate::contract::paging::SortOrder;
 pub use dialog::{
-    DialogNativeAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
+    DialogAlertParams, DialogPickDirectoryParams, DialogPickFilesParams, DialogResolveParams,
     NotifyAckAction,
 };
 pub use launcher::{

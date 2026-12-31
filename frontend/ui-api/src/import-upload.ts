@@ -1,5 +1,10 @@
 // 源码导入上传 API：原始字节经宿主域 HTTP 端点写入全局缓存区，返回值直接是 staging_id。
 
+import {
+  IMPORT_BEGIN_PATH,
+  IMPORT_FILE_PATH,
+  IMPORT_UPLOAD_PATH,
+} from "@cogx/shared/types/import_endpoints";
 import { createHostError } from "./error";
 import type { HostApiError } from "./error";
 import type { HostTransport } from "./transport";
@@ -179,7 +184,7 @@ export function createImportUploadApi(transport: HostTransport): ImportUploadApi
       const result = await sendUploadRequest<{ staging_id?: unknown }>(
         transport.token,
         "POST",
-        `/__plugin_api/import/upload?${query}`,
+        `${IMPORT_UPLOAD_PATH}?${query}`,
         params.file,
         "application/octet-stream",
         options,
@@ -194,7 +199,7 @@ export function createImportUploadApi(transport: HostTransport): ImportUploadApi
       const beginResult = await sendUploadRequest<{ staging_id?: unknown }>(
         transport.token,
         "POST",
-        `/__plugin_api/import/begin?name=${encodeURIComponent(params.name)}`,
+        `${IMPORT_BEGIN_PATH}?name=${encodeURIComponent(params.name)}`,
         null,
         null,
         { signal: options.signal, messages: options.messages },
@@ -207,7 +212,7 @@ export function createImportUploadApi(transport: HostTransport): ImportUploadApi
       let uploadedBefore = 0;
       options.onProgress?.({ loaded: 0, total: totalBytes });
       for (const entry of params.files) {
-        const url = `/__plugin_api/import/file?staging_id=${encodeURIComponent(stagingId)}&path=${encodeURIComponent(entry.path)}`;
+        const url = `${IMPORT_FILE_PATH}?staging_id=${encodeURIComponent(stagingId)}&path=${encodeURIComponent(entry.path)}`;
         await sendUploadRequest<Record<string, unknown>>(
           transport.token,
           "PUT",

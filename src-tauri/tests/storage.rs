@@ -207,7 +207,7 @@ async fn storage_payload_validation_and_non_utf8_text_errors() -> anyhow::Result
     assert_eq!(response["data"]["byte_length"], 0);
     assert!(payload.is_empty());
 
-    // 非 UTF-8 字节按文本读取返回 INTERNAL，按二进制仍可拿回原始字节
+    // 非 UTF-8 字节按文本读取返回 INVALID_ARGUMENT（提示改用二进制），按二进制仍可拿回原始字节
     send_request_binary(
         &mut ws,
         4,
@@ -228,7 +228,7 @@ async fn storage_payload_validation_and_non_utf8_text_errors() -> anyhow::Result
     )
     .await?;
     assert_eq!(response["ok"], false);
-    assert_eq!(response["error"]["code"], "INTERNAL");
+    assert_eq!(response["error"]["code"], "INVALID_ARGUMENT");
     let message = response["error"]["message"].as_str().unwrap_or("");
     assert!(message.contains("UTF-8"));
     let (response, payload) = request_with_payload(

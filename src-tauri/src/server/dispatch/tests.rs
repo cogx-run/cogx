@@ -3,9 +3,11 @@
 use super::log_level_for_error;
 use super::table::DISPATCHED_PLUGIN_METHODS;
 use cogx_core::CogxError;
+use cogx_core::INTERNAL_ERROR_MESSAGE;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::PLUGIN_METHODS;
 use cogx_core::host_error_from;
+use cogx_core::host_error_with_detail;
 
 // 覆盖：分发层登记的方法名与插件注册表完全一致，新增或删除方法时两边不会漏改。
 #[test]
@@ -26,13 +28,34 @@ fn host_error_from_preserves_cogx_error_code_and_message() {
     assert_eq!(mapped.message, "missing target");
 }
 
-// 覆盖：未知 anyhow 错误统一收口为 INTERNAL。
+// 覆盖：未知 anyhow 错误统一收口为 INTERNAL，且对外只给固定摘要，不泄露原始文本里的路径。
 #[test]
 fn host_error_from_maps_unknown_error_to_internal() {
-    let error = anyhow::anyhow!("unexpected failure");
+    let error = anyhow::anyhow!("failed to read /Users/alice/secret.txt");
     let mapped = host_error_from(error);
     assert_eq!(mapped.code, ErrorCode::Internal);
-    assert_eq!(mapped.message, "unexpected failure");
+    assert_eq!(mapped.message, INTERNAL_ERROR_MESSAGE);
+}
+
+// 覆盖：CogxError 的 INTERNAL 对外脱敏，完整原因只从细节返回值交给日志。
+#[test]
+fn host_error_with_detail_redacts_internal_and_keeps_detail_for_logs() {
+    let error: anyhow::Error =
+        CogxError::internal("failed to write /Users/alice/workspace/workspace.json").into();
+    let (mapped, detail) = host_error_with_detail(error);
+    assert_eq!(mapped.code, ErrorCode::Internal);
+    assert_eq!(mapped.message, INTERNAL_ERROR_MESSAGE);
+    assert_eq!(
+        detail,
+        "failed to write /Users/alice/workspace/workspace.json"
+    );
+
+    // 非 INTERNAL 错误码沿用原消息，细节与对外消息一致。
+    let error: anyhow::Error = CogxError::not_found("workspace not found: w-01").into();
+    let (mapped, detail) = host_error_with_detail(error);
+    assert_eq!(mapped.code, ErrorCode::NotFound);
+    assert_eq!(mapped.message, "workspace not found: w-01");
+    assert_eq!(detail, "workspace not found: w-01");
 }
 
 // 覆盖：INVALID_ARGUMENT 分类在映射后保持不变。

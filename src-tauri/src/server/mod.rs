@@ -26,6 +26,9 @@ use cogx_core::GlobalSettingsStore;
 use cogx_core::MountSourceRegistry;
 use cogx_core::TokenTable;
 use cogx_core::WorkspaceRegistry;
+use cogx_core::contract::IMPORT_BEGIN_PATH;
+use cogx_core::contract::IMPORT_FILE_PATH;
+use cogx_core::contract::IMPORT_UPLOAD_PATH;
 use cogx_core::contract::PluginFault;
 use cogx_core::identity::TokenIdentity;
 use tokio::net::TcpListener;
@@ -382,9 +385,9 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
 
     let app = Router::new()
         .route("/__plugin_api/ws", get(ws::handler))
-        .route("/__plugin_api/import/upload", post(upload::upload_single))
-        .route("/__plugin_api/import/begin", post(upload::begin_directory))
-        .route("/__plugin_api/import/file", put(upload::put_directory_file))
+        .route(IMPORT_UPLOAD_PATH, post(upload::upload_single))
+        .route(IMPORT_BEGIN_PATH, post(upload::begin_directory))
+        .route(IMPORT_FILE_PATH, put(upload::put_directory_file))
         .fallback(route::fallback)
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(
