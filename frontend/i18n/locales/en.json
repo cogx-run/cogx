@@ -77,7 +77,6 @@
     "workshopHome": "Home",
     "aiHelper": "AI Assistant",
     "wallpaperMode": "Wallpaper Mode",
-    "tabs": "Tab Management",
     "launchers": "Program Launchers",
     "proxy": "Network Proxy",
     "files": "Open With"
@@ -267,12 +266,6 @@
       "uwp": "Store App",
       "desktop": "Desktop Entry"
     }
-  },
-  "globalTabs": {
-    "title": "Tab Management",
-    "desc": "Manage tab page behavior and organization; this feature is under construction.",
-    "badge": "Coming soon",
-    "placeholder": "Tab management is under construction."
   },
   "globalExit": {
     "title": "Exit",
@@ -836,7 +829,15 @@
     "title": "File List",
     "refresh": "Refresh folder",
     "empty": "No files in this workspace yet",
-    "truncated": "Too many entries; only the first 5000 are shown"
+    "truncated": "Too many entries; only the first 5000 are shown",
+    "createFileTitle": "Create File",
+    "createFileDesc": "Create an empty file in {directory}; any extension is allowed.",
+    "createFileRootDir": "Workspace root",
+    "createFileDirLabel": "Folder",
+    "createFileNameLabel": "File name",
+    "createFileNamePlaceholder": "e.g. notes.md, config.json",
+    "createFileEmpty": "Enter a file name",
+    "createFileInvalid": "File name cannot contain / or \\, and cannot be . or .."
   },
   "detailPage": {
     "title": "Details",
@@ -900,7 +901,8 @@
     "openFolder": "Reveal in {name}",
     "fileManagerFallback": "File manager",
     "openSystem": "Open with system default",
-    "openWindow": "Open in a separate window"
+    "openWindow": "Open in a separate window",
+    "createFile": "Create File"
   },
   "filePage": {
     "missingParams": "Missing workspace or file path parameters; unable to open the file preview window.",
@@ -963,6 +965,7 @@
     "tagInPreset": "Preset: {name}",
     "tagModeWallpaper": "Wallpaper",
     "discover": "Discover plugins",
+    "collapsed": "Collapsed",
     "categoryPlugin": "Plugins",
     "categoryWeblet": "Weblet",
     "categoryPreset": "Split Presets",

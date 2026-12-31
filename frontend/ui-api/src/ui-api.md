@@ -109,6 +109,10 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的目录路径，空字符串表示根目录。
   - 返回：`{ items: WorkspaceFileEntry[], truncated: boolean }`；条目含 `path`、`name`、`is_directory`、`size`、`modified`。
   - 行为：列出单层目录供文件列表使用；不隐藏 `.` 开头的目录与文件，跳过符号链接，目录在前、文件在后按名称升序，超过 5000 条截断；拒绝绝对路径、`..` 越界与非法路径，工作区不存在返回 `NOT_FOUND`。
+- `file.create({ workspace_id, path })`
+  - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的新文件路径（含文件名的后缀），父目录必须已存在。
+  - 返回：新建文件的 `WorkspaceFileEntry`（`path`、`name`、`is_directory: false`、`size: 0`、`modified`）。
+  - 行为：按资源管理器路径规则校验（允许 `.` 开头的真实文件名，拒绝空段、`.`、`..`、非法字符、保留名与末尾空格/点），父目录不存在返回 `NOT_FOUND`、父路径不是目录或目标已存在返回 `INVALID_ARGUMENT`；以独占创建方式写入空文件（不覆盖已有文件），成功后写 `workspace.files` 系统日志（`CREATED`，记录相对路径）。
 - `file.read({ workspace_id, path })`
   - 入参：`workspace_id` 与 `path` 必填；`path` 为相对工作区根的文件路径。
   - 返回：`{ kind: "text" | "image" | "html" | "audio" | "video" | "unsupported", content, size, openers }`；`openers` 为该后缀实际生效的启动器标识列表（通用打开方式在前，后缀规则在后，去重保序，并按启动器能力过滤：只保留声明支持该后缀或 `*` 的程序）。

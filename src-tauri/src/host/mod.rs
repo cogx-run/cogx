@@ -107,6 +107,9 @@ async fn dispatch_host_request(
         HostRequest::FileList(parsed) => {
             workspace_files::handle_workspace_files_list(state, parsed).await
         }
+        HostRequest::FileCreate(parsed) => {
+            workspace_files::handle_workspace_files_create(state, parsed).await
+        }
         HostRequest::FileRead(parsed) => {
             workspace_files::handle_workspace_files_read(state, parsed).await
         }

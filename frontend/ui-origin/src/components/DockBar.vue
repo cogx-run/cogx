@@ -237,6 +237,7 @@ onUpdated(() => {
         v-for="group in groups"
         :key="group.categoryId"
         class="cogx-dock-bar__group"
+        :class="{ 'cogx-dock-bar__group--collapsed': isCategoryCollapsed(group.categoryId) }"
         :data-dock-category="group.categoryId"
       >
         <button
@@ -246,14 +247,18 @@ onUpdated(() => {
           :title="categoryLabel(group.categoryId)"
           @click="toggleCategory(group.categoryId)"
         >
-          <PhCaretDown
-            class="cogx-dock-bar__group-caret size-3 shrink-0 transition-transform"
-            :class="{ '-rotate-90': isCategoryCollapsed(group.categoryId) }"
-            aria-hidden="true"
-          />
+          <span class="cogx-dock-bar__group-toggle" aria-hidden="true">
+            <PhCaretDown
+              class="cogx-dock-bar__group-caret size-3 shrink-0 transition-transform"
+              :class="{ '-rotate-90': isCategoryCollapsed(group.categoryId) }"
+            />
+          </span>
           <span class="cogx-dock-bar__group-title truncate">{{
             categoryLabel(group.categoryId)
           }}</span>
+          <span v-if="isCategoryCollapsed(group.categoryId)" class="cogx-dock-bar__group-state">
+            {{ t("dockUi.collapsed") }}
+          </span>
           <span class="cogx-dock-bar__group-count">{{ group.entries.length }}</span>
         </button>
         <div v-show="!isCategoryCollapsed(group.categoryId)" class="cogx-workspace-dock">

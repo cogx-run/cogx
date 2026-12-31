@@ -113,13 +113,23 @@ pub struct WorkspaceFileListParams {
     pub path: String,
 }
 
-/// `workspace.files.read` 请求：读取工作区文件的只读预览。
+/// `file.read` 请求：读取工作区文件的只读预览。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkspaceFileReadParams {
     /// 目标工作区短 ID。
     pub workspace_id: WorkspaceId,
     /// 相对工作区根的文件路径。
+    pub path: String,
+}
+
+/// `file.create` 请求：在工作区目录内新建空文件。
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[ts(export)]
+pub struct WorkspaceFileCreateParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 相对工作区根的新文件路径；父目录必须已存在。
     pub path: String,
 }
 

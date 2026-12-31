@@ -1,11 +1,14 @@
 use super::MAX_PREVIEW_FILE_BYTES;
 use super::WorkspaceFilePreviewKind;
 use super::WorkspaceFileSearchKind;
+use super::create_workspace_file;
 use super::list_workspace_entries;
 use super::read_workspace_preview;
 use super::search_workspace_files;
 use super::unsupported_workspace_preview;
+use crate::contract::ErrorCode;
 use crate::test_support::create_temp_root;
+use crate::test_support::error_code;
 use cogx_fs as fs;
 
 // 覆盖：列目录不隐藏点开头目录、越界路径拒绝，文本/图片/二进制预览分类正确。
@@ -158,6 +161,70 @@ fn skips_symlinks_in_listing() -> anyhow::Result<()> {
         .map(|entry| entry.name.clone())
         .collect();
     assert_eq!(names, vec!["a.txt".to_string()]);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：在根目录与子目录新建带后缀的空文件，点开头文件名也允许，返回完整条目。
+#[test]
+fn creates_empty_files_in_root_and_nested_directory() -> anyhow::Result<()> {
+    let root = create_temp_root("explorer-create")?;
+    fs::create_dir_all(root.join("notes"))?;
+
+    let root_file = create_workspace_file(&root, "todo.md")?;
+    assert_eq!(root_file.path, "todo.md");
+    assert_eq!(root_file.name, "todo.md");
+    assert!(!root_file.is_directory);
+    assert_eq!(root_file.size, Some(0));
+    assert!(root_file.modified.is_some());
+    assert_eq!(fs::read(root.join("todo.md"))?, Vec::<u8>::new());
+
+    let nested = create_workspace_file(&root, "notes/config.json")?;
+    assert_eq!(nested.path, "notes/config.json");
+    assert_eq!(nested.name, "config.json");
+    assert!(root.join("notes").join("config.json").is_file());
+
+    let dot_file = create_workspace_file(&root, "notes/.env")?;
+    assert_eq!(dot_file.name, ".env");
+    assert!(root.join("notes").join(".env").is_file());
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：重名文件、已存在目录、缺失父目录与越界/非法路径均被拒绝，且不会误建父目录。
+#[test]
+fn rejects_existing_missing_parent_and_invalid_paths() -> anyhow::Result<()> {
+    let root = create_temp_root("explorer-create-reject")?;
+    fs::write(root.join("exists.txt"), "keep")?;
+    fs::create_dir_all(root.join("dir"))?;
+
+    let existing = create_workspace_file(&root, "exists.txt").unwrap_err();
+    assert_eq!(error_code(&existing), Some(ErrorCode::InvalidArgument));
+    assert_eq!(fs::read_to_string(root.join("exists.txt"))?, "keep");
+
+    let existing_dir = create_workspace_file(&root, "dir").unwrap_err();
+    assert_eq!(error_code(&existing_dir), Some(ErrorCode::InvalidArgument));
+
+    let missing_parent = create_workspace_file(&root, "missing/a.txt").unwrap_err();
+    assert_eq!(error_code(&missing_parent), Some(ErrorCode::NotFound));
+    assert!(!root.join("missing").exists());
+
+    let file_as_parent = create_workspace_file(&root, "exists.txt/child.txt").unwrap_err();
+    assert_eq!(
+        error_code(&file_as_parent),
+        Some(ErrorCode::InvalidArgument)
+    );
+
+    for invalid in ["", "../escape.txt", "/abs.txt", "dir//a.txt", "dir/", "a."] {
+        let error = create_workspace_file(&root, invalid).unwrap_err();
+        assert_eq!(
+            error_code(&error),
+            Some(ErrorCode::InvalidArgument),
+            "path should be rejected: {invalid}"
+        );
+    }
+
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

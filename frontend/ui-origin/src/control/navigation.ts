@@ -25,7 +25,6 @@ import {
   PhSignOut,
   PhSlidersHorizontal,
   PhSquaresFour,
-  PhTabs,
   PhTranslate,
   PhTrash,
   PhWrench,
@@ -135,7 +134,6 @@ export const CONTROL_NAV: Record<Exclude<DomainKey, "workshop">, NavGroup[]> = {
         { id: "language", labelKey: "menu.language", icon: PhTranslate },
         { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
         { id: "wallpaper", labelKey: "menu.wallpaperMode", icon: PhMonitor },
-        { id: "tabs", labelKey: "menu.tabs", icon: PhTabs },
       ],
     },
     {

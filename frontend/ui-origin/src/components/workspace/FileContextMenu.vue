@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// 文件/目录右键菜单：预览、已配置的打开方式、系统默认打开、在资源管理器中显示与在独立窗口打开。
+// 文件/目录右键菜单：创建文件、预览、已配置的打开方式、系统默认打开、在资源管理器中显示与在独立窗口打开。
 
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { fileManagerName } from "@src/ui/file-manager";
-import { PhAppWindow, PhEye, PhFolderOpen, PhMonitor } from "@phosphor-icons/vue";
+import { PhAppWindow, PhEye, PhFilePlus, PhFolderOpen, PhMonitor } from "@phosphor-icons/vue";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import LauncherIcon from "@src/components/LauncherIcon.vue";
 import {
@@ -24,6 +24,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  "create-file": [];
   "open-preview": [];
   "open-with": [launcherId: string];
   "open-system": [];
@@ -50,6 +51,11 @@ const showWindowItem = computed(() => props.showOpenWindow && !props.directory);
 
 <template>
   <ContextMenuContent bem="cogx-file-context-menu">
+    <ContextMenuItem @select="emit('create-file')">
+      <PhFilePlus class="cogx-file-context-menu__item-icon size-4" />
+      <span class="cogx-file-context-menu__item-label">{{ t("fileMenu.createFile") }}</span>
+    </ContextMenuItem>
+    <ContextMenuSeparator />
     <ContextMenuItem v-if="showPreviewItem" @select="emit('open-preview')">
       <PhEye class="cogx-file-context-menu__item-icon size-4" />
       <span class="cogx-file-context-menu__item-label">{{ t("fileMenu.openPreview") }}</span>

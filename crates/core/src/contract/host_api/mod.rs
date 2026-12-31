@@ -30,11 +30,12 @@ pub use params::{
     TrashSoftDeleteParams, UiDetailParams, UiListParams, UiSelectParams, WallpaperDisplayParams,
     WallpaperListParams, WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
     WindowResizeDirection, WindowStartResizeDraggingParams, WorkspaceCleanupParams,
-    WorkspaceCleanupTarget, WorkspaceCloseParams, WorkspaceCreateParams, WorkspaceFileListParams,
-    WorkspaceFileOpenParams, WorkspaceFileOpenWithParams, WorkspaceFileReadParams,
-    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspacePathCheckParams,
-    WorkspacePathParams, WorkspaceReorderParams, WorkspaceTabTargetParams,
-    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    WorkspaceCleanupTarget, WorkspaceCloseParams, WorkspaceCreateParams, WorkspaceFileCreateParams,
+    WorkspaceFileListParams, WorkspaceFileOpenParams, WorkspaceFileOpenWithParams,
+    WorkspaceFileReadParams, WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams,
+    WorkspacePathCheckParams, WorkspacePathParams, WorkspaceReorderParams,
+    WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams,
+    WorkspaceUpdateParams,
 };
 pub use results::{
     AutostartResult, BackupDeleteResult, BackupListResult, BackupRestoreResult, CacheCleanResult,

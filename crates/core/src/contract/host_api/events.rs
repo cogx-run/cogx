@@ -26,11 +26,11 @@ use super::params::{
     TrashSoftDeleteParams, UiDetailParams, UiListParams, UiSelectParams, WallpaperDisplayParams,
     WallpaperListParams, WallpaperUpdateParams, WindowAlwaysOnTopParams, WindowDevtoolsOpenParams,
     WindowStartResizeDraggingParams, WorkspaceCleanupParams, WorkspaceCloseParams,
-    WorkspaceCreateParams, WorkspaceFileListParams, WorkspaceFileOpenParams,
-    WorkspaceFileOpenWithParams, WorkspaceFileReadParams, WorkspaceFileSearchParams,
-    WorkspaceIdParams, WorkspaceListParams, WorkspacePathCheckParams, WorkspacePathParams,
-    WorkspaceReorderParams, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
-    WorkspaceTabsReorderParams, WorkspaceUpdateParams,
+    WorkspaceCreateParams, WorkspaceFileCreateParams, WorkspaceFileListParams,
+    WorkspaceFileOpenParams, WorkspaceFileOpenWithParams, WorkspaceFileReadParams,
+    WorkspaceFileSearchParams, WorkspaceIdParams, WorkspaceListParams, WorkspacePathCheckParams,
+    WorkspacePathParams, WorkspaceReorderParams, WorkspaceTabTargetParams,
+    WorkspaceTabsCloseAllParams, WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
 
 /// 事件调用面：business 为无 UI 可调用的产品能力，ui 为宿主窗口专属动作。
@@ -133,6 +133,7 @@ host_events! {
     "workspace.reorder" => WorkspaceReorder(WorkspaceReorderParams) -> WorkspaceCollectionResult, Business, "调整工作区列表顺序";
     "workspace.open_dir" => WorkspaceOpenDir(WorkspaceIdParams) -> OkResult, Business, "用已选程序打开工作区目录";
     "file.list" => FileList(WorkspaceFileListParams) -> WorkspaceFileListResult, Business, "列出工作区目录内容（文件列表）";
+    "file.create" => FileCreate(WorkspaceFileCreateParams) -> WorkspaceFileEntry, Business, "在工作区目录内新建空文件";
     "file.read" => FileRead(WorkspaceFileReadParams) -> WorkspaceFilePreviewResult, Business, "读取工作区文件只读预览";
     "file.search" => FileSearch(WorkspaceFileSearchParams) -> WorkspaceFileSearchResult, Business, "搜索工作区文件名与文本内容";
     "file.open" => FileOpen(WorkspaceFileOpenParams) -> WorkspaceTabsResult, Ui, "由 Rust 解析文件处理器并打开文件标签页";

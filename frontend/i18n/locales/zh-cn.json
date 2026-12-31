@@ -77,7 +77,6 @@
     "workshopHome": "首页",
     "aiHelper": "AI助手",
     "wallpaperMode": "壁纸模式",
-    "tabs": "标签页管理",
     "launchers": "程序启动器",
     "proxy": "网络代理",
     "files": "打开方式"
@@ -267,12 +266,6 @@
       "uwp": "商店应用",
       "desktop": "桌面入口"
     }
-  },
-  "globalTabs": {
-    "title": "标签页管理",
-    "desc": "管理标签页行为与组织方式，功能实现中。",
-    "badge": "实现中",
-    "placeholder": "标签页管理功能实现中。"
   },
   "globalExit": {
     "title": "退出偏好",
@@ -836,7 +829,15 @@
     "title": "文件列表",
     "refresh": "刷新目录",
     "empty": "工作区里还没有文件",
-    "truncated": "目录条目过多，仅显示前 5000 项"
+    "truncated": "目录条目过多，仅显示前 5000 项",
+    "createFileTitle": "创建文件",
+    "createFileDesc": "在 {directory} 中新建一个空文件，文件名可自定义后缀名。",
+    "createFileRootDir": "工作区根目录",
+    "createFileDirLabel": "所在目录",
+    "createFileNameLabel": "文件名",
+    "createFileNamePlaceholder": "例如 notes.md、config.json",
+    "createFileEmpty": "请输入文件名",
+    "createFileInvalid": "文件名不能包含 / 或 \\，也不能是 . 或 .."
   },
   "detailPage": {
     "title": "详情",
@@ -900,7 +901,8 @@
     "openFolder": "在{name}中显示",
     "fileManagerFallback": "文件管理器",
     "openSystem": "用系统默认方式打开",
-    "openWindow": "在独立窗口中打开"
+    "openWindow": "在独立窗口中打开",
+    "createFile": "创建文件"
   },
   "filePage": {
     "missingParams": "缺少工作区或文件路径参数，无法打开文件预览窗口。",
@@ -963,6 +965,7 @@
     "tagInPreset": "预设：{name}",
     "tagModeWallpaper": "壁纸模式",
     "discover": "发现插件",
+    "collapsed": "已收起",
     "categoryPlugin": "插件",
     "categoryWeblet": "Weblet",
     "categoryPreset": "分屏预设",

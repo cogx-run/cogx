@@ -9,6 +9,16 @@ import type { WorkspaceFileEntry } from "@cogx/shared/types/WorkspaceFileEntry";
 import { errorMessage } from "@cogx/ui-api";
 import type { HostClient } from "@cogx/ui-api";
 import { Spinner } from "@src/components/ui/spinner";
+import { Button } from "@src/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@src/components/ui/dialog";
+import { Input } from "@src/components/ui/input";
 import { ContextMenu, ContextMenuTrigger } from "@src/components/ui/context-menu";
 import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import { flattenExplorerRows } from "@src/components/workspace/explorer-rows";
@@ -43,6 +53,12 @@ const loadingDirs = ref<{ [path: string]: boolean }>({});
 const truncatedDirs = ref<{ [path: string]: boolean }>({});
 const rootLoading = ref(false);
 const error = ref<string | null>(null);
+// 创建文件弹窗状态：目标目录（空串表示工作区根）、输入的文件名、错误提示与提交中标记。
+const createDialogOpen = ref(false);
+const createDirectory = ref("");
+const createName = ref("");
+const createError = ref<string | null>(null);
+const creating = ref(false);
 // 刷新代数：refresh 递增后，旧请求返回时据此丢弃结果，避免把过期目录写回。
 let generation = 0;
 
@@ -198,6 +214,53 @@ async function toggleDir(entry: WorkspaceFileEntry): Promise<void> {
   }
 }
 
+// 打开创建文件弹窗：目录行建在该目录内，文件行建在其所在目录（同级）。
+function openCreateFile(row: ExplorerRow): void {
+  const path = row.entry.path;
+  if (row.entry.is_directory) {
+    createDirectory.value = path;
+  } else if (path.includes("/")) {
+    createDirectory.value = path.slice(0, path.lastIndexOf("/"));
+  } else {
+    createDirectory.value = "";
+  }
+  createName.value = "";
+  createError.value = null;
+  createDialogOpen.value = true;
+}
+
+// 提交创建空文件：本地先拦截空名与分隔符，再由宿主校验路径并落盘；成功后刷新并展开所在目录。
+async function submitCreateFile(): Promise<void> {
+  if (creating.value) {
+    return;
+  }
+  const name = createName.value.trim();
+  if (name.length === 0) {
+    createError.value = t("workspaceExplorer.createFileEmpty");
+    return;
+  }
+  if (name === "." || name === ".." || name.includes("/") || name.includes("\\")) {
+    createError.value = t("workspaceExplorer.createFileInvalid");
+    return;
+  }
+  creating.value = true;
+  createError.value = null;
+  const directory = createDirectory.value;
+  const path = directory === "" ? name : `${directory}/${name}`;
+  try {
+    await props.client.api.file.create({ workspace_id: props.workspaceId, path });
+    createDialogOpen.value = false;
+    if (directory !== "") {
+      expanded.value = { ...expanded.value, [directory]: true };
+    }
+    await fetchDir(directory);
+  } catch (cause) {
+    createError.value = errorMessage(cause);
+  } finally {
+    creating.value = false;
+  }
+}
+
 function onRowClick(row: ExplorerRow): void {
   if (row.entry.is_directory) {
     void toggleDir(row.entry);
@@ -273,6 +336,7 @@ defineExpose({ refresh, rootLoading });
           v-if="!row.entry.is_directory"
           :openers="openersForRow(row)"
           show-preview
+          @create-file="openCreateFile(row)"
           @open-preview="emit('open-file', row.entry.path, row.entry.name)"
           @open-with="(launcherId: string) => emit('open-with', row.entry.path, launcherId)"
           @open-system="emit('open-system', row.entry.path)"
@@ -283,6 +347,7 @@ defineExpose({ refresh, rootLoading });
           v-else
           :openers="props.directoryOpeners ?? []"
           directory
+          @create-file="openCreateFile(row)"
           @open-with="(launcherId: string) => emit('open-with', row.entry.path, launcherId)"
           @open-system="emit('open-system', row.entry.path)"
           @reveal="emit('reveal', row.entry.path)"
@@ -295,5 +360,67 @@ defineExpose({ refresh, rootLoading });
     >
       {{ t("workspaceExplorer.truncated") }}
     </p>
+    <Dialog
+      :open="createDialogOpen"
+      @update:open="
+        (open: boolean) => {
+          createDialogOpen = open;
+          if (!open) {
+            createError = null;
+          }
+        }
+      "
+    >
+      <DialogContent class="cogx-workspace-explorer__create-dialog sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t("workspaceExplorer.createFileTitle") }}</DialogTitle>
+          <DialogDescription>
+            {{
+              t("workspaceExplorer.createFileDesc", {
+                directory:
+                  createDirectory === ""
+                    ? t("workspaceExplorer.createFileRootDir")
+                    : createDirectory,
+              })
+            }}
+          </DialogDescription>
+        </DialogHeader>
+        <div class="cogx-workspace-explorer__create-field flex flex-col gap-1.5">
+          <span class="text-xs text-muted-foreground">{{
+            t("workspaceExplorer.createFileNameLabel")
+          }}</span>
+          <Input
+            v-model="createName"
+            class="cogx-workspace-explorer__create-input"
+            :placeholder="t('workspaceExplorer.createFileNamePlaceholder')"
+            :disabled="creating"
+            @keyup.enter="submitCreateFile"
+          />
+          <p
+            v-if="createError !== null"
+            class="cogx-workspace-explorer__create-error text-xs text-destructive"
+          >
+            {{ createError }}
+          </p>
+        </div>
+        <DialogFooter class="gap-2">
+          <Button
+            variant="outline"
+            bem="cogx-workspace-explorer__create-cancel-button"
+            :disabled="creating"
+            @click="createDialogOpen = false"
+          >
+            {{ t("common.cancel") }}
+          </Button>
+          <Button
+            bem="cogx-workspace-explorer__create-confirm-button"
+            :loading="creating"
+            @click="submitCreateFile"
+          >
+            {{ t("common.confirm") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

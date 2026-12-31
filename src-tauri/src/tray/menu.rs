@@ -108,7 +108,8 @@ pub fn menu_fingerprint(app: &AppHandle) -> String {
     }
 }
 
-// 按当前模型与共享字典构建原生菜单：控制中心 → 工作区（溢出收进更多）→ 退出 CogX。
+// 按当前模型与共享字典构建原生菜单：工作区（溢出收进更多）→ 分隔线 → 控制中心 → 退出 CogX。
+// 固定顺序：第一项是工作区（无工作区时为禁用的占位项），最后一项是退出，控制中心固定在倒数第二项。
 fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
     let context = app.state::<WindowContext>();
     let model = build_model(&context);
@@ -121,14 +122,6 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         .unwrap_or_default();
     let text = |key: &str| crate::i18n::text(language, key);
     let menu = Menu::new(app)?;
-    let show_control = MenuItem::with_id(
-        app,
-        MENU_SHOW_CONTROL,
-        text("labels.tray_show_control"),
-        true,
-        None::<&str>,
-    )?;
-    menu.append(&show_control)?;
     let (visible, overflow) = split_tray_workspaces(&model.workspaces);
     if visible.is_empty() {
         let empty = MenuItem::with_id(
@@ -151,8 +144,16 @@ fn build_menu(app: &AppHandle) -> anyhow::Result<Menu<Wry>> {
         menu.append(&more)?;
     }
     let separator = PredefinedMenuItem::separator(app)?;
+    let show_control = MenuItem::with_id(
+        app,
+        MENU_SHOW_CONTROL,
+        text("labels.tray_show_control"),
+        true,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, MENU_QUIT, text("labels.tray_quit"), true, None::<&str>)?;
     menu.append(&separator)?;
+    menu.append(&show_control)?;
     menu.append(&quit)?;
     Ok(menu)
 }

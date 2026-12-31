@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use cogx_core::CogxError;
 use cogx_core::contract::WorkspaceId;
+use cogx_core::contract::host_api::WorkspaceFileCreateParams;
 use cogx_core::contract::host_api::WorkspaceFileListParams;
 use cogx_core::contract::host_api::WorkspaceFileOpenParams;
 use cogx_core::contract::host_api::WorkspaceFileOpenWithParams;
@@ -64,6 +65,30 @@ pub(super) async fn handle_workspace_files_list(
         .core
         .call(move |core| core.workspace_files_list(&workspace_id, &path))
         .await??;
+    result_value(result)
+}
+
+/// `file.create`：在工作区目录内新建空文件，返回新建条目并记录行为日志。
+pub(super) async fn handle_workspace_files_create(
+    state: &Arc<ServerState>,
+    parsed: WorkspaceFileCreateParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let path = parsed.path;
+    let request_workspace = workspace_id.clone();
+    let request_path = path.clone();
+    let result = state
+        .core
+        .call(move |core| core.workspace_file_create(&request_workspace, &request_path))
+        .await??;
+    state.logger().log_system(
+        "info",
+        Some(&workspace_id),
+        None,
+        "workspace.files",
+        "CREATED",
+        Some(format!("path={path}").as_str()),
+    );
     result_value(result)
 }
 

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::contract::WorkspaceFileEntry;
 use crate::contract::WorkspaceFileListResult;
 use crate::contract::WorkspaceFilePreviewResult;
 use crate::contract::WorkspaceFileSearchResult;
@@ -28,6 +29,16 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkspaceFileListResult> {
         let root = self.explorer_root(workspace_id)?;
         workspace_explorer::list_workspace_entries(&root, path)
+    }
+
+    /// 在工作区目录内新建空文件，返回新建文件的条目视图。
+    pub fn workspace_file_create(
+        &self,
+        workspace_id: &WorkspaceId,
+        path: &str,
+    ) -> anyhow::Result<WorkspaceFileEntry> {
+        let root = self.explorer_root(workspace_id)?;
+        workspace_explorer::create_workspace_file(&root, path)
     }
 
     /// 读取工作区文件只读预览；文本、图片、HTML 或占位类型由扩展名、内容与文件打开规则决定。

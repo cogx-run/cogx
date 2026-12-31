@@ -47,6 +47,7 @@ export const routes = {
   },
   file: {
     list: "file.list",
+    create: "file.create",
     read: "file.read",
     search: "file.search",
     open: "file.open",
