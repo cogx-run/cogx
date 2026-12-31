@@ -4,6 +4,7 @@
 import type { HOST_PUSH_EVENTS } from "@cogx/shared/types/events";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import type { WorkspaceTabView } from "@cogx/shared/types/WorkspaceTabView";
+import type { ShortcutListResult } from "@cogx/shared/types/ShortcutListResult";
 
 /// 导入进度推送载荷。
 export interface ImportProgressEvent {
@@ -38,6 +39,7 @@ export interface HostPushMap {
     tabs: WorkspaceTabView[];
     active_tab_id: string | null;
   };
+  "shortcut.changed": ShortcutListResult;
 }
 
 // 编译期覆盖断言：HostPushMap 的键必须与 Rust 生成的 HOST_PUSH_EVENTS 完全一致，任一侧漏改都会让 tsc 报错。

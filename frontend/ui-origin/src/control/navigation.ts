@@ -13,6 +13,7 @@ import {
   PhFolders,
   PhGlobe,
   PhHardDrives,
+  PhKeyboard,
   PhMonitor,
   PhPackage,
   PhPaintBrush,
@@ -134,6 +135,7 @@ export const CONTROL_NAV: Record<Exclude<DomainKey, "workshop">, NavGroup[]> = {
         { id: "language", labelKey: "menu.language", icon: PhTranslate },
         { id: "appearance", labelKey: "menu.appearance", icon: PhPalette },
         { id: "wallpaper", labelKey: "menu.wallpaperMode", icon: PhMonitor },
+        { id: "shortcuts", labelKey: "menu.shortcuts", icon: PhKeyboard },
       ],
     },
     {

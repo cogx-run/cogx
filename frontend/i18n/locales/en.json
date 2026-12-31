@@ -79,7 +79,8 @@
     "wallpaperMode": "Wallpaper Mode",
     "launchers": "Program Launchers",
     "proxy": "Network Proxy",
-    "files": "Open With"
+    "files": "Open With",
+    "shortcuts": "Shortcuts"
   },
   "switcher": {
     "global": "Global Management",
@@ -1213,5 +1214,41 @@
     "kindPreset": "Scene preset",
     "start": "Start Wallpaper",
     "stop": "Stop Wallpaper"
+  },
+  "shortcuts": {
+    "title": "Shortcuts",
+    "desc": "Bind global and in-app shortcuts. Global shortcuts are registered with the OS by the host; in-app shortcuts only work while the matching host window is focused.",
+    "globalTitle": "Global shortcuts",
+    "globalDesc": "System-wide: a matching key combination is delivered to CogX first and other apps do not receive it. No defaults are pre-bound; recommended values are hints only and take effect after saving.",
+    "inAppTitle": "In-app shortcuts",
+    "inAppDesc": "Only active while the workspace main window is focused; common shortcuts are pre-bound and can be rebound, cleared or reset.",
+    "addRow": "Add row",
+    "removeRow": "Remove",
+    "save": "Save",
+    "reset": "Reset to defaults",
+    "saved": "Shortcuts saved and applied.",
+    "resetDone": "Shortcuts reset to defaults.",
+    "saveFailed": "Save failed",
+    "selectEvents": "Select events (multi-select)",
+    "noEvents": "No events selected",
+    "recordShortcut": "Click to record shortcut",
+    "recording": "Press keys… (Esc cancels, Backspace clears)",
+    "conflict_occupied": "Conflict: this combination is used by another app; no system hotkey was registered.",
+    "conflict_unsupported": "Conflict: this combination is not supported on this system.",
+    "unavailableEvent": "Plugin event unavailable: {id}",
+    "empty": "No shortcuts bound yet.",
+    "eventGroupHost": "Host actions",
+    "eventGroupWorkspace": "Workspace main window",
+    "eventGroupPlugin": "Plugins",
+    "events": {
+      "host_control_open": "Open Control Center",
+      "host_workshop_open": "Open CogX Workshop",
+      "workspace_tab_next": "Next tab",
+      "workspace_tab_previous": "Previous tab",
+      "workspace_tab_close": "Close current tab",
+      "workspace_sidebar_toggle": "Toggle sidebar",
+      "workspace_files_focus": "Focus file explorer",
+      "workspace_search_open": "Open workspace search"
+    }
   }
 }

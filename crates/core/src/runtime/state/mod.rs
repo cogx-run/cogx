@@ -21,6 +21,7 @@ pub mod notify;
 mod permissions;
 pub mod plugin_config;
 mod plugin_resources;
+mod shortcuts;
 mod solo;
 mod theme_schedule;
 mod tokens;
@@ -162,6 +163,8 @@ pub struct CoreRuntime {
     pub(crate) theme_preview_cache: crate::theme::ThemePreviewCache,
     /// 全局壁纸槽位存储（`~/.cogx_global/wallpaper.json`）。
     pub(crate) wallpaper_slots: Mutex<WallpaperSlotsStore>,
+    /// 全局快捷键绑定存储（`~/.cogx_global/shortcuts.json`）。
+    pub(crate) shortcuts: Mutex<crate::shortcut::ShortcutStore>,
     /// 插件实例启动代际计数器：每次启动/原地重启取新值。
     pub(crate) launch_counter: AtomicU64,
     /// Core 句柄弱引用：由 Core 线程装配，供运行时内部安排延迟任务。
@@ -171,12 +174,15 @@ pub struct CoreRuntime {
 impl CoreRuntime {
     /// 用配置构造 Core 运行时。
     pub fn new(config: CoreRuntimeConfig) -> Self {
-        let wallpaper_path = config
-            .settings
-            .path()
-            .parent()
+        let global_dir = config.settings.path().parent().map(Path::to_path_buf);
+        let wallpaper_path = global_dir
+            .as_ref()
             .map(|parent| parent.join("wallpaper.json"))
             .unwrap_or_else(|| PathBuf::from("wallpaper.json"));
+        let shortcuts_path = global_dir
+            .as_ref()
+            .map(|parent| parent.join("shortcuts.json"))
+            .unwrap_or_else(|| PathBuf::from("shortcuts.json"));
         Self {
             tokens: Mutex::new(config.tokens),
             connections: config.connections,
@@ -200,6 +206,7 @@ impl CoreRuntime {
             event_sink: config.event_sink,
             theme_preview_cache: crate::theme::ThemePreviewCache::default(),
             wallpaper_slots: Mutex::new(WallpaperSlotsStore::load(wallpaper_path)),
+            shortcuts: Mutex::new(crate::shortcut::ShortcutStore::load(shortcuts_path)),
             launch_counter: AtomicU64::new(0),
             self_handle: Mutex::new(None),
         }

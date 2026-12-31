@@ -45,6 +45,10 @@ TypeScript 插件可在控制中心 → 全局管理 → AI助手 页面点击�
         "icon": "./icon.png", // 仅插件目录内相对路径；非法忽略
         "defaultMode": "dock", // "dock" | "solo"；缺省 "dock"
         "navbar": false, // 默认是否显示导航栏；Weblet 缺省 true
+        "shortcuts": [
+          // 只声明事件与推荐键：global 进入控制中心快捷键管理下拉框，plugin 只在插件页面聚焦时生效
+          { "id": "toggle", "title": "开始 / 暂停", "scope": "global", "default": "Ctrl+Alt+T" }
+        ],
 
         "solo": {
           // 默认 360×480，最小 200×200
@@ -149,6 +153,12 @@ await cogx.window.toggleMaximize();   // { maximized, fullscreen }
 await cogx.window.toggleFullscreen(); // { maximized, fullscreen }
 await cogx.window.close();            // { ok: true }
 await cogx.window.getState();         // { maximized, fullscreen }
+
+// ---------- 快捷键：meta.shortcuts 声明事件，按 id 注册处理器 ----------
+const offShortcut = cogx.shortcuts.on("toggle", () => {}); // 返回取消订阅函数
+offShortcut();
+// global 事件由用户在控制中心「快捷键管理」绑定后经宿主触发；plugin 事件只在插件页面聚焦时由注入脚本匹配
+// meta.shortcuts: [{ id, title, scope: "global"|"plugin", default?: "Ctrl+Alt+T" }]
 
 // ---------- 通知 / 确认 / 外链 / 授权 ----------
 await cogx.notify({ title, body, data? });                       // 2s 内合并，15 次 / 分

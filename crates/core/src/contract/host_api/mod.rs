@@ -8,6 +8,10 @@ pub mod params;
 pub mod results;
 
 pub use super::wallpaper::WallpaperListResult;
+pub use crate::contract::shortcut::{
+    ShortcutBinding, ShortcutConflictView, ShortcutEventView, ShortcutListResult, ShortcutScope,
+    ShortcutUpdateParams,
+};
 pub use events::{
     HOST_EVENTS, HostEventSpec, HostEventSurface, HostRequest, NoParams, host_event, is_host_event,
 };

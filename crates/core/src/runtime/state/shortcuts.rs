@@ -1,0 +1,175 @@
+//! 快捷键运行时入口：事件目录汇总、绑定读写与插件全局事件分发。
+//!
+//! 绑定存储本身在 `crate::shortcut::ShortcutStore`；这里只做 Core 线程内的编排：
+//! 把静态事件表与已加载工作区中插件的全局快捷键声明合并成可绑定目录，
+//! 在更新时把当前目录与已保存行作为合法事件集合，并把插件全局事件推给运行中的实例。
+
+use std::collections::BTreeMap;
+
+use serde_json::json;
+
+use crate::CogxError;
+use crate::contract::PLUGIN_INTERNAL_SHORTCUT_EVENT;
+use crate::contract::PluginId;
+use crate::contract::PluginShortcutScope;
+use crate::contract::ShortcutBinding;
+use crate::contract::ShortcutEventView;
+use crate::contract::ShortcutListResult;
+use crate::contract::ShortcutScope;
+use crate::contract::ShortcutUpdateParams;
+use crate::contract::WorkspaceId;
+use crate::lock_recover;
+use crate::shortcut::plugin_event_id;
+use crate::shortcut::static_event_ids;
+use crate::shortcut::static_event_views;
+
+use super::CoreRuntime;
+
+impl CoreRuntime {
+    /// 快捷键加载阶段的警告文本，供启动日志记录。
+    pub fn shortcut_load_warning(&self) -> Option<String> {
+        lock_recover(&self.shortcuts)
+            .load_warning()
+            .map(str::to_string)
+    }
+
+    /// 可绑定事件目录：静态宿主动作 + 已加载工作区中插件声明的全局事件。
+    pub fn shortcut_events(&self) -> Vec<ShortcutEventView> {
+        let mut events = static_event_views();
+        let mut plugin_events: BTreeMap<String, ShortcutEventView> = BTreeMap::new();
+        {
+            let runtimes = self.workspace.runtimes();
+            for runtime in runtimes.values() {
+                for (plugin_id, scanned) in runtime.scanned_snapshot() {
+                    for shortcut in &scanned.meta.shortcuts {
+                        if shortcut.scope != PluginShortcutScope::Global {
+                            continue;
+                        }
+                        let id = plugin_event_id(plugin_id.as_str(), &shortcut.id);
+                        plugin_events
+                            .entry(id.clone())
+                            .or_insert_with(|| ShortcutEventView {
+                                id,
+                                scope: ShortcutScope::Global,
+                                group: "plugin".to_string(),
+                                title: shortcut.title.clone(),
+                                description: format!("来自插件 {} 的全局事件", scanned.meta.title),
+                                recommended: shortcut.default.clone(),
+                                plugin_id: Some(plugin_id.clone()),
+                                plugin_name: Some(scanned.meta.title.clone()),
+                                available: true,
+                            });
+                    }
+                }
+            }
+        }
+        events.extend(plugin_events.into_values());
+        events
+    }
+
+    /// 当前启用的全局快捷键行，供宿主注册系统热键。
+    pub fn shortcut_global_bindings(&self) -> Vec<ShortcutBinding> {
+        lock_recover(&self.shortcuts).enabled_global()
+    }
+
+    /// 读取当前绑定与事件目录；冲突状态由宿主处理器按运行时结果补充。
+    pub fn shortcut_list(&self) -> ShortcutListResult {
+        let events = self.shortcut_events();
+        let store = lock_recover(&self.shortcuts);
+        ShortcutListResult {
+            global: store.global(),
+            in_app: store.in_app(),
+            events,
+            conflicts: Vec::new(),
+        }
+    }
+
+    /// 保存快捷键绑定：校验通过并写盘后返回最新列表。
+    pub fn shortcut_update(
+        &self,
+        params: ShortcutUpdateParams,
+    ) -> anyhow::Result<ShortcutListResult> {
+        let events = self.shortcut_events();
+        let mut allowed_global = static_event_ids(ShortcutScope::Global);
+        let allowed_in_app = static_event_ids(ShortcutScope::InApp);
+        for event in &events {
+            if event.scope == ShortcutScope::Global {
+                allowed_global.insert(event.id.clone());
+            }
+        }
+        // 已保存的插件全局事件即使声明它的插件当前未加载，也允许原样保存，避免编辑别的行时丢失绑定。
+        {
+            let store = lock_recover(&self.shortcuts);
+            for binding in store.global() {
+                for id in binding.events {
+                    if id.starts_with("plugin:") {
+                        allowed_global.insert(id);
+                    }
+                }
+            }
+        }
+        {
+            let store = lock_recover(&self.shortcuts);
+            store.update(
+                params.global,
+                params.in_app,
+                &allowed_global,
+                &allowed_in_app,
+            )?;
+        }
+        Ok(self.shortcut_list())
+    }
+
+    /// 恢复默认快捷键绑定并返回最新列表。
+    pub fn shortcut_reset(&self) -> anyhow::Result<ShortcutListResult> {
+        {
+            let store = lock_recover(&self.shortcuts);
+            store.reset()?;
+        }
+        Ok(self.shortcut_list())
+    }
+
+    /// 把插件全局事件分发给该插件当前运行的全部实例，返回送达的实例数。
+    pub fn trigger_plugin_shortcut(&self, action_id: &str) -> anyhow::Result<u32> {
+        let Some(rest) = action_id.strip_prefix("plugin:") else {
+            return Err(CogxError::invalid_argument("not a plugin shortcut event").into());
+        };
+        let Some((plugin_id_raw, shortcut_id)) = rest.rsplit_once(':') else {
+            return Err(CogxError::invalid_argument("invalid plugin shortcut event id").into());
+        };
+        if shortcut_id.is_empty() {
+            return Err(CogxError::invalid_argument("plugin shortcut id is empty").into());
+        }
+        let plugin_id = PluginId::parse(plugin_id_raw)
+            .map_err(|_| CogxError::invalid_argument("invalid plugin id in shortcut event"))?;
+        let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
+        {
+            let tokens = lock_recover(&self.tokens);
+            for entry in tokens.plugin_instances() {
+                if entry.plugin_id().as_ref() != Some(&plugin_id) {
+                    continue;
+                }
+                let Some(workspace_id) = entry.workspace_id().cloned() else {
+                    continue;
+                };
+                let Some(entry_plugin_id) = entry.plugin_id() else {
+                    continue;
+                };
+                let pair = (workspace_id, entry_plugin_id);
+                if !targets.contains(&pair) {
+                    targets.push(pair);
+                }
+            }
+        }
+        let delivered = targets.len() as u32;
+        for (workspace_id, plugin_id) in targets {
+            self.push_plugin_event_to_instance(
+                &workspace_id,
+                &plugin_id,
+                PLUGIN_INTERNAL_SHORTCUT_EVENT,
+                json!({ "id": shortcut_id }),
+            );
+        }
+        Ok(delivered)
+    }
+}

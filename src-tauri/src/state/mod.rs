@@ -99,6 +99,8 @@ pub struct ServerState {
     pub(crate) invalid_frame_logs: Mutex<InvalidFrameLimiter>,
     /// 控制中心主题上下文：控制中心切域时由前端上报，主题推送按它选择主题来源。
     pub(crate) control_theme_context: Arc<Mutex<ControlThemeContext>>,
+    /// 全局快捷键运行时冲突：保存合法但系统注册失败的行。
+    pub(crate) shortcut_conflicts: Mutex<Vec<cogx_core::contract::ShortcutConflictView>>,
 }
 
 impl ServerState {
@@ -142,6 +144,20 @@ impl ServerState {
     pub fn take_startup_notice(&self) -> Option<String> {
         let mut guard = lock_recover(&self.startup_notice);
         guard.take()
+    }
+
+    /// 读取全局快捷键运行时冲突状态快照。
+    pub(crate) fn shortcut_conflicts(&self) -> Vec<cogx_core::contract::ShortcutConflictView> {
+        lock_recover(&self.shortcut_conflicts).clone()
+    }
+
+    /// 替换全局快捷键运行时冲突状态。
+    pub(crate) fn set_shortcut_conflicts(
+        &self,
+        conflicts: Vec<cogx_core::contract::ShortcutConflictView>,
+    ) {
+        let mut guard = lock_recover(&self.shortcut_conflicts);
+        *guard = conflicts;
     }
 
     /// 记录一条非法帧日志；同一事件 60 秒窗口内只落盘首条，窗口切换时补上被抑制条数。

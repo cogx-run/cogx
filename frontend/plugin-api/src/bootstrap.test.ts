@@ -20,6 +20,7 @@ const metaKeyMap: Record<keyof PluginMeta, keyof CogxMeta> = {
   weblet: "weblet",
   permissions: "permissions",
   config: "config",
+  shortcuts: "shortcuts",
 };
 
 const validInstance = {
@@ -55,6 +56,7 @@ const validMeta = {
     csp: { static: null },
   },
   config: {},
+  shortcuts: [],
 };
 
 const validRaw = JSON.stringify({

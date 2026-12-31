@@ -27,6 +27,7 @@ mod permission;
 mod plugin;
 mod preset;
 mod settings;
+mod shortcut;
 mod source;
 mod system;
 mod theme;
@@ -226,6 +227,11 @@ async fn dispatch_host_request(
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
         HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,
+        HostRequest::ShortcutList(_) => shortcut::handle_shortcut_list(state).await,
+        HostRequest::ShortcutUpdate(parsed) => {
+            shortcut::handle_shortcut_update(state, parsed).await
+        }
+        HostRequest::ShortcutReset(_) => shortcut::handle_shortcut_reset(state).await,
         HostRequest::DialogPickDirectory(parsed) => {
             dialog::handle_dialog_pick_directory(state, parsed).await
         }

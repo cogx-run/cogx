@@ -51,6 +51,7 @@ const entriesByDir = ref<{ [path: string]: WorkspaceFileEntry[] }>({});
 const expanded = ref<{ [path: string]: boolean }>({});
 const loadingDirs = ref<{ [path: string]: boolean }>({});
 const truncatedDirs = ref<{ [path: string]: boolean }>({});
+const rootEl = ref<HTMLElement | null>(null);
 const rootLoading = ref(false);
 const error = ref<string | null>(null);
 // 创建文件弹窗状态：目标目录（空串表示工作区根）、输入的文件名、错误提示与提交中标记。
@@ -286,11 +287,21 @@ onMounted(() => {
   void refresh();
 });
 
-defineExpose({ refresh, rootLoading });
+// 把键盘焦点移到资源管理器根节点，供应用内快捷键「聚焦文件列表」使用。
+function focus(): void {
+  rootEl.value?.focus();
+}
+
+defineExpose({ refresh, rootLoading, focus });
 </script>
 
 <template>
-  <div class="cogx-workspace-explorer flex h-full min-h-0 flex-col" data-cogx-explorer>
+  <div
+    ref="rootEl"
+    class="cogx-workspace-explorer flex h-full min-h-0 flex-col outline-none"
+    data-cogx-explorer
+    tabindex="-1"
+  >
     <p
       v-if="error !== null"
       class="cogx-workspace-explorer__error cogx-selectable px-2 py-1 text-xs text-destructive"

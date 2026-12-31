@@ -56,6 +56,25 @@ export interface CogxInstance {
   readonly auth: CogxAuth;
 }
 
+/** 插件快捷键作用域：`global` 进入控制中心快捷键管理，`plugin` 只在插件页面聚焦时生效。 */
+export type PluginShortcutScope = "global" | "plugin";
+
+/** 插件在 `#cogx-meta` 的 `shortcuts` 中声明的一项快捷键事件。 */
+export interface PluginShortcutMeta {
+  readonly id: string;
+  readonly title: string;
+  readonly scope: PluginShortcutScope;
+  readonly default: string | null;
+}
+
+/** 快捷键事件处理器：同步或异步执行，单个处理器异常不影响其它订阅。 */
+export type ShortcutHandler = () => void | Promise<void>;
+
+/** `cogx.shortcuts`：按 `meta.shortcuts` 声明的 id 注册处理器，返回取消订阅函数。 */
+export interface ShortcutsApi {
+  on(id: string, handler: ShortcutHandler): () => void;
+}
+
 /** `cogx.meta` 的合并降级元数据快照（只读）。 */
 export interface CogxMeta {
   title: string;
@@ -88,6 +107,7 @@ export interface CogxMeta {
     };
   };
   config: Record<string, unknown>;
+  shortcuts: readonly PluginShortcutMeta[];
 }
 
 /** 文件列表条目：目录项的大小与修改时间为 null。 */
@@ -328,6 +348,7 @@ export interface Cogx {
   readonly confirm: (options: ConfirmOptions) => Promise<{ confirmed: boolean }>;
   readonly openUrl: (options: OpenUrlOptions) => Promise<{ ok: true }>;
   readonly requestAuth: () => Promise<{ ok: true }>;
+  readonly shortcuts: ShortcutsApi;
   readonly on: EventsApi["on"];
   readonly off: EventsApi["off"];
   readonly emit: EventsApi["emit"];

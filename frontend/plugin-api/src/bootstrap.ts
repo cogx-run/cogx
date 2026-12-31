@@ -175,5 +175,15 @@ export function toCogxMeta(bootstrap: PluginBootstrap): CogxMeta {
       }),
     }),
     config: { ...meta.config },
+    shortcuts: Object.freeze(
+      (Array.isArray(meta.shortcuts) ? meta.shortcuts : []).map((item) =>
+        Object.freeze({
+          id: item.id,
+          title: item.title,
+          scope: item.scope === "global" ? "global" : "plugin",
+          default: item.default ?? null,
+        }),
+      ),
+    ),
   };
 }

@@ -44,6 +44,7 @@ import ShellTabs from "@src/components/shell/ShellTabs.vue";
 import SidebarSection from "@src/components/shell/SidebarSection.vue";
 import type { ShellTab } from "@src/components/shell/types";
 import { useSidebarPreference } from "@src/components/shell/useSidebarPreference";
+import { useHotkeys } from "@src/ui/use-hotkeys";
 import FileContextMenu from "@src/components/workspace/FileContextMenu.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 import WorkspaceRail from "@src/components/workspace/WorkspaceRail.vue";
@@ -71,7 +72,11 @@ const searchOpen = ref(false);
 const workspaceName = ref(props.workspaceId);
 const dockCollapsed = ref(false);
 const filesCollapsed = ref(false);
-const explorerRef = ref<{ refresh: () => Promise<void>; rootLoading: boolean } | null>(null);
+const explorerRef = ref<{
+  refresh: () => Promise<void>;
+  rootLoading: boolean;
+  focus: () => void;
+} | null>(null);
 
 function pluginById(pluginId: string): PluginViewModel | null {
   return findPluginById(plugins.value, pluginId);
@@ -508,6 +513,47 @@ function refreshExplorer(): void {
 async function focusPresetTab(_presetId: string): Promise<void> {
   await store.refreshPresets();
 }
+
+// 应用内快捷键：标签切换/关闭、侧栏开关、聚焦文件列表与工作区搜索。
+useHotkeys(props.client, {
+  "workspace.tab.next": () => {
+    const list = tabs.value;
+    if (list.length === 0) {
+      return;
+    }
+    const index = list.findIndex((tab) => tab.tab_id === activeTabId.value);
+    const next = list[(index + 1) % list.length];
+    if (next !== undefined && next.tab_id !== activeTabId.value) {
+      activateTab(next.tab_id);
+    }
+  },
+  "workspace.tab.previous": () => {
+    const list = tabs.value;
+    if (list.length === 0) {
+      return;
+    }
+    const index = list.findIndex((tab) => tab.tab_id === activeTabId.value);
+    const previous = list[(index - 1 + list.length) % list.length];
+    if (previous !== undefined && previous.tab_id !== activeTabId.value) {
+      activateTab(previous.tab_id);
+    }
+  },
+  "workspace.tab.close": () => {
+    const active = activeTabId.value;
+    if (active !== null) {
+      void tabsController.close(active).catch(reportError);
+    }
+  },
+  "workspace.sidebar.toggle": () => {
+    handleSidebarCollapsed(!sidebarCollapsed.value);
+  },
+  "workspace.files.focus": () => {
+    explorerRef.value?.focus();
+  },
+  "workspace.search.open": () => {
+    searchOpen.value = true;
+  },
+});
 
 props.client.onPush("language.changed", () => {
   notice.value = null;

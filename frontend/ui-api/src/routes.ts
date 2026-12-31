@@ -175,6 +175,11 @@ export const routes = {
     copy_prompt: "helper.copy_prompt",
     download_types: "helper.download_types",
   },
+  shortcut: {
+    list: "shortcut.list",
+    update: "shortcut.update",
+    reset: "shortcut.reset",
+  },
   dock: {
     get: "dock.get",
     save: "dock.save",

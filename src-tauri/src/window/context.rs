@@ -32,6 +32,8 @@ pub struct WindowContext {
     preset_generation_counter: AtomicU64,
     /// 关闭中旧 Solo 窗口销毁后需要补建的窗口请求：标签 -> (端口, 请求)。
     pending_solo_opens: Mutex<HashMap<String, (u16, solo::SoloOpenRequest)>>,
+    /// 当前已注册的全局快捷键：系统热键 id -> 触发的事件标识列表。
+    global_shortcuts: Mutex<Vec<(u32, Vec<String>)>>,
 }
 
 impl WindowContext {
@@ -46,6 +48,7 @@ impl WindowContext {
             preset_generations: Mutex::new(HashMap::new()),
             preset_generation_counter: AtomicU64::new(0),
             pending_solo_opens: Mutex::new(HashMap::new()),
+            global_shortcuts: Mutex::new(Vec::new()),
         }
     }
 
@@ -109,6 +112,22 @@ impl WindowContext {
     ) {
         let mut guard = cogx_core::lock_recover(&self.pending_solo_opens);
         guard.insert(label.to_string(), (port, request));
+    }
+
+    /// 记录当前已注册的全局快捷键与对应事件列表；由快捷键同步流程整体替换。
+    pub(crate) fn set_global_shortcuts(&self, entries: Vec<(u32, Vec<String>)>) {
+        let mut guard = cogx_core::lock_recover(&self.global_shortcuts);
+        *guard = entries;
+    }
+
+    /// 按系统热键 id 查当前应触发的事件列表；未注册时返回空列表。
+    pub(crate) fn global_shortcut_events(&self, hotkey_id: u32) -> Vec<String> {
+        let guard = cogx_core::lock_recover(&self.global_shortcuts);
+        guard
+            .iter()
+            .find(|(id, _)| *id == hotkey_id)
+            .map(|(_, events)| events.clone())
+            .unwrap_or_default()
     }
 
     /// 取出并移除指定标签的待补建 Solo 请求。

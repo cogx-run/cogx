@@ -5,6 +5,7 @@ pub mod ipc;
 pub mod platform;
 pub mod reload;
 pub mod server;
+pub mod shortcut;
 pub mod state;
 pub mod tray;
 pub mod window;
@@ -39,6 +40,13 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    shortcut::handle_global_shortcut(app, shortcut, event);
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![ipc::cogx_ipc, ipc::cogx_ipc_open])
         .setup(|app| {
             // 启动早期界面语言：优先 settings.json 已保存语言，否则按系统 locale 兜底。
@@ -143,6 +151,14 @@ pub fn run() {
             }
             spawn_window_dispatcher(runtime.handle(), app.handle().clone(), window_receiver);
             spawn_tray_refresher(runtime.handle(), app.handle().clone());
+            // 全局快捷键在事件循环启动后异步注册，避免启动阶段阻塞主线程。
+            let shortcut_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                crate::shortcut::sync_global_shortcuts(&shortcut_app);
+                if let Some(context) = shortcut_app.try_state::<window::WindowContext>() {
+                    crate::shortcut::broadcast_shortcut_changed(&context.server);
+                }
+            });
             // 故障通知切回主线程弹故障窗，由用户选择重启、终止或按误报忽略。
             if let Some(mut faults) = server.take_faults() {
                 let fault_app = app.handle().clone();

@@ -86,6 +86,7 @@ function createBootstrap(): PluginBootstrap {
       weblet: null,
       permissions: { network: [], workspace: [], csp: { static: null } },
       config: {},
+      shortcuts: [],
     },
     language: "zh-cn",
     auth: {

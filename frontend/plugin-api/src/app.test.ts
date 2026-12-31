@@ -89,6 +89,7 @@ function createBootstrap(): PluginBootstrap {
       weblet: null,
       permissions: { network: [], workspace: [], csp: { static: null } },
       config: { key: "value" },
+      shortcuts: [],
     },
     language: "zh-cn",
     auth: {
@@ -125,6 +126,7 @@ describe("createCogxWindow", () => {
     expect(Object.isFrozen(services.cogx.plugin)).toBe(true);
     expect(Object.isFrozen(services.cogx.timer)).toBe(true);
     expect(Object.isFrozen(services.cogx.window)).toBe(true);
+    expect(Object.isFrozen(services.cogx.shortcuts)).toBe(true);
     expect(Object.keys(services.cogx).sort()).toEqual([
       "config",
       "confirm",
@@ -138,6 +140,7 @@ describe("createCogxWindow", () => {
       "openUrl",
       "plugin",
       "requestAuth",
+      "shortcuts",
       "storage",
       "timer",
       "window",

@@ -27,6 +27,7 @@ pub mod rate_limit;
 pub mod residual;
 pub mod runtime;
 pub mod settings;
+pub mod shortcut;
 pub mod source;
 pub mod storage;
 pub mod text;

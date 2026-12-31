@@ -32,9 +32,11 @@ pub const HOST_EVENT_THEME_LINKS: &str = "theme.links_changed";
 pub const HOST_EVENT_DEVELOPER_MODE_CHANGED: &str = "developer_mode.changed";
 /// 工作区标签页变化事件名；负载 `{ workspace_id, tabs, active_tab_id }`。
 pub const HOST_EVENT_WORKSPACE_TABS: &str = "tab.changed";
+/// 快捷键绑定或冲突状态变化事件名；负载为完整 `ShortcutListResult`。
+pub const HOST_EVENT_SHORTCUT_CHANGED: &str = "shortcut.changed";
 
 /// 宿主 ui-api 可接收的全部推送事件名。
-pub const HOST_PUSH_EVENTS: [&str; 14] = [
+pub const HOST_PUSH_EVENTS: [&str; 15] = [
     HOST_EVENT_WORKSPACES_CHANGED,
     HOST_EVENT_PLUGINS_CHANGED,
     HOST_EVENT_PRESETS_CHANGED,
@@ -49,6 +51,7 @@ pub const HOST_PUSH_EVENTS: [&str; 14] = [
     HOST_EVENT_THEME_LINKS,
     HOST_EVENT_DEVELOPER_MODE_CHANGED,
     HOST_EVENT_WORKSPACE_TABS,
+    HOST_EVENT_SHORTCUT_CHANGED,
 ];
 
 /// 插件内部保留事件名：注入脚本消费，不投递给插件订阅。
@@ -60,6 +63,7 @@ pub const PLUGIN_INTERNAL_THEME_EVENT: &str = "_cogx_theme";
 pub const PLUGIN_INTERNAL_TIMER_EVENT: &str = "_cogx_timer";
 pub const PLUGIN_INTERNAL_CONFIG_EVENT: &str = "_cogx_config";
 pub const PLUGIN_INTERNAL_DEVELOPER_EVENT: &str = "_cogx_developer";
+pub const PLUGIN_INTERNAL_SHORTCUT_EVENT: &str = "_cogx_shortcut";
 
 /// 插件不能通过 `events.emit` 发送的保留事件名。
 pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
@@ -77,6 +81,7 @@ mod tests {
     use super::PLUGIN_INTERNAL_INJECT_EVENT;
     use super::PLUGIN_INTERNAL_NAVBAR_EVENT;
     use super::PLUGIN_INTERNAL_RELOAD_EVENT;
+    use super::PLUGIN_INTERNAL_SHORTCUT_EVENT;
     use super::PLUGIN_INTERNAL_THEME_EVENT;
     use super::PLUGIN_INTERNAL_TIMER_EVENT;
     use super::PLUGIN_RESERVED_EVENTS;
@@ -121,6 +126,9 @@ mod tests {
         ));
         output.push_str(&format!(
             "export const PLUGIN_INTERNAL_DEVELOPER_EVENT = \"{PLUGIN_INTERNAL_DEVELOPER_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_INTERNAL_SHORTCUT_EVENT = \"{PLUGIN_INTERNAL_SHORTCUT_EVENT}\";\n"
         ));
         output.push_str("export const PLUGIN_RESERVED_EVENTS = [\n");
         for event in PLUGIN_RESERVED_EVENTS {

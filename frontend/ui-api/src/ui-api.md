@@ -351,6 +351,19 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 返回：`{ path, bytes }`；`path` 为保存后的完整路径，`bytes` 为写入字节数。
   - 行为：读取随包资源 `plugin-api/cogx.d.ts`（发布态由启动解压落到 `~/.cogx_global/assets/plugin-api/cogx.d.ts`，开发态直接读仓库 `assets/`），由平台能力层解析当前用户下载目录（主目录下 `Downloads`，不存在时自动创建），写入同名文件 `cogx.d.ts` 并直接覆盖已有文件；成功后写 `helper.download_types` 系统日志（`SAVED`，记录字节数与保存路径）；随包声明缺失或写入失败返回 `INTERNAL`。
 
+### shortcut
+
+- `shortcut.list()`
+  - 入参：无。
+  - 返回：`{ global: ShortcutBinding[], in_app: ShortcutBinding[], events: ShortcutEventView[], conflicts: ShortcutConflictView[] }`；`ShortcutBinding` 为 `{ accelerator, events, enabled }`，`events` 为该快捷键同时触发的事件标识列表；`events` 为可绑定事件目录，每项含 `id`、`scope`（`global` / `in_app`）、`group`（`host` / `workspace` / `plugin`）、`title`、`description`、`recommended`、`plugin_id`、`plugin_name`、`available`；`conflicts` 为运行时全局热键注册失败状态 `{ accelerator, reason }`。
+  - 行为：读取 `~/.cogx_global/shortcuts.json` 当前绑定、Rust 静态事件目录与当前已加载工作区中插件声明的全局事件。
+- `shortcut.update({ global?, in_app? })`
+  - 入参：两组绑定行均可选，至少传一组；每行 `{ accelerator, events, enabled }`。
+  - 行为：校验组合键格式（修饰键 + 合法键名）、全局行必须含修饰键、拒绝系统保留组合与同组重复组合键、`events` 必须存在于对应作用域目录；先写盘再返回最新 `ShortcutListResult`；全局行变化后重新注册/注销系统热键并把注册失败写入 `conflicts`；成功后推送 `shortcut.changed`。
+- `shortcut.reset()`
+  - 入参：无。
+  - 行为：全局行清空、应用内行恢复工作区主窗预置默认值，写盘并重新同步系统热键，返回最新列表并推送 `shortcut.changed`。
+
 ### window
 
 宿主窗口自绘标题栏使用的窗口控制；作用于调用方当前窗口，`window.open_devtools` 可指定目标窗口。
@@ -658,6 +671,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 - `tab.changed`：工作区标签页快照变化，`data` 为 `{ workspace_id, tabs: WorkspaceTabView[], active_tab_id }`；由 Rust 在工作区标签打开/关闭/激活时推送，工作区标签页模块按 `workspace_id` 过滤后直接替换本地标签状态，不再由前端自行维护标签列表。
 - `theme.changed`：主题选择变化，`data` 为 `{ workspace_id, theme }`；按 `workspace_id` 投递给控制中心与对应工作区窗口，供需要按主题刷新数据的页面使用。
 - `theme.links_changed`：Rust 主动推送的宿主窗口主题样式链接，`data` 为 `{ links: string[] }`；按窗口类型与所属工作区分别投递：控制中心使用 Rust 维护的主题上下文（`view.open_control_settings` 会先把上下文切到目标工作区，控制中心初始 HTML 与推送都按该上下文取主题，`view.theme_context` 即使上下文未变也会补推一次），其它窗口使用自身工作区；前端只替换 `link[name="cogx-theme"]`，不刷新页面。
+- `shortcut.changed`：快捷键绑定或冲突状态变化，`data` 为完整 `ShortcutListResult`（与 `shortcut.list()` 返回一致）；全部宿主窗口接收，工作区主窗据此替换本地应用内绑定表，快捷键管理页据此刷新列表。
 - `developer_mode.changed`：开发者模式开关变化，`data` 为 `{ enabled }`；全部宿主窗口接收，用于显示或隐藏开发者工具栏。
 - `import.progress`：导入进度，`data` 为 `{ staging_id, phase, current, total }`；`phase` 取值 `copying`（目录复制，按文件数）、`extracting`（解压，按字节）、`importing`（导入，按候选资源数）；由导入相关页面监听处理。
 - `view.settings_requested`：控制中心设置面板定位请求，`data` 为 `{ workspace_id, plugin_id, preset_id, panel }`；由控制中心 `store` 在启动时直接订阅处理：`panel = "workshop-home"` 时切到 CogX 工坊首页；否则按跳转表切到目标工作区并打开对应设置页，带 `plugin_id` 时切到插件管理页并在列表刷新后打开该插件的独立详情窗口，带 `preset_id` 时打开分屏预设页并高亮定位，避免页面尚未挂载时丢失早期推送。
@@ -685,7 +699,7 @@ TS 客户端统一封装在 `api.import` 命名空间下：
 
 新契约在 `crates/core/src/contract/` 中定义并由 ts-rs 生成到 `frontend/shared/types`；Rust 字段与 TS 接口同名同义，不做二次转换。Host API 请求参数集中在 `crates/core/src/contract/host_api/params/`（workspace/data/plugin 在 `host_api/params.rs`，集合查询在 `params/lists.rs`，权限/备份/日志/缓存/设置/系统/源/回收站/预设/插件坞在 `params/resources.rs`，启动器在 `params/launcher.rs`，主题与 UI 在 `params/theme.rs`，壁纸在 `params/wallpaper.rs`，对话框与弹窗回调在 `params/dialog.rs`，窗口在 `params/window.rs`）；响应契约集中在 `host_api/results/`（`mod.rs` 与 `lists.rs`），单条资源响应直接返回资源本体，已有视图类型直接复用。`events.ts`、`host_events.ts`、`methods.ts` 与 `limits.ts` 由 Rust 契约生成，ui-api 与 plugin-api 直接引用；`host_events.ts` 同时提供 `HostEventMap` 与事件名清单。ui-api 不手写 wire 响应形状，也没有参数转换层：`host-method-map.ts` 是 `HostEventMap` 的兼容别名，`routes.ts` 声明两段式域路由表并推导 `HostApi`（`coverage.test.ts` 校验其与 `HOST_EVENT_NAMES` 完全一致），`host.ts` 递归装配方法，`client.ts` 提供类型化 `emit` / `on`，`import-upload.ts` 封装导入 HTTP 上传；不再有 `api/*.ts` 包装层与 `host-types.ts`。
 
-- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`AutostartResult`、`SystemProxyResult`、`CacheCleanResult`、`DataCleanupResult`、`DataClearSiteDataResult`、`WindowStateResult`、`WorkspaceCollectionResult`（`items`）、`PluginWindowResult`（`state` + `instance`）、`BackupDeleteResult`、`BackupRestoreResult`、`TrashEmptyResult`、`WorkspacePathCheckResult`、`LogFilterOptionsResult`、`PermissionEntriesResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`。
+- 通用响应：`OkResult`、`RemovedResult`、`ResolvedResult`、`AutostartResult`、`SystemProxyResult`、`CacheCleanResult`、`DataCleanupResult`、`DataClearSiteDataResult`、`WindowStateResult`、`WorkspaceCollectionResult`（`items`）、`PluginWindowResult`（`state` + `instance`）、`BackupDeleteResult`、`BackupRestoreResult`、`TrashEmptyResult`、`WorkspacePathCheckResult`、`LogFilterOptionsResult`、`PermissionEntriesResult`、`ImportPrepareResult`、`ImportCommitResult`、`ImportFromPathsResult`、`ImportClipboardResult`、`DialogPickDirectoryResult`、`DialogPickFilesResult`、`HelperDocsResult`、`HelperCopyResult`、`HelperDocView`、`ShortcutBinding`、`ShortcutEventView`、`ShortcutConflictView`、`ShortcutListResult`。
 - 列表响应：`WorkspaceListResult`、`DataResidualsResult`、`PluginListResult`、`PluginInstanceListResult`、`BackupListResult`、`PresetListResult`、`PermissionListResult`、`MountSourceListResult`、`ThemeListResult`、`UiListResult`、`LauncherListResult`、`WallpaperListResult`、`WorkspaceFileListResult`、`WorkspaceFileSearchResult`、`WorkspaceTabsResult`、`LogQueryResult`、`TrashListView`、`CacheListView`；统一以 `items` 承载当前页数组，分页元数据与域内元数据作为同级字段。
 - 单条资源响应：`WorkspaceView`、`PluginView`、`PluginConfig`、`PresetView`、`ThemeView`、`ThemeScheduleConfig`、`MountSourceView`、`AuthRecord`、`TrashEntryView`、`LauncherView`、`RunningPluginView`、`DockConfig`、`GlobalSettings`、`WorkspaceDataView` 直接返回本体；`PluginDetailView`、`ThemeDetailView`、`UiDetailView` 保留资源加 `readme` 的详情结构。
 - 复用视图：`PluginDetailView`、`ThemeDetailView`、`UiDetailView`、`TrashListView`、`LogQueryResult`、`LogExportResult`、`LogCleanupResult`、`CacheListView`、`BackupCleanupResult`。

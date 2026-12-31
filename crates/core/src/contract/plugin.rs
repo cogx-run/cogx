@@ -112,6 +112,34 @@ pub struct PluginPermissions {
     pub csp: CspPermissions,
 }
 
+/// 插件快捷键作用域：全局事件进入快捷键管理下拉框，局部事件只在插件页面聚焦时匹配。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PluginShortcutScope {
+    /// 插件局部快捷键：注入脚本在插件页面内监听默认键并回调处理器。
+    #[default]
+    Plugin,
+    /// 全局事件：由用户在控制中心绑定系统热键后经宿主分发。
+    Global,
+}
+
+/// 插件在 `#cogx-meta` 的 `shortcuts` 中声明的一项快捷键事件。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginShortcutMeta {
+    /// 插件内唯一的事件标识，小写字母、数字、连字符与下划线。
+    pub id: String,
+    /// 展示标题，缺省为 id。
+    pub title: String,
+    /// 作用域：`plugin`（默认）或 `global`。
+    #[serde(default)]
+    pub scope: PluginShortcutScope,
+    /// 推荐快捷键，格式不合法的项不提供默认值。
+    #[serde(default)]
+    pub default: Option<String>,
+}
+
 /// `index.html` 合并降级后的只读元数据，扫描时生成并存入内存缓存。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -141,6 +169,9 @@ pub struct PluginMeta {
     /// 配置 schema（JSON Schema 子集），驱动控制中心生成配置表单。
     #[ts(type = "Record<string, unknown>")]
     pub config: Value,
+    /// 快捷键声明：插件只声明事件与推荐键，用户绑定后由宿主分发。
+    #[serde(default)]
+    pub shortcuts: Vec<PluginShortcutMeta>,
 }
 
 impl PluginMeta {
@@ -283,6 +314,7 @@ mod tests {
             },
             permissions: PluginPermissions::default(),
             config: serde_json::json!({}),
+            shortcuts: Vec::new(),
         }
     }
 

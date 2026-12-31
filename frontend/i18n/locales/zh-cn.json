@@ -79,7 +79,8 @@
     "wallpaperMode": "壁纸模式",
     "launchers": "程序启动器",
     "proxy": "网络代理",
-    "files": "打开方式"
+    "files": "打开方式",
+    "shortcuts": "快捷键管理"
   },
   "switcher": {
     "global": "全局管理",
@@ -1213,5 +1214,41 @@
     "kindPreset": "分屏预设",
     "start": "启动壁纸",
     "stop": "停止壁纸"
+  },
+  "shortcuts": {
+    "title": "快捷键管理",
+    "desc": "绑定全局与应用内快捷键；全局快捷键由宿主在系统层注册，应用内快捷键只在对应宿主窗口聚焦时生效。",
+    "globalTitle": "全局快捷键",
+    "globalDesc": "系统级生效：按下组合键时先交给 CogX，其它软件收不到该按键；不预置默认键，推荐值仅作占位提示，保存后才生效。",
+    "inAppTitle": "应用内快捷键",
+    "inAppDesc": "只在工作区主窗聚焦时生效；已预置常用快捷键，可改绑、清空或恢复默认。",
+    "addRow": "添加一行",
+    "removeRow": "删除",
+    "save": "保存",
+    "reset": "恢复默认",
+    "saved": "快捷键已保存并生效。",
+    "resetDone": "已恢复默认快捷键。",
+    "saveFailed": "保存失败",
+    "selectEvents": "选择事件（可多选）",
+    "noEvents": "未选择事件",
+    "recordShortcut": "点击录制快捷键",
+    "recording": "请按下组合键…（Esc 取消，Backspace 清除）",
+    "conflict_occupied": "冲突：该组合键已被其它软件占用，未注册系统热键。",
+    "conflict_unsupported": "冲突：当前系统不支持该组合键。",
+    "unavailableEvent": "插件事件不可用：{id}",
+    "empty": "还没有绑定快捷键。",
+    "eventGroupHost": "宿主动作",
+    "eventGroupWorkspace": "工作区主窗",
+    "eventGroupPlugin": "插件",
+    "events": {
+      "host_control_open": "打开控制中心",
+      "host_workshop_open": "打开 CogX 工坊",
+      "workspace_tab_next": "下一个标签",
+      "workspace_tab_previous": "上一个标签",
+      "workspace_tab_close": "关闭当前标签",
+      "workspace_sidebar_toggle": "展开 / 收起侧栏",
+      "workspace_files_focus": "聚焦文件列表",
+      "workspace_search_open": "打开工作区搜索"
+    }
   }
 }

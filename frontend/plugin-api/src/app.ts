@@ -9,6 +9,7 @@ import { toCogxInstance, toCogxMeta } from "@src/bootstrap";
 import { createConfigState } from "@src/config";
 import { createLanguageState } from "@src/language";
 import { createEventsApi } from "@src/api/events";
+import { createShortcutsRuntime } from "@src/api/shortcuts";
 import type { EventsRuntime } from "@src/api/events";
 import { createFetch } from "@src/api/fetch";
 import type { LocalFetchHandler } from "@src/api/fetch";
@@ -93,6 +94,7 @@ export function createCogxWindow(
   developerToolbar?.setEnabled(bootstrap.developer_mode);
   const events = createEventsApi(transport);
   const timers = createTimerApi(transport);
+  const shortcuts = createShortcutsRuntime(bootstrap.meta.shortcuts ?? []);
   const language = createLanguageState(bootstrap.language);
   const auth = createAuthState(bootstrap.auth);
   const config = createConfigState(bootstrap.config);
@@ -114,6 +116,9 @@ export function createCogxWindow(
     }
     // 定时回调与内部保留事件先消费，再交给插件业务订阅。
     if (timers.dispatchPush(frame)) {
+      return;
+    }
+    if (shortcuts.handlePush(frame.event, frame.data)) {
       return;
     }
     if (internal.handlePush(frame, payload)) {
@@ -152,6 +157,7 @@ export function createCogxWindow(
     confirm: notifyApi.confirm,
     openUrl: openUrlApi.openUrl,
     requestAuth: authApi.requestAuth,
+    shortcuts: Object.freeze({ on: shortcuts.on }),
     on: events.on,
     off: events.off,
     emit: events.emit,

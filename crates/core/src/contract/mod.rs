@@ -23,6 +23,7 @@ pub mod paging;
 pub mod plugin;
 pub mod plugin_events;
 pub mod preset;
+pub mod shortcut;
 pub mod source;
 pub mod state;
 pub mod theme;
@@ -53,11 +54,12 @@ pub use events::{
     HOST_EVENT_DEVELOPER_MODE_CHANGED, HOST_EVENT_DOCK_CHANGED, HOST_EVENT_IMPORT_PROGRESS,
     HOST_EVENT_LANGUAGE_CHANGED, HOST_EVENT_PERMISSIONS_CHANGED, HOST_EVENT_PLUGIN_RATE_LIMIT,
     HOST_EVENT_PLUGINS_CHANGED, HOST_EVENT_PRESET_FOCUS, HOST_EVENT_PRESETS_CHANGED,
-    HOST_EVENT_SETTINGS_OPEN, HOST_EVENT_THEME_CHANGED, HOST_EVENT_THEME_LINKS,
-    HOST_EVENT_WORKSPACE_TABS, HOST_EVENT_WORKSPACES_CHANGED, HOST_PUSH_EVENTS,
-    PLUGIN_INTERNAL_CONFIG_EVENT, PLUGIN_INTERNAL_DEVELOPER_EVENT, PLUGIN_INTERNAL_EVENT_PREFIX,
-    PLUGIN_INTERNAL_INJECT_EVENT, PLUGIN_INTERNAL_NAVBAR_EVENT, PLUGIN_INTERNAL_RELOAD_EVENT,
-    PLUGIN_INTERNAL_THEME_EVENT, PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
+    HOST_EVENT_SETTINGS_OPEN, HOST_EVENT_SHORTCUT_CHANGED, HOST_EVENT_THEME_CHANGED,
+    HOST_EVENT_THEME_LINKS, HOST_EVENT_WORKSPACE_TABS, HOST_EVENT_WORKSPACES_CHANGED,
+    HOST_PUSH_EVENTS, PLUGIN_INTERNAL_CONFIG_EVENT, PLUGIN_INTERNAL_DEVELOPER_EVENT,
+    PLUGIN_INTERNAL_EVENT_PREFIX, PLUGIN_INTERNAL_INJECT_EVENT, PLUGIN_INTERNAL_NAVBAR_EVENT,
+    PLUGIN_INTERNAL_RELOAD_EVENT, PLUGIN_INTERNAL_SHORTCUT_EVENT, PLUGIN_INTERNAL_THEME_EVENT,
+    PLUGIN_INTERNAL_TIMER_EVENT, PLUGIN_RESERVED_EVENTS,
 };
 pub use fallback::{parse_array_keep_valid, parse_json_or_default};
 pub use frame::{
@@ -131,14 +133,18 @@ pub use paging::{
 };
 pub use plugin::{
     CspPermission, CspPermissions, NetworkPermission, PluginEntry, PluginFault, PluginFaultAction,
-    PluginFaultKind, PluginMeta, PluginPermissions, PluginReadme, SoloMeta, WebletMeta,
-    WorkspacePermission,
+    PluginFaultKind, PluginMeta, PluginPermissions, PluginReadme, PluginShortcutMeta,
+    PluginShortcutScope, SoloMeta, WebletMeta, WorkspacePermission,
 };
 pub use plugin_events::{
     PLUGIN_HOST_EVENTS, PluginConfigChangePayload, PluginHostEventSpec, PluginInstanceChangeField,
     PluginInstanceChangePayload, PluginVisibilityChangePayload,
 };
 pub use preset::{Preset, PresetId, PresetInput, PresetLayout, PresetPlace, PresetView};
+pub use shortcut::{
+    ShortcutBinding, ShortcutConflictView, ShortcutEventView, ShortcutListResult, ShortcutScope,
+    ShortcutUpdateParams,
+};
 pub use source::{MountPluginView, MountSourceView, MountThemeView, MountUiView};
 pub use state::{PluginState, SoloWindowState};
 pub use theme::{

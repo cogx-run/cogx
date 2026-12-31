@@ -216,6 +216,7 @@ mod tests {
             weblet: None,
             permissions: PluginPermissions::default(),
             config: serde_json::json!({}),
+            shortcuts: Vec::new(),
         })
     }
 

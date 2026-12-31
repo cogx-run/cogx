@@ -9,6 +9,8 @@ use crate::contract::PluginMeta;
 use crate::contract::PluginMode;
 use crate::contract::PluginName;
 use crate::contract::PluginPermissions;
+use crate::contract::PluginShortcutMeta;
+use crate::contract::PluginShortcutScope;
 use crate::contract::SoloMeta;
 use crate::contract::WebletMeta;
 use crate::contract::WorkspacePermission;
@@ -84,6 +86,7 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
         .filter(|value| value.is_object())
         .cloned()
         .unwrap_or_else(|| json!({}));
+    let shortcuts = parse_shortcuts(meta_object.and_then(|object| object.get("shortcuts")));
 
     PluginMeta {
         title,
@@ -98,7 +101,56 @@ pub fn parse_index_meta(plugin_name: &PluginName, html: &[u8]) -> PluginMeta {
         weblet,
         permissions,
         config,
+        shortcuts,
     }
+}
+
+// 解析插件快捷键声明：只收合法 id 与已知作用域；重复 id 只保留第一条；非法推荐键降级为无默认值。
+fn parse_shortcuts(value: Option<&Value>) -> Vec<PluginShortcutMeta> {
+    let Some(items) = value.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut output: Vec<PluginShortcutMeta> = Vec::new();
+    for item in items {
+        let Some(object) = item.as_object() else {
+            continue;
+        };
+        let Some(id) = read_string(Some(object), "id") else {
+            continue;
+        };
+        if !valid_shortcut_id(&id) || output.iter().any(|existing| existing.id == id) {
+            continue;
+        }
+        let title = read_string(Some(object), "title").unwrap_or_else(|| id.clone());
+        let scope = match read_string(Some(object), "scope").as_deref() {
+            Some("global") => PluginShortcutScope::Global,
+            _ => PluginShortcutScope::Plugin,
+        };
+        let default = read_string(Some(object), "default")
+            .and_then(|raw| crate::shortcut::normalize_accelerator(&raw).ok());
+        output.push(PluginShortcutMeta {
+            id,
+            title,
+            scope,
+            default,
+        });
+    }
+    output
+}
+
+// 快捷键 id 规则：1-32 字符，小写字母或数字开头，只含小写字母、数字、连字符与下划线。
+fn valid_shortcut_id(id: &str) -> bool {
+    if id.is_empty() || id.len() > 32 {
+        return false;
+    }
+    let mut chars = id.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_lowercase() || first.is_ascii_digit()) {
+        return false;
+    }
+    chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_')
 }
 
 // 读取 JSON 对象里的非空字符串字段。

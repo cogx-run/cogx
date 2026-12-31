@@ -81,6 +81,9 @@ const GLOBAL_PAGES: Record<string, Component> = {
   backups: defineAsyncComponent(() => import("@src/control/pages/global/GlobalBackupsPage.vue")),
   cache: defineAsyncComponent(() => import("@src/control/pages/global/GlobalCachePage.vue")),
   wallpaper: defineAsyncComponent(() => import("@src/control/pages/global/WallpaperModePage.vue")),
+  shortcuts: defineAsyncComponent(
+    () => import("@src/control/pages/global/GlobalShortcutsPage.vue"),
+  ),
 };
 
 const WORKSPACE_PAGES: Record<string, Component> = {

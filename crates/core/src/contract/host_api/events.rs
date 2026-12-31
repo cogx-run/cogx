@@ -8,6 +8,8 @@
 use serde::Deserialize;
 use ts_rs::TS;
 
+use crate::contract::shortcut::ShortcutUpdateParams;
+
 use super::params::{
     BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
     CacheCleanParams, CacheListParams, ControlSettingsOpenParams, DataReportParams,
@@ -198,6 +200,9 @@ host_events! {
     "helper.docs" => HelperDocs(NoParams) -> HelperDocsResult, Business, "读取 AI 助手内置文档";
     "helper.copy_prompt" => HelperCopyPrompt(NoParams) -> HelperCopyResult, Business, "合并 AI 助手文档与工作区路径并复制到剪贴板";
     "helper.download_types" => HelperDownloadTypes(NoParams) -> HelperDownloadResult, Business, "把插件类型声明下载到系统下载目录";
+    "shortcut.list" => ShortcutList(NoParams) -> ShortcutListResult, Business, "读取快捷键绑定、可绑定事件目录与运行时冲突状态";
+    "shortcut.update" => ShortcutUpdate(ShortcutUpdateParams) -> ShortcutListResult, Business, "保存全局与应用内快捷键绑定";
+    "shortcut.reset" => ShortcutReset(NoParams) -> ShortcutListResult, Business, "恢复默认快捷键绑定";
     "dialog.pick_directory" => DialogPickDirectory(DialogPickDirectoryParams) -> DialogPickDirectoryResult, Ui, "打开目录选择器";
     "dialog.pick_files" => DialogPickFiles(DialogPickFilesParams) -> DialogPickFilesResult, Ui, "打开文件选择器";
     "dialog.alert" => DialogAlert(DialogAlertParams) -> OkResult, Ui, "弹出系统原生提示";

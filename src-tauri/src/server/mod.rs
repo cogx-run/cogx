@@ -224,16 +224,23 @@ pub async fn start(config: ServerConfig) -> anyhow::Result<ServerHandle> {
         startup_notice: Mutex::new(ui_error),
         invalid_frame_logs: Mutex::new(crate::server::frame_log::InvalidFrameLimiter::new()),
         control_theme_context,
+        shortcut_conflicts: Mutex::new(Vec::new()),
     });
     let timer_task = tasks::spawn_timer_dispatcher(Arc::clone(&state), timer_receiver);
     let reload_task = crate::reload::spawn_auto_reload_watcher(Arc::clone(&state));
     // 启动扫描只标记被退出打断的上传会话并记日志，不删除任何缓存文件。
     upload::log_stale_sessions(&state);
+    let shortcut_warning = state
+        .core
+        .call_blocking(|core| core.shortcut_load_warning())
+        .ok()
+        .flatten();
     for (event, warning) in [
         ("workspace.registry", registry_warning),
         ("settings", settings_warning),
         ("source.mount", mount_warning),
         ("launcher.store", launcher_warning),
+        ("shortcut", shortcut_warning),
     ] {
         if let Some(warning) = warning {
             state.logger().log_system(
