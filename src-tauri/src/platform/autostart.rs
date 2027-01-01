@@ -93,59 +93,99 @@ mod imp {
 
 #[cfg(target_os = "windows")]
 mod imp {
-    use std::process::Command;
-    use std::process::Stdio;
+    use std::ffi::c_void;
 
     use cogx_core::CogxError;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+    use windows::Win32::System::Registry::REG_SZ;
+    use windows::Win32::System::Registry::RRF_RT_REG_SZ;
+    use windows::Win32::System::Registry::RegDeleteKeyValueW;
+    use windows::Win32::System::Registry::RegGetValueW;
+    use windows::Win32::System::Registry::RegSetKeyValueW;
+    use windows::core::PCWSTR;
 
     use super::current_exe_text;
 
-    const RUN_KEY: &str = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    /// HKCU 下相对路径：当前用户登录启动项，与旧实现写入的位置完全一致。
+    const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    /// 启动项值名；保持 `CogX` 不变，升级后旧设置继续生效。
     const VALUE_NAME: &str = "CogX";
 
-    /// 读取 Windows 开机自启状态：查询 HKCU Run 注册表项。
+    /// 读取 Windows 开机自启状态：查询 HKCU Run 注册表值是否存在。
     pub(super) fn is_enabled() -> anyhow::Result<bool> {
-        let mut command = Command::new("reg");
-        command
-            .args(["query", RUN_KEY, "/v", VALUE_NAME])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        crate::platform::process::hide_console_window(&mut command);
-        let status = command.status().map_err(|error| {
-            CogxError::internal(format!("failed to query autostart registry: {error}"))
-        })?;
-        Ok(status.success())
+        let subkey = wide_null_terminated(RUN_SUBKEY);
+        let value_name = wide_null_terminated(VALUE_NAME);
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                PCWSTR(subkey.as_ptr()),
+                PCWSTR(value_name.as_ptr()),
+                RRF_RT_REG_SZ,
+                None,
+                None,
+                None,
+            )
+        };
+        Ok(status == ERROR_SUCCESS)
     }
 
-    /// 写入或删除 Windows 开机自启注册表项。
+    /// 写入或删除 Windows 开机自启注册表值：直接调用注册表 API，不启动外部进程。
     pub(super) fn set_enabled(enabled: bool) -> anyhow::Result<()> {
-        if enabled {
-            let exe = current_exe_text()?;
-            let command = format!("\"{exe}\"");
-            let mut child = Command::new("reg");
-            child
-                .args([
-                    "add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", &command, "/f",
-                ])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            crate::platform::process::hide_console_window(&mut child);
-            let status = child.status().map_err(|error| {
-                CogxError::internal(format!("failed to write autostart registry: {error}"))
-            })?;
-            if !status.success() {
-                return Err(CogxError::internal("failed to write autostart registry").into());
-            }
+        let subkey = wide_null_terminated(RUN_SUBKEY);
+        let value_name = wide_null_terminated(VALUE_NAME);
+        if !enabled {
+            // 删除保持幂等：值不存在与成功等价，其它删除失败也不阻断关闭自启。
+            let _ = unsafe {
+                RegDeleteKeyValueW(
+                    HKEY_CURRENT_USER,
+                    PCWSTR(subkey.as_ptr()),
+                    PCWSTR(value_name.as_ptr()),
+                )
+            };
             return Ok(());
         }
-        let mut child = Command::new("reg");
-        child
-            .args(["delete", RUN_KEY, "/v", VALUE_NAME, "/f"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        crate::platform::process::hide_console_window(&mut child);
-        let _ = child.status();
+        let command = format!("\"{}\"", current_exe_text()?);
+        let wide_command = wide_null_terminated(&command);
+        let byte_len = wide_command.len() * std::mem::size_of::<u16>();
+        let status = unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                PCWSTR(subkey.as_ptr()),
+                PCWSTR(value_name.as_ptr()),
+                REG_SZ.0,
+                Some(wide_command.as_ptr() as *const c_void),
+                byte_len as u32,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return Err(CogxError::internal(format!(
+                "failed to write autostart registry value: {status:?}"
+            ))
+            .into());
+        }
         Ok(())
+    }
+
+    // 把 Rust 字符串编码成带结尾 0 的 UTF-16 单元序列，供 Win32 宽字符 API 使用。
+    fn wide_null_terminated(value: &str) -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    // ============================================================================
+    // 单元测试
+    // ============================================================================
+
+    #[cfg(test)]
+    mod tests {
+        use super::wide_null_terminated;
+
+        // 覆盖：宽字符编码在结尾追加 0，空串只含终止符。
+        #[test]
+        fn encodes_wide_string_with_terminator() {
+            assert_eq!(wide_null_terminated("hi"), vec![104, 105, 0]);
+            assert_eq!(wide_null_terminated(""), vec![0]);
+        }
     }
 }
 
