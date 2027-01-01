@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use cogx_core::contract::LauncherView;
+use cogx_core::contract::{LauncherKind, LauncherView};
 use serde::Serialize;
 
 use super::super::launcher_icon_route;
@@ -34,7 +34,7 @@ foreach ($job in $jobs) {
 "##;
 
 /// 为扫描或手动添加的启动器批量提取应用图标并缓存为 PNG，成功时把 icon 写成宿主图标路由。
-pub(super) fn extract_icons(launchers: &mut [LauncherView], icons_dir: &Path) {
+pub(crate) fn extract_icons(launchers: &mut [LauncherView], icons_dir: &Path) {
     if cogx_fs::create_dir_all(icons_dir).is_err() {
         return;
     }

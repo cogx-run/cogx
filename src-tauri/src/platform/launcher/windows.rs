@@ -6,13 +6,11 @@ use std::process::Command;
 use cogx_core::CogxError;
 use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
 use serde::Deserialize;
-use serde::Serialize;
 
 use super::ResolvedShortcut;
 use super::clean_icon;
 use super::expand_env_vars;
 use super::infer_capabilities;
-use super::launcher_icon_route;
 use super::normalize_target_key;
 use super::stable_hash;
 

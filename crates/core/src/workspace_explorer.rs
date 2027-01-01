@@ -144,6 +144,10 @@ pub fn create_workspace_file(root: &Path, relative: &str) -> anyhow::Result<Work
             .into());
         }
     }
+    // 先显式判存在：Windows 的 CREATE_NEW 撞上已存在目录会返回 ACCESS_DENIED 而不是 AlreadyExists。
+    if fs::symlink_metadata(&resolved).is_ok() {
+        return Err(CogxError::invalid_argument("workspace path already exists").into());
+    }
     let mut options = fs::open_options();
     options.write(true).create_new(true);
     match options.open(&resolved) {
