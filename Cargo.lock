@@ -578,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "cogx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "cogx-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -636,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "cogx-fs"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "combine"

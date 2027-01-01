@@ -13,6 +13,7 @@ const props = defineProps<{
   events: ShortcutEventView[];
   modelValue: string[];
   placeholder: string;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [value: string[]] }>();
@@ -84,6 +85,9 @@ const grouped = computed(() => {
 });
 
 function toggle(id: string, checked: boolean): void {
+  if (props.disabled) {
+    return;
+  }
   const next = checked
     ? [...props.modelValue.filter((item) => item !== id), id]
     : props.modelValue.filter((item) => item !== id);
@@ -124,6 +128,7 @@ onBeforeUnmount(() => {
       size="sm"
       bem="cogx-shortcut-picker__trigger"
       class="h-9 w-full justify-between gap-2 px-3 text-left text-xs font-normal"
+      :disabled="disabled"
       :aria-expanded="open"
       @click="open = !open"
     >
@@ -153,6 +158,7 @@ onBeforeUnmount(() => {
           <span class="mt-0.5" @click.stop>
             <Checkbox
               :model-value="modelValue.includes(event.id)"
+              :disabled="disabled"
               @update:model-value="toggle(event.id, $event === true)"
             />
           </span>
@@ -181,7 +187,11 @@ onBeforeUnmount(() => {
           @click="toggle(id, false)"
         >
           <span class="mt-0.5" @click.stop>
-            <Checkbox :model-value="true" @update:model-value="toggle(id, $event === true)" />
+            <Checkbox
+              :model-value="true"
+              :disabled="disabled"
+              @update:model-value="toggle(id, $event === true)"
+            />
           </span>
           <span class="min-w-0 flex-1 truncate text-muted-foreground">
             {{ t("shortcuts.unavailableEvent", { id: unavailableLabel(id) }) }}

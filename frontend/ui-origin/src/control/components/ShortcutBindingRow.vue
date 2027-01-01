@@ -14,6 +14,7 @@ const props = defineProps<{
   binding: ShortcutBinding;
   recommended: string | null;
   conflictReason: string | null;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -34,11 +35,17 @@ const recorderText = computed(() => {
 
 // 事件选择变化时合并回整行绑定，保留组合键与启用状态。
 function onEventsChange(events: string[]): void {
+  if (props.disabled) {
+    return;
+  }
   emit("update:binding", { ...props.binding, events });
 }
 
 // 切换该行启用状态；停用行不注册系统热键，也不参与应用内匹配。
 function onEnabledChange(enabled: boolean): void {
+  if (props.disabled) {
+    return;
+  }
   emit("update:binding", { ...props.binding, enabled });
 }
 </script>
@@ -50,6 +57,7 @@ function onEnabledChange(enabled: boolean): void {
         :events="events"
         :model-value="binding.events"
         :placeholder="t('shortcuts.selectEvents')"
+        :disabled="disabled"
         @update:model-value="onEventsChange"
       />
       <Button
@@ -60,6 +68,7 @@ function onEnabledChange(enabled: boolean): void {
         class="h-9 w-52 min-w-0 shrink-0 justify-center overflow-hidden px-2 text-xs"
         :title="recorderText"
         :aria-label="t('shortcuts.recordShortcut')"
+        :disabled="disabled"
         @click="emit('open-recorder')"
       >
         <span
@@ -73,6 +82,7 @@ function onEnabledChange(enabled: boolean): void {
         <Checkbox
           :model-value="binding.enabled"
           :aria-label="t('shortcuts.enabled')"
+          :disabled="disabled"
           @update:model-value="onEnabledChange($event === true)"
         />
         <span
@@ -82,7 +92,13 @@ function onEnabledChange(enabled: boolean): void {
           {{ t("shortcuts.enabled") }}
         </span>
       </span>
-      <Button variant="ghost" size="sm" bem="cogx-shortcut-row__remove" @click="emit('remove')">
+      <Button
+        variant="ghost"
+        size="sm"
+        bem="cogx-shortcut-row__remove"
+        :disabled="disabled"
+        @click="emit('remove')"
+      >
         {{ t("shortcuts.removeRow") }}
       </Button>
     </div>

@@ -94,12 +94,16 @@ impl ShortcutStore {
         self.data.in_app.clone()
     }
 
-    /// 启用的全局绑定行：供宿主注册系统热键。
+    /// 启用的全局绑定行：供宿主注册系统热键；未绑定组合键或没有事件的行不参与注册。
     pub fn enabled_global(&self) -> Vec<ShortcutBinding> {
         self.data
             .global
             .iter()
-            .filter(|binding| binding.enabled)
+            .filter(|binding| {
+                binding.enabled
+                    && !binding.accelerator.trim().is_empty()
+                    && !binding.events.is_empty()
+            })
             .cloned()
             .collect()
     }

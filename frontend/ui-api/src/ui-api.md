@@ -355,11 +355,11 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 
 - `shortcut.list()`
   - 入参：无。
-  - 返回：`{ global: ShortcutBinding[], in_app: ShortcutBinding[], events: ShortcutEventView[], conflicts: ShortcutConflictView[] }`；`ShortcutBinding` 为 `{ accelerator, events, enabled }`，`events` 为该快捷键同时触发的事件标识列表；`events` 为可绑定事件目录，每项含 `id`、`scope`（`global` / `in_app`）、`group`（`host` / `workspace` / `plugin`）、`title`、`description`、`recommended`、`plugin_id`、`plugin_name`；`conflicts` 为运行时全局热键注册失败状态 `{ accelerator, reason }`。
+  - 返回：`{ global: ShortcutBinding[], in_app: ShortcutBinding[], events: ShortcutEventView[], conflicts: ShortcutConflictView[] }`；`ShortcutBinding` 为 `{ accelerator, events, enabled }`，`accelerator` 为空表示尚未绑定组合键的占位行或已清除快捷键的行，`events` 为该快捷键同时触发的事件标识列表；`events` 为可绑定事件目录，每项含 `id`、`scope`（`global` / `in_app`）、`group`（`host` / `workspace` / `plugin`）、`title`、`description`、`recommended`、`plugin_id`、`plugin_name`；`conflicts` 为运行时全局热键注册失败状态 `{ accelerator, reason }`。
   - 行为：读取 `~/.cogx_global/shortcuts.json` 当前绑定、Rust 静态事件目录与当前已加载工作区中插件声明的全局事件。
 - `shortcut.update({ global?, in_app? })`
   - 入参：两组绑定行均可选，至少传一组；每行 `{ accelerator, events, enabled }`。
-  - 行为：校验组合键格式（修饰键 + 合法键名）、全局行必须含修饰键、拒绝系统保留组合与同组重复组合键（非 macOS 上 `Mod` 与 `Ctrl` 是同一个物理键，同一组合键不能同时写两者，同组内两者视作重复）、`events` 必须存在于对应作用域目录；先写盘再返回最新 `ShortcutListResult`；全局行变化后重新注册/注销系统热键并把注册失败写入 `conflicts`；成功后推送 `shortcut.changed`。插件不可用（未加载工作区、禁用或卸载）时，仅引用其事件的全局行不注册系统热键；工作区加载/关闭与插件状态变化后宿主自动重新同步并推送 `shortcut.changed`。
+  - 行为：`accelerator` 为空表示尚未绑定的占位行或已清除快捷键的行，允许保存且不参与重复校验、系统热键注册与窗口匹配；非空组合键行校验组合键格式（修饰键 + 合法键名）、全局行必须含修饰键、拒绝系统保留组合与同组重复组合键（非 macOS 上 `Mod` 与 `Ctrl` 是同一个物理键，同一组合键不能同时写两者，同组内两者视作重复）、至少需要一个事件且 `events` 必须存在于对应作用域目录；先写盘再返回最新 `ShortcutListResult`；全局行变化后重新注册/注销系统热键并把注册失败写入 `conflicts`；成功后推送 `shortcut.changed`。插件不可用（未加载工作区、禁用或卸载）时，仅引用其事件的全局行不注册系统热键；工作区加载/关闭与插件状态变化后宿主自动重新同步并推送 `shortcut.changed`。
 - `shortcut.reset()`
   - 入参：无。
   - 行为：全局行清空、应用内行恢复工作区主窗预置默认值，写盘并重新同步系统热键，返回最新列表并推送 `shortcut.changed`。

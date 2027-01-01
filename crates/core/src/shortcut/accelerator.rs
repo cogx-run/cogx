@@ -325,14 +325,22 @@ pub(super) fn validate_bindings_for(
     let mut seen: HashSet<String> = HashSet::new();
     let mut output: Vec<ShortcutBinding> = Vec::with_capacity(bindings.len());
     for binding in bindings {
-        let accelerator = validate_accelerator_for(&binding.accelerator, scope, platform)?;
-        let canonical = platform_equivalent_key(&accelerator, platform)?;
-        if !seen.insert(canonical) {
-            return Err(ShortcutError::Duplicate(format!(
-                "duplicate shortcut: {accelerator}"
-            )));
+        let raw_accelerator = binding.accelerator.trim();
+        // 空组合键表示尚未绑定的占位行或已清除快捷键的行，跳过组合键校验与重复判定。
+        let accelerator = if raw_accelerator.is_empty() {
+            String::new()
+        } else {
+            validate_accelerator_for(raw_accelerator, scope, platform)?
+        };
+        if !accelerator.is_empty() {
+            let canonical = platform_equivalent_key(&accelerator, platform)?;
+            if !seen.insert(canonical) {
+                return Err(ShortcutError::Duplicate(format!(
+                    "duplicate shortcut: {accelerator}"
+                )));
+            }
         }
-        if binding.events.is_empty() {
+        if binding.events.is_empty() && !accelerator.is_empty() {
             return Err(ShortcutError::EventInvalid(format!(
                 "shortcut {accelerator} must trigger at least one event"
             )));
@@ -342,17 +350,22 @@ pub(super) fn validate_bindings_for(
                 "shortcut {accelerator} may trigger at most {MAX_EVENTS_PER_BINDING} events"
             )));
         }
+        let label = if accelerator.is_empty() {
+            "(unbound)"
+        } else {
+            accelerator.as_str()
+        };
         let mut events: Vec<String> = Vec::with_capacity(binding.events.len());
         for event in binding.events {
             let trimmed = event.trim();
             if trimmed.is_empty() {
                 return Err(ShortcutError::EventInvalid(format!(
-                    "shortcut {accelerator} contains an empty event id"
+                    "shortcut {label} contains an empty event id"
                 )));
             }
             if !allowed_events.contains(trimmed) {
                 return Err(ShortcutError::EventInvalid(format!(
-                    "unknown event for {accelerator}: {trimmed}"
+                    "unknown event for {label}: {trimmed}"
                 )));
             }
             if !events.iter().any(|item| item == trimmed) {

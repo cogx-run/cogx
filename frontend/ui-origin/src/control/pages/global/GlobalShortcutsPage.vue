@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 界面 → 快捷键管理：编辑全局与应用内快捷键绑定行，通过录制弹窗捕获组合键并保存生效。
+// 全局管理 → 界面 → 快捷键管理：编辑全局与应用内快捷键绑定行，改动即时保存生效；录制弹窗保存后立即写入当前行。
 import { setNotice } from "@src/control/toast";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -27,13 +27,13 @@ const store = useControlStore();
 const { api } = store.client;
 
 const result = ref<ShortcutListResult | null>(null);
-const draftGlobal = ref<ShortcutBinding[]>([]);
-const draftInApp = ref<ShortcutBinding[]>([]);
 const loading = ref(true);
 const saving = ref(false);
 // 当前正在通过录制弹窗编辑的绑定行；null 表示弹窗关闭。
 const recording = ref<RecordingTarget | null>(null);
 
+const globalRows = computed<ShortcutBinding[]>(() => result.value?.global ?? []);
+const inAppRows = computed<ShortcutBinding[]>(() => result.value?.in_app ?? []);
 const globalEvents = computed<ShortcutEventView[]>(
   () => result.value?.events.filter((event) => event.scope === "global") ?? [],
 );
@@ -83,11 +83,9 @@ const recordingEventLabels = computed<string[]>(() => {
   return labels;
 });
 
-// 把宿主返回结果同步到页面草稿。
+// 把宿主返回结果同步到页面列表。
 function apply(next: ShortcutListResult): void {
   result.value = next;
-  draftGlobal.value = next.global.map((row) => ({ ...row, events: [...row.events] }));
-  draftInApp.value = next.in_app.map((row) => ({ ...row, events: [...row.events] }));
 }
 
 async function load(): Promise<void> {
@@ -101,9 +99,9 @@ async function load(): Promise<void> {
   }
 }
 
-// 当前作用域的草稿行数组。
+// 当前作用域的绑定行列表。
 function rowsOf(scope: ScopeKey): ShortcutBinding[] {
-  return scope === "global" ? draftGlobal.value : draftInApp.value;
+  return scope === "global" ? globalRows.value : inAppRows.value;
 }
 
 // 当前作用域可选事件目录。
@@ -119,20 +117,47 @@ function eventLabel(event: ShortcutEventView): string {
   return t(`shortcuts.events.${event.id.replaceAll(".", "_")}`, event.title);
 }
 
-function addRow(scope: ScopeKey): void {
-  rowsOf(scope).push({ accelerator: "", events: [], enabled: true });
-}
-
-function removeRow(scope: ScopeKey, index: number): void {
-  rowsOf(scope).splice(index, 1);
-  if (recording.value?.scope === scope && recording.value.index === index) {
-    recording.value = null;
+// 保存指定作用域的一整组绑定；成功返回 true 并同步服务端结果，失败提示原因并保留原列表。
+async function persist(scope: ScopeKey, rows: ShortcutBinding[]): Promise<boolean> {
+  if (saving.value) {
+    return false;
+  }
+  saving.value = true;
+  try {
+    const next = await api.shortcut.update(
+      scope === "global" ? { global: rows, in_app: null } : { global: null, in_app: rows },
+    );
+    apply(next);
+    return true;
+  } catch (error) {
+    setNotice(`${t("shortcuts.saveFailed")}: ${errorMessage(error)}`);
+    return false;
+  } finally {
+    saving.value = false;
   }
 }
 
-// 更新单行绑定草稿（事件选择或录制后的整行回写）。
+// 新增一行并立即保存为未绑定占位行。
+function addRow(scope: ScopeKey): void {
+  const rows = rowsOf(scope).slice();
+  rows.push({ accelerator: "", events: [], enabled: true });
+  void persist(scope, rows);
+}
+
+// 删除指定行并立即保存。
+function removeRow(scope: ScopeKey, index: number): void {
+  if (recording.value?.scope === scope && recording.value.index === index) {
+    recording.value = null;
+  }
+  const rows = rowsOf(scope).filter((_, itemIndex) => itemIndex !== index);
+  void persist(scope, rows);
+}
+
+// 更新单行绑定（事件选择或启用状态变化）并立即保存。
 function updateRow(scope: ScopeKey, index: number, value: ShortcutBinding): void {
-  rowsOf(scope)[index] = value;
+  const rows = rowsOf(scope).slice();
+  rows[index] = value;
+  void persist(scope, rows);
 }
 
 // 当前行录制框未填时展示的推荐键文本；无可推荐值时返回 null。
@@ -163,46 +188,41 @@ function cancelRecording(): void {
   recording.value = null;
 }
 
-// 弹窗确定：把录制到的组合键写入当前行草稿并关闭弹窗。
-function confirmRecording(accelerator: string): void {
+// 弹窗保存：把录制到的组合键写入当前行并立即保存生效；失败时保持弹窗以便重试。
+async function saveRecording(accelerator: string): Promise<void> {
   const target = recording.value;
-  if (target !== null) {
-    const row = rowsOf(target.scope)[target.index];
-    if (row !== undefined) {
-      updateRow(target.scope, target.index, { ...row, accelerator });
-    }
-  }
-  recording.value = null;
-}
-
-// 弹窗清除：清空当前行的组合键并关闭弹窗。
-function clearRecording(): void {
-  const target = recording.value;
-  if (target !== null) {
-    const row = rowsOf(target.scope)[target.index];
-    if (row !== undefined) {
-      updateRow(target.scope, target.index, { ...row, accelerator: "" });
-    }
-  }
-  recording.value = null;
-}
-
-async function save(): Promise<void> {
-  if (saving.value) {
+  if (target === null) {
     return;
   }
-  saving.value = true;
-  try {
-    const next = await api.shortcut.update({
-      global: draftGlobal.value,
-      in_app: draftInApp.value,
-    });
-    apply(next);
+  const rows = rowsOf(target.scope).slice();
+  const row = rows[target.index];
+  if (row === undefined) {
+    recording.value = null;
+    return;
+  }
+  rows[target.index] = { ...row, accelerator };
+  if (await persist(target.scope, rows)) {
+    recording.value = null;
     setNotice(t("shortcuts.saved"));
-  } catch (error) {
-    setNotice(`${t("shortcuts.saveFailed")}: ${errorMessage(error)}`);
-  } finally {
-    saving.value = false;
+  }
+}
+
+// 弹窗清除：清空当前行的组合键并立即保存生效。
+async function clearRecording(): Promise<void> {
+  const target = recording.value;
+  if (target === null) {
+    return;
+  }
+  const rows = rowsOf(target.scope).slice();
+  const row = rows[target.index];
+  if (row === undefined) {
+    recording.value = null;
+    return;
+  }
+  rows[target.index] = { ...row, accelerator: "" };
+  if (await persist(target.scope, rows)) {
+    recording.value = null;
+    setNotice(t("shortcuts.saved"));
   }
 }
 
@@ -241,14 +261,9 @@ onBeforeUnmount(() => {
     :description="t('shortcuts.desc')"
   >
     <template #actions>
-      <div class="flex items-center gap-2">
-        <Button variant="outline" size="sm" :disabled="loading || saving" @click="reset">
-          {{ t("shortcuts.reset") }}
-        </Button>
-        <Button size="sm" :loading="saving" :disabled="loading" @click="save">
-          {{ t("shortcuts.save") }}
-        </Button>
-      </div>
+      <Button variant="outline" size="sm" :disabled="loading || saving" @click="reset">
+        {{ t("shortcuts.reset") }}
+      </Button>
     </template>
 
     <SectionCard
@@ -257,19 +272,20 @@ onBeforeUnmount(() => {
       :description="t('shortcuts.globalDesc')"
     >
       <template #actions>
-        <Button variant="outline" size="sm" @click="addRow('global')">
+        <Button variant="outline" size="sm" :disabled="loading || saving" @click="addRow('global')">
           + {{ t("shortcuts.addRow") }}
         </Button>
       </template>
-      <p v-if="draftGlobal.length === 0" class="text-xs text-muted-foreground">
+      <p v-if="globalRows.length === 0" class="text-xs text-muted-foreground">
         {{ t("shortcuts.empty") }}
       </p>
       <ShortcutBindingRow
-        v-for="(row, index) in draftGlobal"
+        v-for="(row, index) in globalRows"
         :key="`global-${index}`"
         :events="globalEvents"
         :binding="row"
         :recommended="recommendedText('global', row)"
+        :disabled="loading || saving"
         :conflict-reason="
           row.accelerator.length > 0 ? (conflictByAccelerator.get(row.accelerator) ?? null) : null
         "
@@ -285,19 +301,20 @@ onBeforeUnmount(() => {
       :description="t('shortcuts.inAppDesc')"
     >
       <template #actions>
-        <Button variant="outline" size="sm" @click="addRow('in_app')">
+        <Button variant="outline" size="sm" :disabled="loading || saving" @click="addRow('in_app')">
           + {{ t("shortcuts.addRow") }}
         </Button>
       </template>
-      <p v-if="draftInApp.length === 0" class="text-xs text-muted-foreground">
+      <p v-if="inAppRows.length === 0" class="text-xs text-muted-foreground">
         {{ t("shortcuts.empty") }}
       </p>
       <ShortcutBindingRow
-        v-for="(row, index) in draftInApp"
+        v-for="(row, index) in inAppRows"
         :key="`in-app-${index}`"
         :events="inAppEvents"
         :binding="row"
         :recommended="recommendedText('in_app', row)"
+        :disabled="loading || saving"
         :conflict-reason="null"
         @update:binding="updateRow('in_app', index, $event)"
         @open-recorder="startRecording('in_app', index)"
@@ -310,8 +327,9 @@ onBeforeUnmount(() => {
       :scope-label="recordingScopeLabel"
       :current="recordingRow?.accelerator ?? ''"
       :event-labels="recordingEventLabels"
+      :saving="saving"
       @cancel="cancelRecording"
-      @confirm="confirmRecording"
+      @save="saveRecording"
       @clear="clearRecording"
     />
   </PageShell>

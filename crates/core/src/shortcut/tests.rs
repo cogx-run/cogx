@@ -145,6 +145,35 @@ fn rejects_duplicate_and_unknown_bindings() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 校验：允许未绑定组合键的占位行（事件为空或有效），且多个未绑定行不触发重复校验。
+#[test]
+fn accepts_unbound_placeholder_rows() {
+    let mut allowed: HashSet<String> = HashSet::new();
+    allowed.insert("host.control.open".to_string());
+    let rows = vec![
+        ShortcutBinding {
+            accelerator: String::new(),
+            events: Vec::new(),
+            enabled: true,
+        },
+        ShortcutBinding {
+            accelerator: "  ".to_string(),
+            events: vec!["host.control.open".to_string()],
+            enabled: true,
+        },
+    ];
+    match validate_bindings(ShortcutScope::Global, rows, &allowed) {
+        Ok(normalized) => {
+            assert_eq!(normalized.len(), 2);
+            assert_eq!(normalized[0].accelerator, "");
+            assert!(normalized[0].events.is_empty());
+            assert_eq!(normalized[1].accelerator, "");
+            assert_eq!(normalized[1].events, vec!["host.control.open".to_string()]);
+        }
+        Err(_) => panic!("unbound rows should be accepted"),
+    }
+}
+
 // 存储：缺失时回退默认（全局为空、应用内带预置行），更新先落盘再换内存且重启后可读。
 #[test]
 fn store_round_trips_and_defaults() -> anyhow::Result<()> {

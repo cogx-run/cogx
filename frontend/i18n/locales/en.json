@@ -1238,7 +1238,7 @@
     "recordDialogPrompt": "Press a key combination…",
     "recordDialogCurrent": "Current binding: {keys}",
     "recordDialogEvents": "Events: {events}",
-    "recordDialogHint": "Esc cancels; Backspace / Delete resets input. Click OK to apply to this row, then Save to activate.",
+    "recordDialogHint": "Esc cancels; Backspace / Delete resets input. Click Save to apply the shortcut immediately.",
     "recordDialogClear": "Clear shortcut",
     "conflict_occupied": "Conflict: this combination is used by another app; no system hotkey was registered.",
     "conflict_unsupported": "Conflict: this combination is not supported on this system.",

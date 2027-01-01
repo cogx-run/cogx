@@ -1238,7 +1238,7 @@
     "recordDialogPrompt": "请按下组合键…",
     "recordDialogCurrent": "当前绑定：{keys}",
     "recordDialogEvents": "事件：{events}",
-    "recordDialogHint": "Esc 取消，Backspace / Delete 重置输入；点击确定写入当前行，保存后生效。",
+    "recordDialogHint": "Esc 取消，Backspace / Delete 重置输入；点击保存立即写入当前行并生效。",
     "recordDialogClear": "清除快捷键",
     "conflict_occupied": "冲突：该组合键已被其它软件占用，未注册系统热键。",
     "conflict_unsupported": "冲突：当前系统不支持该组合键。",

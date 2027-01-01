@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 快捷键录制弹窗：页面内独立模态窗，按下组合键实时预览，确定后写入当前行，支持清除与 Esc 取消。
+// 快捷键录制弹窗：页面内独立模态窗，按下组合键实时预览，点击保存立即写入当前行并生效，支持清除与 Esc 取消。
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { acceleratorFromEvent, formatAccelerator, isMacPlatform } from "@cogx/shared/accelerator";
@@ -18,11 +18,12 @@ const props = defineProps<{
   scopeLabel: string;
   current: string;
   eventLabels: string[];
+  saving: boolean;
 }>();
 
 const emit = defineEmits<{
   cancel: [];
-  confirm: [accelerator: string];
+  save: [accelerator: string];
   clear: [];
 }>();
 
@@ -60,7 +61,7 @@ const eventsText = computed(() => props.eventLabels.join(t("common.listSeparator
 
 // 弹窗开启期间在捕获阶段监听键盘：Esc 取消、Backspace/Delete 重置输入、其余有效组合键写入预览。
 function handleKeydown(event: KeyboardEvent): void {
-  if (!props.open) {
+  if (!props.open || props.saving) {
     return;
   }
   if (event.key === "Escape") {
@@ -104,9 +105,9 @@ watch(
 
 onBeforeUnmount(stopListening);
 
-function onConfirm(): void {
+function onSave(): void {
   if (pending.value !== null) {
-    emit("confirm", pending.value);
+    emit("save", pending.value);
   }
 }
 </script>
@@ -183,7 +184,7 @@ function onConfirm(): void {
           variant="ghost"
           bem="cogx-shortcut-record-dialog__clear-button"
           class="sm:mr-auto"
-          :disabled="current.length === 0"
+          :disabled="current.length === 0 || saving"
           @click="emit('clear')"
         >
           {{ t("shortcuts.recordDialogClear") }}
@@ -191,16 +192,18 @@ function onConfirm(): void {
         <Button
           variant="outline"
           bem="cogx-shortcut-record-dialog__cancel-button"
+          :disabled="saving"
           @click="emit('cancel')"
         >
           {{ t("common.cancel") }}
         </Button>
         <Button
           bem="cogx-shortcut-record-dialog__confirm-button"
-          :disabled="pending === null"
-          @click="onConfirm"
+          :loading="saving"
+          :disabled="pending === null || saving"
+          @click="onSave"
         >
-          {{ t("common.confirm") }}
+          {{ t("shortcuts.save") }}
         </Button>
       </DialogFooter>
     </DialogContent>

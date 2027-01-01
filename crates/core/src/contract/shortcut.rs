@@ -27,13 +27,13 @@ impl ShortcutScope {
     }
 }
 
-/// 一行快捷键绑定：一个组合键同时触发一组事件。
+/// 一行快捷键绑定：一个组合键同时触发一组事件；组合键为空表示尚未绑定的占位行或已清除快捷键的行。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ShortcutBinding {
-    /// 归一化后的组合键文本，例如 `Mod+Shift+E`、`Ctrl+Alt+Space`。
+    /// 归一化后的组合键文本，例如 `Mod+Shift+E`、`Ctrl+Alt+Space`；空字符串表示未绑定组合键。
     pub accelerator: String,
-    /// 同时触发的事件标识列表；按列表顺序依次执行。
+    /// 同时触发的事件标识列表；按列表顺序依次执行；非空组合键行至少需要一个事件。
     #[serde(default)]
     pub events: Vec<String>,
     /// 是否启用；停用行不注册系统热键，应用内也不参与匹配。

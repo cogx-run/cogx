@@ -28,7 +28,9 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
   const mac = isMacPlatform();
 
   function apply(result: ShortcutListResult): void {
-    bindings.value = result.in_app.filter((binding) => binding.enabled);
+    bindings.value = result.in_app.filter(
+      (binding) => binding.enabled && binding.accelerator.length > 0,
+    );
   }
 
   async function load(): Promise<void> {
