@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUN, ROOT, UI_ORIGIN_DIR } from "./env.js";
 import { run } from "./run.js";
+import { syncVersions } from "./version.js";
 
 const typesDirectory = join(ROOT, "frontend", "shared", "types");
 const i18nLocalesDirectory = join(ROOT, "frontend", "i18n", "locales");
@@ -24,13 +25,6 @@ const i18nOutputDirectory = join(ROOT, "assets", "i18n");
 const pluginApiDirectory = join(ROOT, "frontend", "plugin-api");
 const pluginApiOutputDirectory = join(ROOT, "assets", "plugin-api");
 const themesBuildScript = join(ROOT, "frontend", "origin-themes", "src", "build.js");
-const versionScript = join(ROOT, "script", "version.js");
-
-// 版本同步：以根 package.json 的 version 为基准，同步到 tauri.conf.json、Cargo.toml、Cargo.lock 与 frontend 子包。
-// 作为预编译第一步自动执行，手动改完根 package.json 的 version 后无需再单独跑同步命令。
-export function syncVersions() {
-  run(BUN, [versionScript]);
-}
 
 // 构建共享字典：把 locales 下的 JSON 压缩成单行后输出到 assets/i18n/，供 Rust 与前端内嵌。
 export function buildI18n() {

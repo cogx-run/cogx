@@ -12,7 +12,7 @@
 
 - [ ] **GitHub 手动分发收尾**
   - 不配置自动构建发布流水线：Windows 与 macOS 各自在本地执行 `bun run package`，产物 zip 与配套 `.sha256` 输出到 `dist/`。
-  - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`），先执行 `bun script/version.js --check vX.Y.Z` 校验版本一致；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
+  - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`）；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
   - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 保存在本地钥匙串或发布环境变量（账号由作者准备）。
   - 打包后由本地发布脚本生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），手动随 Release 上传。
   - 验收：两台机器各自打包后在 GitHub 手动发布的 Release 含两端 zip、`.sha256` 与 `latest.json`，干净机器首次双击行为符合发布说明。

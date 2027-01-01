@@ -3,7 +3,7 @@
  * Windows：dist/CogX-<version>-windows-x64.zip，内含单个 CogX.exe（绿色免安装）。
  * macOS：dist/CogX-<version>-macos-arm64.zip，内含 CogX.app（解压后拖入应用程序）。
  * 打包完成后由人工在 GitHub 创建 tag 并手动上传产物到 Release，仓库不配置自动发布流水线。
- * 打包前由 Tauri 构建钩子调用 `bun run precompile` 生成随包资源。
+ * 版本号取根 package.json（唯一基准）；打包前由 Tauri 构建钩子调用 `bun run precompile` 同步版本并生成随包资源。
  *
  * 运行：bun run package
  */
@@ -15,8 +15,11 @@ import { BUN, ROOT } from "./lib/env.js";
 import { run } from "./lib/run.js";
 
 const tauriConfig = JSON.parse(readFileSync(join(ROOT, "src-tauri", "tauri.conf.json"), "utf8"));
+const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const productName = tauriConfig.productName;
-const version = tauriConfig.version;
+// 版本号以根 package.json 为唯一基准：precompile 在 tauri build 钩子里才同步 tauri.conf.json，
+// 这里若读 tauri.conf.json 会拿到同步前的旧值。
+const version = packageJson.version;
 const releaseDirectory = join(ROOT, "target", "release");
 const distDirectory = join(ROOT, "dist");
 
