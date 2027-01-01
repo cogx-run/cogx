@@ -2,7 +2,7 @@
  * 版本同步入口：以根 package.json 的 version 为唯一基准，同步到 src-tauri/tauri.conf.json、
  * Cargo.toml 的 [workspace.package] 版本、Cargo.lock 里的工作区成员版本与 frontend 各子包 package.json。
  * 发布流程：手动修改根 package.json 的 version；预编译（bun run precompile / dev / build / package / f-update）
- * 的第一步会自动调用本脚本同步全部目标；`bun run check` 与发布流水线用 --check 校验一致性。
+ * 的第一步会自动调用本脚本同步全部目标；手动发布前用 `--check [tag]` 校验版本与 tag 一致。
  * 用法（通常由预编译自动调用，无需手动执行）：
  *   bun script/version.js              按根 package.json 的 version 同步全部文件
  *   bun script/version.js <x.y.z>      先把根 package.json 写成该版本，再同步全部文件

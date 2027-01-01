@@ -10,14 +10,15 @@
   - Steam 版隐藏站外下载 CogX 本体入口，版本窗口只提示由 Steam 客户端更新；GitHub 源、`net-` 源、挂载源等内容源照常保留。
   - 验收：Steam 版从 Steam 启动时显示创意工坊入口；便携版或脱离 Steam 启动时自动隐藏且功能正常；Steam 版不出现应用内自更新。
 
-- [ ] **GitHub 分发收尾**
-  - `release.yml` 加固：顶层 `permissions: contents: read`、仅 `publish` job 写 `contents: write`；Windows 断言产物 zip 仅含 `CogX.exe`、macOS 断言 `.app` 签名可验；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明）；增加 `workflow_dispatch` 干跑。
-  - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 存为 GitHub Secrets（账号由作者准备）。
-  - 发布流水线打包后生成、签名并上传更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》）。
-  - 验收：推送 `v*` tag 在 GitHub 云端完整产出两端 zip 与 `latest.json`，干净机器首次双击行为符合发布说明。
+- [ ] **GitHub 手动分发收尾**
+  - 不配置自动构建发布流水线：Windows 与 macOS 各自在本地执行 `bun run package`，产物 zip 与配套 `.sha256` 输出到 `dist/`。
+  - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`），先执行 `bun script/version.js --check vX.Y.Z` 校验版本一致；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
+  - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 保存在本地钥匙串或发布环境变量（账号由作者准备）。
+  - 打包后由本地发布脚本生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），手动随 Release 上传。
+  - 验收：两台机器各自打包后在 GitHub 手动发布的 Release 含两端 zip、`.sha256` 与 `latest.json`，干净机器首次双击行为符合发布说明。
 
 - [ ] **更新方式窗口与一键更新**
-  - 按《自动更新设计》第一期：`release.yml` 生成并签名 `latest.json`；GitHub 版启动静默检查、控制中心显示当前版本与“有新版本”徽标；点击打开单例独立窗口「版本与更新」，展示当前版本、最新版本说明，并列出全部更新方式：自动更新按钮、GitHub Releases、官网绿色包、Steam 客户端、Scoop、winget、Homebrew（命令带复制按钮）；Steam 版不检查版本、不提示新版本。
+  - 按《自动更新设计》第一期：本地打包后生成并签名 `latest.json`（手动上传 Release）；GitHub 版启动静默检查、控制中心显示当前版本与“有新版本”徽标；点击打开单例独立窗口「版本与更新」，展示当前版本、最新版本说明，并列出全部更新方式：自动更新按钮、GitHub Releases、官网绿色包、Steam 客户端、Scoop、winget、Homebrew（命令带复制按钮）；Steam 版不检查版本、不提示新版本。
   - 按第二期：GitHub 版自动更新按钮——下载进度、镜像基地址回退（对象存储 / Gitee 等静态镜像，无需服务器）、`sha256` 与 Ed25519 签名校验、助手进程重启替换、健康检查与失败回滚；失败回退手动方式；应用不检测安装渠道。
   - 验收：GitHub 版有新版本时出现徽标，窗口正确列出全部方式与命令；自动更新校验失败被拒、替换失败可回滚；Steam 版无新版本提示；手动方式与自动更新均不触碰 `~/.cogx_global` 与工作区数据。
 
