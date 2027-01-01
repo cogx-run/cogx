@@ -9,7 +9,6 @@ use cogx_core::contract::LauncherView;
 
 use super::super::launcher_icon_route;
 use super::super::read_text_optional;
-use super::push_unique_dir;
 use crate::platform::linux_xdg;
 
 /// 启动器图标期望尺寸：在主题目录中优先选择最接近 64px 的 PNG。
@@ -66,19 +65,18 @@ struct IconLookupContext {
 }
 
 impl IconLookupContext {
-    // 从 XDG 数据目录与当前 GTK 图标主题配置构建查找上下文。
+    // 从 XDG 共享数据目录与当前 GTK 图标主题配置构建查找上下文。
     fn from_environment() -> Self {
         let mut icon_roots: Vec<PathBuf> = Vec::new();
         let mut pixmap_dirs: Vec<PathBuf> = Vec::new();
-        if let Some(data_home) = linux_xdg::data_home() {
-            push_unique_dir(&mut icon_roots, data_home.join("icons"));
-            push_unique_dir(&mut pixmap_dirs, data_home.join("pixmaps"));
+        for share in linux_xdg::share_dirs() {
+            icon_roots.push(share.join("icons"));
+            pixmap_dirs.push(share.join("pixmaps"));
         }
-        for data_dir in linux_xdg::data_dirs() {
-            push_unique_dir(&mut icon_roots, data_dir.join("icons"));
-            push_unique_dir(&mut pixmap_dirs, data_dir.join("pixmaps"));
+        let fallback_pixmap = PathBuf::from("/usr/share/pixmaps");
+        if !pixmap_dirs.contains(&fallback_pixmap) {
+            pixmap_dirs.push(fallback_pixmap);
         }
-        push_unique_dir(&mut pixmap_dirs, PathBuf::from("/usr/share/pixmaps"));
         let layers = build_theme_layers(&icon_roots, preferred_icon_theme().as_deref());
         Self {
             icon_roots,

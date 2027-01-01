@@ -97,11 +97,18 @@ fn collect_lnk_files(dir: &Path, output: &mut Vec<PathBuf>) {
         let Ok(file_type) = entry.file_type() else {
             continue;
         };
-        if file_type.is_symlink() {
-            continue;
-        }
         let path = entry.path();
-        if file_type.is_dir() {
+        let is_dir = if file_type.is_symlink() {
+            // 符号链接目录跳过避免目录环；符号链接文件按普通快捷方式读取。
+            match cogx_fs::metadata(&path) {
+                Ok(metadata) if metadata.is_dir() => continue,
+                Ok(_) => false,
+                Err(_) => continue,
+            }
+        } else {
+            file_type.is_dir()
+        };
+        if is_dir {
             collect_lnk_files(&path, output);
             continue;
         }

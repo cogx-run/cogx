@@ -13,24 +13,25 @@ pub(super) use cogx_core::launcher::launcher_icon_route;
 pub(super) use cogx_core::launcher::normalize_target_key;
 use tauri::AppHandle;
 
+mod desktop;
 mod parse;
 
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(unix, not(target_os = "macos")))]
+use desktop::desktop_entry_visible;
+#[cfg(all(unix, not(target_os = "macos")))]
+use desktop::parse_desktop_control;
+use desktop::parse_desktop_entry;
 use parse::build_launch_args;
 #[cfg(target_os = "macos")]
 use parse::build_template_args;
 use parse::clean_icon;
-#[cfg(all(unix, not(target_os = "macos")))]
-use parse::desktop_entry_visible;
 #[cfg(target_os = "windows")]
 use parse::expand_env_vars;
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use parse::parse_acf_value;
-#[cfg(all(unix, not(target_os = "macos")))]
-use parse::parse_desktop_control;
-use parse::parse_desktop_entry;
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 use parse::parse_vdf_paths;
 use parse::read_text_optional;

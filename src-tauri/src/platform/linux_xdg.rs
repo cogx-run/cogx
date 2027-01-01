@@ -39,6 +39,27 @@ pub(crate) fn data_dirs() -> Vec<PathBuf> {
     ]
 }
 
+/// 组装 XDG 共享数据目录（返回 `<share>` 根目录，含 Flatpak 导出目录）：用户数据目录优先，其后是系统数据目录。
+pub(crate) fn share_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(data_home) = data_home() {
+        push_unique_dir(&mut dirs, data_home.clone());
+        push_unique_dir(&mut dirs, data_home.join("flatpak/exports/share"));
+    }
+    for data_dir in data_dirs() {
+        push_unique_dir(&mut dirs, data_dir);
+    }
+    push_unique_dir(&mut dirs, PathBuf::from("/var/lib/flatpak/exports/share"));
+    dirs
+}
+
+// 路径去重追加：保持先前目录的优先级。
+fn push_unique_dir(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+    if !dirs.iter().any(|item| item == &dir) {
+        dirs.push(dir);
+    }
+}
+
 /// 按 Desktop Entry 规范给 Exec 值中的单个参数加双引号并转义保留字符（`"`、`` ` ``、`$`、`\`）。
 pub(crate) fn quote_exec_argument(value: &str) -> String {
     let mut output = String::from("\"");

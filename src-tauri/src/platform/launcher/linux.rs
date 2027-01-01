@@ -135,31 +135,13 @@ fn collect_desktop_dir(
     }
 }
 
-// 按 XDG 规范组装应用入口目录：用户数据目录优先，其次是系统数据目录与 Flatpak 导出目录。
+// 按 XDG 规范组装应用入口目录：共享数据根目录依次拼接 applications 子目录。
 fn application_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(data_home) = linux_xdg::data_home() {
-        push_unique_dir(&mut dirs, data_home.join("applications"));
-        push_unique_dir(
-            &mut dirs,
-            data_home.join("flatpak/exports/share/applications"),
-        );
+    for share in linux_xdg::share_dirs() {
+        dirs.push(share.join("applications"));
     }
-    for data_dir in linux_xdg::data_dirs() {
-        push_unique_dir(&mut dirs, data_dir.join("applications"));
-    }
-    push_unique_dir(
-        &mut dirs,
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
-    );
     dirs
-}
-
-// 路径去重追加：保持先前目录的优先级。
-fn push_unique_dir(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
-    if !dirs.iter().any(|item| item == &dir) {
-        dirs.push(dir);
-    }
 }
 
 // 判断 TryExec 指定的程序是否可在 PATH 中找到（或本身就是可执行文件路径）。
