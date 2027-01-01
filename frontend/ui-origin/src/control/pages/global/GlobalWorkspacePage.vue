@@ -320,6 +320,16 @@ onMounted(() => {
     :title="t('globalWorkspaces.title')"
     :description="t('globalWorkspaces.desc')"
   >
+    <template #actions>
+      <Button
+        variant="outline"
+        size="sm"
+        bem="cogx-page-global-workspace__onboarding-button"
+        @click="store.openGuide()"
+      >
+        {{ t("onboarding.reopen") }}
+      </Button>
+    </template>
     <SectionCard
       block="cogx-page-global-workspace__register-card"
       :title="t('globalWorkspaces.registerTitle')"

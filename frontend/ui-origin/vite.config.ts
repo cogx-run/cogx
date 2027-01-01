@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -6,6 +7,11 @@ import { defineConfig } from "vite";
 
 const host = process.env.TAURI_DEV_HOST;
 const isDebug = process.env.TAURI_ENV_DEBUG === "true";
+// 版本号以根 package.json 为唯一基准（预编译第一步会同步到各处），构建时注入前端。
+const rootPackage = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../package.json", import.meta.url)), "utf8"),
+) as { version?: unknown };
+const appVersion = typeof rootPackage.version === "string" ? rootPackage.version : "0.0.0";
 
 // 蓝图 7 个窗口入口，全部声明为 Vite MPA 入口。
 // index.html 是全工程唯一的 Vue 3.5 重型管理台。
@@ -22,6 +28,11 @@ const entries = {
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+
+  // 前端全局常量：应用版本号供引导页等宿主界面展示。
+  define: {
+    __COGX_VERSION__: JSON.stringify(appVersion),
+  },
 
   // 与 tsconfig 保持一致的路径别名：@src 指向本包源码，@cogx/ui-api 指向独立宿主 API 项目，
   // @cogx/shared 指向共享根目录，@cogx 兜底指向 frontend 根。

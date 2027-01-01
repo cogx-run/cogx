@@ -6,6 +6,18 @@
     "confirm": "OK",
     "save": "Save"
   },
+  "onboarding": {
+    "title": "Welcome to CogX",
+    "close": "Close",
+    "reopen": "Open onboarding",
+    "workspaceTitle": "Register a workspace",
+    "workspaceDesc": "Register a local folder as a CogX workspace.",
+    "helperTitle": "What is CogX? What can it do?",
+    "helperAction": "Ask AI assistant",
+    "themeTitle": "Change theme or UI",
+    "themeAction": "Choose theme",
+    "languageTitle": "Language"
+  },
   "errors": {
     "PERMISSION_DENIED": "You don't have permission to do that",
     "NOT_FOUND": "The requested resource was not found",
@@ -674,7 +686,8 @@
     "hiddenDialogClose": "Close",
     "hideAction": "Hide",
     "showAction": "Show",
-    "detach": "Detach into Standalone Window"
+    "detach": "Detach into Standalone Window",
+    "attach": "Dock plugin dock back"
   },
   "workspaceImport": {
     "title": "Source import",

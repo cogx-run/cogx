@@ -58,6 +58,7 @@ export interface ControlStore {
   activeMenu: Ref<string>;
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
+  guideOpen: Ref<boolean>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
   plugins: Ref<PluginViewModel[]>;
   running: Ref<RunningPluginView[]>;
@@ -88,5 +89,7 @@ export interface ControlStore {
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;
   openWorkspaceDomain(workspaceId: string, menu?: string): void;
   addWorkspace(): void;
+  openGuide(): void;
+  closeGuide(): void;
   dispose(): void;
 }

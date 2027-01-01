@@ -13,6 +13,8 @@
 - [ ] **GitHub 手动分发收尾**
   - 打包产物已实现：Windows 与 macOS 各自在本地执行 `bun run package`，zip 与配套 `.sha256` 输出到 `dist/`；不配置自动构建发布流水线。
   - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`）；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
+  - Windows 发布签名后续接入 SignPath Foundation（开源项目免费，需要接入 CI 审核流程），当前阶段先保持未签名发布；不使用自签名证书。
+  - Microsoft Store（MSIX）作为未来发布渠道之一，当前阶段不做。
   - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 保存在本地钥匙串或发布环境变量（账号由作者准备）。
   - 打包后由本地发布脚本生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），手动随 Release 上传。
   - 验收：两台机器各自打包后在 GitHub 手动发布的 Release 含两端 zip、`.sha256` 与 `latest.json`，干净机器首次双击行为符合发布说明。
@@ -46,8 +48,8 @@
   - 在 `assets/plugins/` 放入 4–6 个精选作品：动态壁纸、桌面小宠、极简便签、番茄钟、怀旧掌机/小游戏、Weblet/GitHub 看板示例。
   - 验收：新工作区可直接看到并运行内置作品；每个作品展示不同能力，无重复。
 
-- [ ] **首次启动引导**
-  - 首次打开控制中心/工作区时展示内置作品与示例分屏预设，提供一键设为壁纸、打开桌宠、打开示例分屏预设。
+- [ ] **引导页内置作品推荐**
+  - 在现有首次启动引导页基础上增加内置作品与示例分屏预设推荐，提供一键设为壁纸、打开桌宠、打开示例分屏预设。
   - 验收：新用户 3 分钟内能理解 CogX 能做什么并启用至少一个作品；不出现只有空工作区的首屏。
 
 - [ ] **发布包剩余实机验证**
@@ -101,7 +103,7 @@
 
 ## 明确不做（当前阶段）
 
-- 不做 Windows 代码签名、MSI/NSIS 安装器，只发绿色 zip 与 macOS `.app` zip（macOS Developer ID 签名与公证随 GitHub 分发接入）。
+- 当前阶段不做 Windows 代码签名、Microsoft Store（MSIX）、MSI/NSIS 安装器，只发绿色 zip 与 macOS `.app` zip；后续 Windows 接入 SignPath Foundation 签名（开源免费，需接入 CI 审核）与 Microsoft Store（MSIX）渠道，不使用自签名证书；macOS Developer ID 签名与公证随 GitHub 分发接入。
 - 不做账号、云同步、广告与会员付费墙作为早期前置。
 - 不做 macOS Intel / Universal 2 构建。
 - 不做 `notify` / `confirm` 文本长度限制、已有 `.gitignore` 追加、Weblet Linux 站点数据替代路径、未授权页面导航拦截。

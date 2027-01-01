@@ -44,6 +44,8 @@ export function createControlStore(client: HostClient): ControlStore {
   const activeMenu = ref<string>("");
   const focusWorkspaceAdd = ref(0);
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
+  // 引导页弹窗开关：无工作区时首次打开控制中心自动打开，也可从工作区管理页重新打开。
+  const guideOpen = ref(false);
   const plugins = ref<PluginViewModel[]>([]);
   const running = ref<RunningPluginView[]>([]);
   const presets = ref<PresetView[]>([]);
@@ -276,6 +278,14 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd.value += 1;
   }
 
+  function openGuide(): void {
+    guideOpen.value = true;
+  }
+
+  function closeGuide(): void {
+    guideOpen.value = false;
+  }
+
   // 进入工作区域、切换工作区或工作区开关状态变化时统一刷新该工作区的数据切片。
   watch(
     [domain, selectedWorkspaceId, () => selectedWorkspace.value?.open ?? false],
@@ -304,6 +314,7 @@ export function createControlStore(client: HostClient): ControlStore {
     activeMenu,
     focusWorkspaceAdd,
     settingsFocus,
+    guideOpen,
     selectedWorkspace,
     plugins,
     running,
@@ -334,6 +345,8 @@ export function createControlStore(client: HostClient): ControlStore {
     switchDomain,
     openWorkspaceDomain,
     addWorkspace,
+    openGuide,
+    closeGuide,
     dispose,
   };
 }

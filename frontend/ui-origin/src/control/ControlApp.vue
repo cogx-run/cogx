@@ -34,6 +34,7 @@ import {
 } from "@src/components/ui/dialog";
 import { applyThemeLinksEvent } from "@src/theme-links";
 import ToastHost from "@src/components/common/ToastHost.vue";
+import ControlOnboardingDialog from "@src/control/components/ControlOnboardingDialog.vue";
 import { CONTROL_STORE_KEY } from "@src/control/context";
 import { CONTROL_NAV, buildWorkshopNav } from "@src/control/navigation";
 import type { ControlStore } from "@src/control/store";
@@ -357,14 +358,29 @@ store.client.onPush("theme.links_changed", (data) => {
   applyThemeLinksEvent(data);
 });
 
+// 打开控制中心时是否已检查过引导页，避免重连重复弹出。
+let guideChecked = false;
+
+// 初始化控制中心数据；首次打开且没有任何已登记工作区时自动弹出引导页。
+async function initializeControl(): Promise<void> {
+  await store.initialize(store.selectedWorkspaceId.value);
+  if (guideChecked) {
+    return;
+  }
+  guideChecked = true;
+  if (store.workspaces.value.length === 0) {
+    store.openGuide();
+  }
+}
+
 onMounted(() => {
   void sidebar.load();
-  void store.initialize(store.selectedWorkspaceId.value);
+  void initializeControl();
   syncThemeContext();
   props.client.onOpen(() => {
     lastThemeContextKey = null;
     syncThemeContext();
-    void store.initialize(store.selectedWorkspaceId.value);
+    void initializeControl();
   });
 });
 
@@ -528,5 +544,6 @@ onBeforeUnmount(() => {
       </DialogFooter>
     </DialogContent>
   </Dialog>
+  <ControlOnboardingDialog />
   <ToastHost />
 </template>

@@ -6,6 +6,18 @@
     "confirm": "确定",
     "save": "保存"
   },
+  "onboarding": {
+    "title": "欢迎使用 CogX",
+    "close": "关闭",
+    "reopen": "打开引导页",
+    "workspaceTitle": "登记工作区",
+    "workspaceDesc": "将一个本地文件夹登记为 CogX 工作区。",
+    "helperTitle": "CogX 是什么？能做什么？",
+    "helperAction": "询问 AI 助手",
+    "themeTitle": "更换一个主题或 UI",
+    "themeAction": "选择主题",
+    "languageTitle": "语言选择"
+  },
   "errors": {
     "PERMISSION_DENIED": "没有执行该操作的权限",
     "NOT_FOUND": "找不到目标资源",
@@ -674,7 +686,8 @@
     "hiddenDialogClose": "关闭",
     "hideAction": "隐藏",
     "showAction": "显示",
-    "detach": "拆成独立窗口"
+    "detach": "拆成独立窗口",
+    "attach": "收回插件坞"
   },
   "workspaceImport": {
     "title": "源码导入",

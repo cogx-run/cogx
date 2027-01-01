@@ -11,6 +11,7 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 import { errorMessage } from "@cogx/ui-api";
 import {
   PhArrowClockwise,
+  PhArrowSquareIn,
   PhArrowSquareOut,
   PhFolderOpen,
   PhGear,
@@ -114,17 +115,7 @@ const activePresetId = computed(() =>
   activeTab.value?.kind === "preset" ? activeTab.value.preset_id : null,
 );
 
-// 侧栏分区布局：标题栏固定，内容各自滚动；文件列表收起时插件坞占满剩余高度。
-const dockSectionClass = computed(() => {
-  if (dockCollapsed.value) {
-    return "shrink-0";
-  }
-  if (filesCollapsed.value) {
-    return "min-h-0 flex-1";
-  }
-  return "min-h-0 max-h-[45%] shrink-0";
-});
-const filesSectionClass = computed(() => (filesCollapsed.value ? "shrink-0" : "min-h-0 flex-1"));
+// 侧栏分区布局：插件坞与文件列表按自身内容高度纵向展开，共用侧栏统一滚动条。
 
 // 激活标签页：把请求交给 Rust，由 Rust 推送最新标签快照。
 function activateTab(id: string): void {
@@ -444,13 +435,13 @@ async function handleCloseAllTabs(): Promise<void> {
   }
 }
 
-// 把插件坞拆成独立 Dock 窗口；配置落盘后由 Rust 创建独立窗口。
-async function detachDock(): Promise<void> {
+// 切换插件坞停靠形态：保存 detached 后由 Rust 创建或收回独立 Dock 窗口并同步配置。
+async function setDockDetached(detached: boolean): Promise<void> {
   notice.value = null;
   try {
     const result = await props.client.api.dock.save({
       workspace_id: props.workspaceId,
-      dock: { ...dockConfig.value, detached: true },
+      dock: { ...dockConfig.value, detached },
     });
     dockConfig.value = result;
   } catch (error) {
@@ -655,31 +646,43 @@ onBeforeUnmount(() => {
           @open-window="openFileInWindow"
           @discover="handleOpenWorkshop"
         />
-        <!-- 展开态：插件坞与文件列表分区纵向排列，标题栏固定，各自内容区独立滚动。 -->
+        <!-- 展开态：插件坞与文件列表按自身内容高度纵向展开，共用侧栏统一滚动条，标题栏吸顶。 -->
         <div
           v-else
-          class="cogx-workspace-app__sidebar-body flex min-h-0 flex-1 flex-col overflow-hidden"
+          class="cogx-workspace-app__sidebar-body flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
         >
           <SidebarSection
-            v-if="!dockConfig.detached"
             :title="t('workspaceDock.title')"
             :icon="PhSquaresFour"
             :collapsed="dockCollapsed"
-            :class="dockSectionClass"
+            :collapsible="!dockConfig.detached"
+            class="cogx-workspace-app__dock-section"
             @toggle="dockCollapsed = !dockCollapsed"
           >
             <template #actions>
               <button
+                v-if="!dockConfig.detached"
                 type="button"
                 class="cogx-workspace-app__dock-detach-button cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
                 :title="t('workspaceDock.detach')"
                 :aria-label="t('workspaceDock.detach')"
-                @click.stop="detachDock"
+                @click.stop="setDockDetached(true)"
               >
                 <PhArrowSquareOut class="size-3.5" aria-hidden="true" />
               </button>
+              <button
+                v-else
+                type="button"
+                class="cogx-workspace-app__dock-attach-button cogx-hover cogx-hover--subtle flex size-5 items-center justify-center rounded text-muted-foreground"
+                :title="t('workspaceDock.attach')"
+                :aria-label="t('workspaceDock.attach')"
+                @click.stop="setDockDetached(false)"
+              >
+                <PhArrowSquareIn class="size-3.5" aria-hidden="true" />
+              </button>
             </template>
             <DockBar
+              v-if="!dockConfig.detached"
               :plugins="plugins"
               :presets="presets"
               :launchers="launchers"
@@ -704,7 +707,7 @@ onBeforeUnmount(() => {
             :title="t('workspaceExplorer.title')"
             :icon="PhFolderOpen"
             :collapsed="filesCollapsed"
-            :class="filesSectionClass"
+            class="cogx-workspace-app__files-section"
             @toggle="filesCollapsed = !filesCollapsed"
           >
             <template #actions>
