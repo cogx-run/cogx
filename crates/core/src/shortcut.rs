@@ -6,18 +6,19 @@
 use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::contract::SHORTCUT_ACTION_CONTROL_OPEN;
+use crate::contract::SHORTCUT_ACTION_WORKSHOP_OPEN;
+use crate::contract::SHORTCUT_PLUGIN_EVENT_PREFIX;
 use crate::contract::ShortcutBinding;
 use crate::contract::ShortcutEventView;
 use crate::contract::ShortcutScope;
 use crate::error::CogxError;
 use crate::file::load_json_or_default;
 use crate::file::write_json_atomic;
-use crate::lock_recover;
 
 /// 一条绑定行最多同时触发的事件数。
 pub const MAX_EVENTS_PER_BINDING: usize = 8;
@@ -55,7 +56,7 @@ pub struct ShortcutEventSpec {
 /// 宿主与工作区主窗的静态可绑定事件目录；插件事件在运行时从插件元数据合并。
 pub const SHORTCUT_EVENT_SPECS: &[ShortcutEventSpec] = &[
     ShortcutEventSpec {
-        id: "host.control.open",
+        id: SHORTCUT_ACTION_CONTROL_OPEN,
         scope: ShortcutScope::Global,
         group: "host",
         title: "打开控制中心",
@@ -63,7 +64,7 @@ pub const SHORTCUT_EVENT_SPECS: &[ShortcutEventSpec] = &[
         recommended: Some("Ctrl+Alt+Space"),
     },
     ShortcutEventSpec {
-        id: "host.workshop.open",
+        id: SHORTCUT_ACTION_WORKSHOP_OPEN,
         scope: ShortcutScope::Global,
         group: "host",
         title: "打开 CogX 工坊",
@@ -165,7 +166,17 @@ pub fn default_in_app_bindings() -> Vec<ShortcutBinding> {
 
 /// 构造插件全局事件标识：`plugin:<插件标识>:<快捷键 id>`。
 pub fn plugin_event_id(plugin_id: &str, shortcut_id: &str) -> String {
-    format!("plugin:{plugin_id}:{shortcut_id}")
+    format!("{SHORTCUT_PLUGIN_EVENT_PREFIX}{plugin_id}:{shortcut_id}")
+}
+
+/// 解析插件全局事件标识；仅在带 `plugin:` 前缀且含插件标识与快捷键 id 时返回两部分。
+pub fn parse_plugin_event_id(event_id: &str) -> Option<(&str, &str)> {
+    let rest = event_id.strip_prefix(SHORTCUT_PLUGIN_EVENT_PREFIX)?;
+    let (plugin_id, shortcut_id) = rest.rsplit_once(':')?;
+    if plugin_id.is_empty() || shortcut_id.is_empty() {
+        return None;
+    }
+    Some((plugin_id, shortcut_id))
 }
 
 // 归一化单个修饰键；未知修饰键返回 None。
@@ -383,13 +394,12 @@ impl ShortcutFile {
     }
 }
 
-/// 快捷键绑定存储：路径与内存镜像收在一处，写盘成功后再替换内存。
-#[derive(Debug)]
+/// 快捷键绑定存储：只由 Core 单线程访问（外层由 `CoreRuntime` 的互斥锁保护），写盘成功后再替换内存。
 pub struct ShortcutStore {
     /// `shortcuts.json` 的落盘路径。
     path: PathBuf,
     /// 当前绑定镜像。
-    data: Mutex<ShortcutFile>,
+    data: ShortcutFile,
     /// 加载阶段发现损坏或读取失败时的警告文本。
     load_warning: Option<String>,
 }
@@ -408,7 +418,7 @@ impl ShortcutStore {
         };
         Self {
             path,
-            data: Mutex::new(data),
+            data,
             load_warning,
         }
     }
@@ -425,17 +435,17 @@ impl ShortcutStore {
 
     /// 当前全局绑定行快照。
     pub fn global(&self) -> Vec<ShortcutBinding> {
-        lock_recover(&self.data).global.clone()
+        self.data.global.clone()
     }
 
     /// 当前应用内绑定行快照。
     pub fn in_app(&self) -> Vec<ShortcutBinding> {
-        lock_recover(&self.data).in_app.clone()
+        self.data.in_app.clone()
     }
 
     /// 启用的全局绑定行：供宿主注册系统热键。
     pub fn enabled_global(&self) -> Vec<ShortcutBinding> {
-        lock_recover(&self.data)
+        self.data
             .global
             .iter()
             .filter(|binding| binding.enabled)
@@ -445,7 +455,7 @@ impl ShortcutStore {
 
     /// 更新绑定：传了哪组就整组替换哪组；校验通过并落盘成功后才替换内存。
     pub fn update(
-        &self,
+        &mut self,
         global: Option<Vec<ShortcutBinding>>,
         in_app: Option<Vec<ShortcutBinding>>,
         allowed_global: &HashSet<String>,
@@ -456,8 +466,7 @@ impl ShortcutStore {
                 CogxError::invalid_argument("at least one shortcut group is required").into(),
             );
         }
-        let mut guard = lock_recover(&self.data);
-        let mut next = guard.clone();
+        let mut next = self.data.clone();
         if let Some(rows) = global {
             next.global = validate_bindings(ShortcutScope::Global, rows, allowed_global)
                 .map_err(CogxError::invalid_argument)?;
@@ -468,155 +477,18 @@ impl ShortcutStore {
         }
         next.version = default_version();
         write_json_atomic(&self.path, &next)?;
-        *guard = next;
+        self.data = next;
         Ok(())
     }
 
     /// 恢复默认：全局清空、应用内恢复预置行；先落盘再替换内存。
-    pub fn reset(&self) -> anyhow::Result<()> {
-        let mut guard = lock_recover(&self.data);
+    pub fn reset(&mut self) -> anyhow::Result<()> {
         let next = ShortcutFile::with_defaults();
         write_json_atomic(&self.path, &next)?;
-        *guard = next;
+        self.data = next;
         Ok(())
     }
 }
-
-// ============================================================================
-// 单元测试
-// ============================================================================
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::create_temp_root;
-    use cogx_fs as fs;
-
-    // 组合键归一化：修饰键按固定顺序输出，别名折叠到规范名。
-    #[test]
-    fn normalizes_accelerator_modifiers_and_keys() {
-        assert_eq!(normalize_accelerator("shift+mod+b").unwrap(), "Mod+Shift+B");
-        assert_eq!(
-            normalize_accelerator("ctrl+alt+space").unwrap(),
-            "Ctrl+Alt+Space"
-        );
-        assert_eq!(
-            normalize_accelerator("CommandOrControl+Tab").unwrap(),
-            "Mod+Tab"
-        );
-        assert!(normalize_accelerator("Mod+UnknownKey").is_err());
-        assert!(normalize_accelerator("Ctrl+Ctrl+A").is_err());
-    }
-
-    // 作用域校验：全局必须带修饰键，保留组合与非法键拒绝，应用内允许功能键。
-    #[test]
-    fn validates_accelerator_by_scope_and_reserved_list() {
-        assert!(validate_accelerator("Ctrl+Alt+T", ShortcutScope::Global).is_ok());
-        assert!(validate_accelerator("K", ShortcutScope::Global).is_err());
-        assert!(validate_accelerator("Mod+Tab", ShortcutScope::Global).is_err());
-        assert_eq!(
-            validate_accelerator("F5", ShortcutScope::InApp).unwrap(),
-            "F5"
-        );
-        assert!(validate_accelerator("K", ShortcutScope::InApp).is_err());
-    }
-
-    // 整组校验：拒绝重复组合键、空事件、未知事件与超过上限的事件数。
-    #[test]
-    fn rejects_duplicate_and_unknown_bindings() -> anyhow::Result<()> {
-        let mut allowed: HashSet<String> = HashSet::new();
-        allowed.insert("host.control.open".to_string());
-        let duplicate = vec![
-            ShortcutBinding {
-                accelerator: "Ctrl+Alt+A".to_string(),
-                events: vec!["host.control.open".to_string()],
-                enabled: true,
-            },
-            ShortcutBinding {
-                accelerator: "ctrl+alt+a".to_string(),
-                events: vec!["host.control.open".to_string()],
-                enabled: true,
-            },
-        ];
-        assert!(validate_bindings(ShortcutScope::Global, duplicate, &allowed).is_err());
-        let unknown = vec![ShortcutBinding {
-            accelerator: "Ctrl+Alt+B".to_string(),
-            events: vec!["host.unknown".to_string()],
-            enabled: true,
-        }];
-        assert!(validate_bindings(ShortcutScope::Global, unknown, &allowed).is_err());
-        let empty = vec![ShortcutBinding {
-            accelerator: "Ctrl+Alt+C".to_string(),
-            events: Vec::new(),
-            enabled: true,
-        }];
-        assert!(validate_bindings(ShortcutScope::Global, empty, &allowed).is_err());
-        Ok(())
-    }
-
-    // 存储：缺失时回退默认（全局为空、应用内带预置行），更新先落盘再换内存且重启后可读。
-    #[test]
-    fn store_round_trips_and_defaults() -> anyhow::Result<()> {
-        let root = create_temp_root("shortcut-store")?;
-        let path = root.join("shortcuts.json");
-        let store = ShortcutStore::load(path.clone());
-        assert!(store.global().is_empty());
-        assert_eq!(store.in_app(), default_in_app_bindings());
-
-        let mut allowed = static_event_ids(ShortcutScope::Global);
-        allowed.insert("plugin:local.demo:toggle".to_string());
-        store.update(
-            Some(vec![ShortcutBinding {
-                accelerator: "ctrl+alt+t".to_string(),
-                events: vec![
-                    "host.control.open".to_string(),
-                    "plugin:local.demo:toggle".to_string(),
-                ],
-                enabled: true,
-            }]),
-            None,
-            &allowed,
-            &static_event_ids(ShortcutScope::InApp),
-        )?;
-        assert_eq!(store.global()[0].accelerator, "Ctrl+Alt+T");
-        let reloaded = ShortcutStore::load(path.clone());
-        assert_eq!(reloaded.global().len(), 1);
-        assert_eq!(reloaded.global()[0].events.len(), 2);
-
-        assert!(
-            store
-                .update(Some(Vec::new()), None, &allowed, &HashSet::new())
-                .is_ok()
-        );
-        store.reset()?;
-        assert!(store.global().is_empty());
-        let _ = fs::remove_dir_all(&root);
-        Ok(())
-    }
-
-    // 插件元数据解析：shortcuts 只保留合法条目，非法作用域/键名/重复 id 被忽略或降级。
-    #[test]
-    fn parses_plugin_shortcuts_meta() -> anyhow::Result<()> {
-        use crate::contract::PluginName;
-        use crate::contract::PluginShortcutScope;
-        let name = PluginName::parse("demo")?;
-        let html = r#"<html><head><script id="cogx-meta" type="application/json">
-        { "shortcuts": [
-            { "id": "toggle", "title": "开始 / 暂停", "scope": "global", "default": "ctrl+alt+t" },
-            { "id": "reset", "scope": "plugin" },
-            { "id": "toggle", "title": "重复" },
-            { "id": "Bad Id", "title": "非法" },
-            { "id": "badkey", "default": "Ctrl+NotAKey" }
-        ] }
-        </script></head></html>"#;
-        let meta = crate::plugin::meta::parse_index_meta(&name, html.as_bytes());
-        assert_eq!(meta.shortcuts.len(), 3);
-        assert_eq!(meta.shortcuts[0].id, "toggle");
-        assert_eq!(meta.shortcuts[0].scope, PluginShortcutScope::Global);
-        assert_eq!(meta.shortcuts[0].default.as_deref(), Some("Ctrl+Alt+T"));
-        assert_eq!(meta.shortcuts[1].scope, PluginShortcutScope::Plugin);
-        assert!(meta.shortcuts[1].default.is_none());
-        assert!(meta.shortcuts[2].default.is_none());
-        Ok(())
-    }
-}
+mod tests;

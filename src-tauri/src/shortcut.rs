@@ -5,8 +5,11 @@
 
 use std::str::FromStr;
 use std::sync::Arc;
+use std::sync::Mutex;
 
-use cogx_core::contract::HOST_EVENT_SHORTCUT_CHANGED;
+use cogx_core::contract::SHORTCUT_ACTION_CONTROL_OPEN;
+use cogx_core::contract::SHORTCUT_ACTION_WORKSHOP_OPEN;
+use cogx_core::contract::SHORTCUT_PLUGIN_EVENT_PREFIX;
 use cogx_core::contract::ShortcutConflictView;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -19,6 +22,9 @@ use crate::state::ServerState;
 use crate::window;
 use crate::window::WindowContext;
 
+// 同步流程串行锁：启动与多次保存可能并发触发，避免注销与注册交错。
+static SYNC_LOCK: Mutex<()> = Mutex::new(());
+
 /// 启动或保存绑定后同步系统热键：先注销全部已注册项，再注册当前启用的全局行。
 ///
 /// 返回注册失败的冲突列表（被其它软件占用或平台不支持）；单个失败不影响其它行。
@@ -26,6 +32,7 @@ pub fn sync_global_shortcuts(app: &AppHandle) -> Vec<ShortcutConflictView> {
     let Some(context) = app.try_state::<WindowContext>() else {
         return Vec::new();
     };
+    let _guard = cogx_core::lock_recover(&SYNC_LOCK);
     let bindings = match context
         .server
         .core
@@ -107,62 +114,48 @@ pub fn handle_global_shortcut(app: &AppHandle, _shortcut: &Shortcut, event: Shor
 // 执行单个快捷键事件：宿主动作同步触发窗口请求，插件事件异步推给 Core 分发。
 fn execute_action(app: &AppHandle, context: &WindowContext, action: &str) {
     let state = Arc::clone(&context.server);
-    match action {
-        "host.control.open" => {
-            if let Err(error) = window::ensure_control_window(app, context.port) {
-                log_trigger_failure(&state, action, &error.to_string());
-                return;
-            }
-            log_trigger_ok(&state, action, "window=control");
+    if action == SHORTCUT_ACTION_CONTROL_OPEN {
+        if let Err(error) = window::ensure_control_window(app, context.port) {
+            log_trigger_failure(&state, action, &error.to_string());
+            return;
         }
-        "host.workshop.open" => {
-            let core = state.core.clone();
-            tauri::async_runtime::spawn(async move {
-                let result = core
-                    .call(move |core| {
-                        let data = serde_json::json!({
-                            "workspace_id": "",
-                            "plugin_id": null,
-                            "preset_id": null,
-                            "panel": "workshop-home",
-                        });
-                        core.emit_settings_open(data);
-                        core.request_window(
-                            cogx_core::runtime::window_request::WindowRequest::OpenControl,
-                        );
-                    })
-                    .await;
-                match result {
-                    Ok(()) => log_trigger_ok(&state, "host.workshop.open", "panel=workshop-home"),
-                    Err(error) => {
-                        log_trigger_failure(&state, "host.workshop.open", &error.to_string())
-                    }
-                }
-            });
-        }
-        plugin_action if plugin_action.starts_with("plugin:") => {
-            let action_owned = plugin_action.to_string();
-            let core = state.core.clone();
-            tauri::async_runtime::spawn(async move {
-                let lookup = action_owned.clone();
-                match core
-                    .call(move |core| core.trigger_plugin_shortcut(&lookup))
-                    .await
-                {
-                    Ok(Ok(delivered)) => {
-                        log_trigger_ok(&state, &action_owned, &format!("instances={delivered}"))
-                    }
-                    Ok(Err(error)) => {
-                        log_trigger_failure(&state, &action_owned, &error.to_string())
-                    }
-                    Err(error) => {
-                        crate::state::log_core_call_failure(&state, "shortcut.trigger", &error);
-                    }
-                }
-            });
-        }
-        unknown => log_trigger_failure(&state, unknown, "unknown shortcut event"),
+        log_trigger_ok(&state, action, "window=control");
+        return;
     }
+    if action == SHORTCUT_ACTION_WORKSHOP_OPEN {
+        tauri::async_runtime::spawn(async move {
+            match crate::host::window::open_workshop(&state).await {
+                Ok(_) => {
+                    log_trigger_ok(&state, SHORTCUT_ACTION_WORKSHOP_OPEN, "panel=workshop-home")
+                }
+                Err(error) => {
+                    log_trigger_failure(&state, SHORTCUT_ACTION_WORKSHOP_OPEN, &error.to_string())
+                }
+            }
+        });
+        return;
+    }
+    if action.starts_with(SHORTCUT_PLUGIN_EVENT_PREFIX) {
+        let action_owned = action.to_string();
+        let core = state.core.clone();
+        tauri::async_runtime::spawn(async move {
+            let lookup = action_owned.clone();
+            match core
+                .call(move |core| core.trigger_plugin_shortcut(&lookup))
+                .await
+            {
+                Ok(Ok(delivered)) => {
+                    log_trigger_ok(&state, &action_owned, &format!("instances={delivered}"))
+                }
+                Ok(Err(error)) => log_trigger_failure(&state, &action_owned, &error.to_string()),
+                Err(error) => {
+                    crate::state::log_core_call_failure(&state, "shortcut.trigger", &error);
+                }
+            }
+        });
+        return;
+    }
+    log_trigger_failure(&state, action, "unknown shortcut event");
 }
 
 // 把规范组合键转换为平台热键：`Mod` 映射为平台主修饰键（macOS Command、其它 Control）。
@@ -205,21 +198,18 @@ fn log_trigger_failure(state: &ServerState, action: &str, detail: &str) {
     );
 }
 
-/// 异步广播 `shortcut.changed`：读取最新绑定并附带当前冲突状态推给全部宿主窗口。
+/// 异步广播 `shortcut.changed`：在 Core 线程读最新绑定并附带当前冲突状态推给全部宿主窗口。
 pub fn broadcast_shortcut_changed(state: &Arc<ServerState>) {
-    let core = state.core.clone();
-    let conflicts = state.shortcut_conflicts();
+    let server = Arc::clone(state);
+    let core = server.core.clone();
+    let conflicts = server.shortcut_conflicts();
     tauri::async_runtime::spawn(async move {
-        let Ok(mut result) = core.call(|core| core.shortcut_list()).await else {
-            return;
-        };
-        result.conflicts = conflicts;
-        let Ok(data) = serde_json::to_value(result) else {
-            return;
-        };
-        let _ = core
-            .call(move |core| core.broadcast_host_event(HOST_EVENT_SHORTCUT_CHANGED, data))
+        let result = core
+            .call(move |core| core.shortcut_broadcast(conflicts))
             .await;
+        if let Err(error) = result {
+            crate::state::log_core_call_failure(&server, "shortcut.broadcast", &error);
+        }
     });
 }
 

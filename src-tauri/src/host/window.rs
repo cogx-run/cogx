@@ -141,6 +141,11 @@ pub(super) async fn handle_window_state(
 
 /// 打开控制中心并定位到 CogX 工坊首页。
 pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> anyhow::Result<Value> {
+    open_workshop(state).await
+}
+
+/// 打开并定位 CogX 工坊：ui-api 的 `view.open_workshop` 与快捷键动作共用这一条业务路径。
+pub(crate) async fn open_workshop(state: &Arc<ServerState>) -> anyhow::Result<Value> {
     {
         let mut guard = cogx_core::lock_recover(&state.control_theme_context);
         guard.update("global".to_string(), None);

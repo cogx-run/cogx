@@ -65,6 +65,13 @@ pub const PLUGIN_INTERNAL_CONFIG_EVENT: &str = "_cogx_config";
 pub const PLUGIN_INTERNAL_DEVELOPER_EVENT: &str = "_cogx_developer";
 pub const PLUGIN_INTERNAL_SHORTCUT_EVENT: &str = "_cogx_shortcut";
 
+/// 快捷键事件标识前缀：插件全局快捷键事件为 `plugin:<插件标识>:<快捷键 id>`。
+pub const SHORTCUT_PLUGIN_EVENT_PREFIX: &str = "plugin:";
+/// 快捷键宿主动作：打开控制中心；静态目录与宿主执行端共用同一常量。
+pub const SHORTCUT_ACTION_CONTROL_OPEN: &str = "host.control.open";
+/// 快捷键宿主动作：打开 CogX 工坊。
+pub const SHORTCUT_ACTION_WORKSHOP_OPEN: &str = "host.workshop.open";
+
 /// 插件不能通过 `events.emit` 发送的保留事件名。
 pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
 
@@ -85,6 +92,9 @@ mod tests {
     use super::PLUGIN_INTERNAL_THEME_EVENT;
     use super::PLUGIN_INTERNAL_TIMER_EVENT;
     use super::PLUGIN_RESERVED_EVENTS;
+    use super::SHORTCUT_ACTION_CONTROL_OPEN;
+    use super::SHORTCUT_ACTION_WORKSHOP_OPEN;
+    use super::SHORTCUT_PLUGIN_EVENT_PREFIX;
 
     // 覆盖：导出事件名常量到共享类型目录，供 ui-api 与 plugin-api 直接引用。
     #[test]
@@ -129,6 +139,15 @@ mod tests {
         ));
         output.push_str(&format!(
             "export const PLUGIN_INTERNAL_SHORTCUT_EVENT = \"{PLUGIN_INTERNAL_SHORTCUT_EVENT}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const SHORTCUT_PLUGIN_EVENT_PREFIX = \"{SHORTCUT_PLUGIN_EVENT_PREFIX}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const SHORTCUT_ACTION_CONTROL_OPEN = \"{SHORTCUT_ACTION_CONTROL_OPEN}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const SHORTCUT_ACTION_WORKSHOP_OPEN = \"{SHORTCUT_ACTION_WORKSHOP_OPEN}\";\n"
         ));
         output.push_str("export const PLUGIN_RESERVED_EVENTS = [\n");
         for event in PLUGIN_RESERVED_EVENTS {

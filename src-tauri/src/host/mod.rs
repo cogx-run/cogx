@@ -34,7 +34,7 @@ mod theme;
 mod trash;
 mod ui;
 mod wallpaper;
-mod window;
+pub(crate) mod window;
 mod workspace;
 mod workspace_files;
 

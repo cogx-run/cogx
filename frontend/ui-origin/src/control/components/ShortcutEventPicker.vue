@@ -1,9 +1,13 @@
 <script setup lang="ts">
 // 快捷键事件多选下拉：按分组列出当前作用域的可绑定事件，选中项显示为摘要；值变化通过 v-model 回传。
+import { SHORTCUT_PLUGIN_EVENT_PREFIX } from "@cogx/shared/types/events";
+import { formatAccelerator } from "@cogx/shared/accelerator";
+import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
+import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
 import { pluginShortName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
 
 const props = defineProps<{
   events: ShortcutEventView[];
@@ -27,10 +31,10 @@ function eventLabel(event: ShortcutEventView): string {
 
 // 不可用事件的展示文本：只显示插件短名，不把完整插件标识暴露到界面。
 function unavailableLabel(id: string): string {
-  if (!id.startsWith("plugin:")) {
+  if (!id.startsWith(SHORTCUT_PLUGIN_EVENT_PREFIX)) {
     return id;
   }
-  const rest = id.slice("plugin:".length);
+  const rest = id.slice(SHORTCUT_PLUGIN_EVENT_PREFIX.length);
   const separator = rest.lastIndexOf(":");
   const pluginId = separator > 0 ? rest.slice(0, separator) : rest;
   return pluginShortName(pluginId);
@@ -114,9 +118,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="cogx-shortcut-picker relative min-w-0 flex-1">
-    <button
+    <Button
       type="button"
-      class="cogx-shortcut-picker__trigger flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-xs text-foreground"
+      variant="outline"
+      size="sm"
+      bem="cogx-shortcut-picker__trigger"
+      class="h-9 w-full justify-between gap-2 px-3 text-left text-xs font-normal"
       :aria-expanded="open"
       @click="open = !open"
     >
@@ -124,7 +131,7 @@ onBeforeUnmount(() => {
         {{ summary }}
       </span>
       <span class="text-muted-foreground">▾</span>
-    </button>
+    </Button>
     <div
       v-if="open"
       class="cogx-shortcut-picker__panel absolute left-0 top-full z-50 mt-1 max-h-72 w-full min-w-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
@@ -137,17 +144,18 @@ onBeforeUnmount(() => {
       </p>
       <div v-for="group in grouped" :key="group.id" class="cogx-shortcut-picker__group py-1">
         <p class="px-2 py-1 text-[11px] font-medium text-muted-foreground">{{ group.label }}</p>
-        <label
+        <div
           v-for="event in group.items"
           :key="event.id"
           class="cogx-shortcut-picker__item flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
+          @click="toggle(event.id, !modelValue.includes(event.id))"
         >
-          <input
-            type="checkbox"
-            class="mt-0.5"
-            :checked="modelValue.includes(event.id)"
-            @change="toggle(event.id, ($event.target as HTMLInputElement).checked)"
-          />
+          <span class="mt-0.5" @click.stop>
+            <Checkbox
+              :checked="modelValue.includes(event.id)"
+              @update:checked="toggle(event.id, $event === true)"
+            />
+          </span>
           <span class="min-w-0 flex-1">
             <span class="block truncate text-foreground">{{ eventLabel(event) }}</span>
             <span class="block truncate text-[11px] text-muted-foreground">
@@ -158,24 +166,27 @@ onBeforeUnmount(() => {
             v-if="event.recommended !== null"
             class="shrink-0 text-[10px] text-muted-foreground"
           >
-            {{ event.recommended }}
+            {{ formatAccelerator(event.recommended) }}
           </span>
-        </label>
+        </div>
       </div>
       <div v-if="missingSelected.length > 0" class="cogx-shortcut-picker__group py-1">
         <p class="px-2 py-1 text-[11px] font-medium text-muted-foreground">
           {{ t("shortcuts.eventGroupPlugin") }}
         </p>
-        <label
+        <div
           v-for="id in missingSelected"
           :key="id"
-          class="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
+          class="cogx-shortcut-picker__item flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
+          @click="toggle(id, false)"
         >
-          <input type="checkbox" class="mt-0.5" checked @change="toggle(id, false)" />
+          <span class="mt-0.5" @click.stop>
+            <Checkbox :checked="true" @update:checked="toggle(id, false)" />
+          </span>
           <span class="min-w-0 flex-1 truncate text-muted-foreground">
             {{ t("shortcuts.unavailableEvent", { id: unavailableLabel(id) }) }}
           </span>
-        </label>
+        </div>
       </div>
     </div>
   </div>

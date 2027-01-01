@@ -15,7 +15,7 @@ const RESERVED_SOURCE_KEYS: Record<string, string> = {
 /// 取插件标识中的插件名（短暂标识，例如 `local.my-tool` → `my-tool`）。
 export function pluginShortName(pluginId: string): string {
   const index = pluginId.indexOf(".");
-  if (index < 0 || index + 1 >= pluginId.length) {
+  if (index <= 0 || index + 1 >= pluginId.length) {
     return pluginId;
   }
   return pluginId.slice(index + 1);

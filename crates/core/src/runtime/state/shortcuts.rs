@@ -6,22 +6,24 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::json;
-
 use crate::CogxError;
+use crate::contract::HOST_EVENT_SHORTCUT_CHANGED;
 use crate::contract::PLUGIN_INTERNAL_SHORTCUT_EVENT;
 use crate::contract::PluginId;
 use crate::contract::PluginShortcutScope;
 use crate::contract::ShortcutBinding;
+use crate::contract::ShortcutConflictView;
 use crate::contract::ShortcutEventView;
 use crate::contract::ShortcutListResult;
 use crate::contract::ShortcutScope;
 use crate::contract::ShortcutUpdateParams;
 use crate::contract::WorkspaceId;
 use crate::lock_recover;
+use crate::shortcut::parse_plugin_event_id;
 use crate::shortcut::plugin_event_id;
 use crate::shortcut::static_event_ids;
 use crate::shortcut::static_event_views;
+use serde_json::json;
 
 use super::CoreRuntime;
 
@@ -37,29 +39,26 @@ impl CoreRuntime {
     pub fn shortcut_events(&self) -> Vec<ShortcutEventView> {
         let mut events = static_event_views();
         let mut plugin_events: BTreeMap<String, ShortcutEventView> = BTreeMap::new();
-        {
-            let runtimes = self.workspace.runtimes();
-            for runtime in runtimes.values() {
-                for (plugin_id, scanned) in runtime.scanned_snapshot() {
-                    for shortcut in &scanned.meta.shortcuts {
-                        if shortcut.scope != PluginShortcutScope::Global {
-                            continue;
-                        }
-                        let id = plugin_event_id(plugin_id.as_str(), &shortcut.id);
-                        plugin_events
-                            .entry(id.clone())
-                            .or_insert_with(|| ShortcutEventView {
-                                id,
-                                scope: ShortcutScope::Global,
-                                group: "plugin".to_string(),
-                                title: shortcut.title.clone(),
-                                description: format!("来自插件 {} 的全局事件", scanned.meta.title),
-                                recommended: shortcut.default.clone(),
-                                plugin_id: Some(plugin_id.clone()),
-                                plugin_name: Some(scanned.meta.title.clone()),
-                                available: true,
-                            });
+        for runtime in self.workspace.runtimes().values() {
+            for (plugin_id, scanned) in runtime.scanned_snapshot() {
+                for shortcut in &scanned.meta.shortcuts {
+                    if shortcut.scope != PluginShortcutScope::Global {
+                        continue;
                     }
+                    let id = plugin_event_id(plugin_id.as_str(), &shortcut.id);
+                    plugin_events
+                        .entry(id.clone())
+                        .or_insert_with(|| ShortcutEventView {
+                            id,
+                            scope: ShortcutScope::Global,
+                            group: "plugin".to_string(),
+                            title: shortcut.title.clone(),
+                            description: format!("来自插件 {} 的全局事件", scanned.meta.title),
+                            recommended: shortcut.default.clone(),
+                            plugin_id: Some(plugin_id.clone()),
+                            plugin_name: Some(scanned.meta.title.clone()),
+                            available: true,
+                        });
                 }
             }
         }
@@ -90,26 +89,19 @@ impl CoreRuntime {
         params: ShortcutUpdateParams,
     ) -> anyhow::Result<ShortcutListResult> {
         let events = self.shortcut_events();
-        let mut allowed_global = static_event_ids(ShortcutScope::Global);
+        let allowed_global = Self::allowed_global_events(&events);
         let allowed_in_app = static_event_ids(ShortcutScope::InApp);
-        for event in &events {
-            if event.scope == ShortcutScope::Global {
-                allowed_global.insert(event.id.clone());
-            }
-        }
-        // 已保存的插件全局事件即使声明它的插件当前未加载，也允许原样保存，避免编辑别的行时丢失绑定。
         {
-            let store = lock_recover(&self.shortcuts);
+            let mut store = lock_recover(&self.shortcuts);
+            let mut allowed_global = allowed_global;
+            // 已保存的插件全局事件即使声明它的插件当前未加载，也允许原样保存，避免编辑别的行时丢失绑定。
             for binding in store.global() {
                 for id in binding.events {
-                    if id.starts_with("plugin:") {
+                    if parse_plugin_event_id(&id).is_some() {
                         allowed_global.insert(id);
                     }
                 }
             }
-        }
-        {
-            let store = lock_recover(&self.shortcuts);
             store.update(
                 params.global,
                 params.in_app,
@@ -123,23 +115,38 @@ impl CoreRuntime {
     /// 恢复默认快捷键绑定并返回最新列表。
     pub fn shortcut_reset(&self) -> anyhow::Result<ShortcutListResult> {
         {
-            let store = lock_recover(&self.shortcuts);
+            let mut store = lock_recover(&self.shortcuts);
             store.reset()?;
         }
         Ok(self.shortcut_list())
     }
 
+    /// 把最新绑定与宿主冲突状态推送给全部宿主窗口；序列化失败只记日志不中断。
+    pub fn shortcut_broadcast(&self, conflicts: Vec<ShortcutConflictView>) {
+        let mut result = self.shortcut_list();
+        result.conflicts = conflicts;
+        let data = match serde_json::to_value(result) {
+            Ok(value) => value,
+            Err(error) => {
+                self.logger.log_system(
+                    "error",
+                    None,
+                    None,
+                    "shortcut.broadcast",
+                    "SERIALIZE_FAILED",
+                    Some(error.to_string().as_str()),
+                );
+                return;
+            }
+        };
+        self.broadcast_host_event(HOST_EVENT_SHORTCUT_CHANGED, data);
+    }
+
     /// 把插件全局事件分发给该插件当前运行的全部实例，返回送达的实例数。
     pub fn trigger_plugin_shortcut(&self, action_id: &str) -> anyhow::Result<u32> {
-        let Some(rest) = action_id.strip_prefix("plugin:") else {
-            return Err(CogxError::invalid_argument("not a plugin shortcut event").into());
-        };
-        let Some((plugin_id_raw, shortcut_id)) = rest.rsplit_once(':') else {
+        let Some((plugin_id_raw, shortcut_id)) = parse_plugin_event_id(action_id) else {
             return Err(CogxError::invalid_argument("invalid plugin shortcut event id").into());
         };
-        if shortcut_id.is_empty() {
-            return Err(CogxError::invalid_argument("plugin shortcut id is empty").into());
-        }
         let plugin_id = PluginId::parse(plugin_id_raw)
             .map_err(|_| CogxError::invalid_argument("invalid plugin id in shortcut event"))?;
         let mut targets: Vec<(WorkspaceId, PluginId)> = Vec::new();
@@ -171,5 +178,16 @@ impl CoreRuntime {
             );
         }
         Ok(delivered)
+    }
+
+    // 全局作用域合法事件集合：静态宿主事件 + 当前目录里插件声明的全局事件。
+    fn allowed_global_events(events: &[ShortcutEventView]) -> std::collections::HashSet<String> {
+        let mut allowed = static_event_ids(ShortcutScope::Global);
+        for event in events {
+            if event.scope == ShortcutScope::Global {
+                allowed.insert(event.id.clone());
+            }
+        }
+        allowed
     }
 }

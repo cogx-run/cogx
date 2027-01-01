@@ -30,6 +30,14 @@ describe("accelerator", () => {
     expect(normalizeAccelerator("ctrl+alt+space")).toBe("Ctrl+Alt+Space");
     expect(normalizeAccelerator("Mod+NotAKey")).toBeNull();
     expect(normalizeAccelerator("Ctrl+Ctrl+A")).toBeNull();
+    // 别名表与 Rust 归一化保持一致
+    expect(normalizeAccelerator("return")).toBe("Enter");
+    expect(normalizeAccelerator("spacebar")).toBe("Space");
+    expect(normalizeAccelerator("del")).toBe("Delete");
+    expect(normalizeAccelerator("ins")).toBe("Insert");
+    expect(normalizeAccelerator("pgup")).toBe("PageUp");
+    expect(normalizeAccelerator("pgdn")).toBe("PageDown");
+    expect(normalizeAccelerator("dot")).toBe("Period");
   });
 
   // 覆盖：macOS 上 Mod 匹配 Cmd、Ctrl 匹配 Control；其它平台 Mod 匹配 Ctrl。

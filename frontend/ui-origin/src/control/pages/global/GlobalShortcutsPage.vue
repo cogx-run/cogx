@@ -12,7 +12,7 @@ import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
-import ShortcutEventPicker from "@src/control/components/ShortcutEventPicker.vue";
+import ShortcutBindingRow from "@src/control/components/ShortcutBindingRow.vue";
 
 type ScopeKey = "global" | "in_app";
 
@@ -83,20 +83,24 @@ function removeRow(scope: ScopeKey, index: number): void {
   }
 }
 
-function setEvents(scope: ScopeKey, index: number, events: string[]): void {
-  const row = rowsOf(scope)[index];
-  if (row !== undefined) {
-    row.events = events;
-  }
+// 更新单行绑定草稿（事件选择或录制后的整行回写）。
+function updateRow(scope: ScopeKey, index: number, value: ShortcutBinding): void {
+  rowsOf(scope)[index] = value;
 }
 
-// 事件推荐值：优先展示当前作用域目录中该事件的推荐键。
+// 当前行录制框未填时展示的推荐键文本；无可推荐值时返回 null。
+function recommendedText(scope: ScopeKey, row: ShortcutBinding): string | null {
+  const recommended = recommendedFor(scope, row);
+  return recommended === null ? null : formatAccelerator(recommended);
+}
+
+// 事件推荐值：取当前作用域目录中该行第一个带推荐键事件的原始推荐键。
 function recommendedFor(scope: ScopeKey, row: ShortcutBinding): string | null {
   const events = scope === "global" ? globalEvents.value : inAppEvents.value;
   for (const id of row.events) {
     const found = events.find((event) => event.id === id);
     if (found?.recommended != null) {
-      return formatAccelerator(found.recommended);
+      return found.recommended;
     }
   }
   return null;
@@ -225,52 +229,20 @@ onBeforeUnmount(() => {
       <p v-if="draftGlobal.length === 0" class="text-xs text-muted-foreground">
         {{ t("shortcuts.empty") }}
       </p>
-      <div
+      <ShortcutBindingRow
         v-for="(row, index) in draftGlobal"
         :key="`global-${index}`"
-        class="cogx-shortcut-row flex flex-col gap-1.5"
-      >
-        <div class="flex items-center gap-2">
-          <ShortcutEventPicker
-            :events="globalEvents"
-            :model-value="row.events"
-            :placeholder="t('shortcuts.selectEvents')"
-            @update:model-value="setEvents('global', index, $event)"
-          />
-          <button
-            type="button"
-            class="cogx-shortcut-row__recorder flex h-9 w-52 shrink-0 items-center justify-center rounded-md border px-2 text-xs"
-            :class="
-              isRecording('global', index)
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-input bg-background text-foreground hover:bg-accent'
-            "
-            @click="startRecording('global', index)"
-          >
-            <span v-if="isRecording('global', index)">{{ t("shortcuts.recording") }}</span>
-            <span v-else-if="row.accelerator.length > 0">{{
-              formatAccelerator(row.accelerator)
-            }}</span>
-            <span v-else class="text-muted-foreground">
-              {{ recommendedFor("global", row) ?? t("shortcuts.recordShortcut") }}
-            </span>
-          </button>
-          <Button variant="ghost" size="sm" @click="removeRow('global', index)">
-            {{ t("shortcuts.removeRow") }}
-          </Button>
-        </div>
-        <p
-          v-if="row.accelerator.length > 0 && conflictByAccelerator.has(row.accelerator)"
-          class="text-[11px] text-destructive"
-        >
-          {{
-            t(
-              `shortcuts.conflict_${conflictByAccelerator.get(row.accelerator)}`,
-              t("shortcuts.conflict_occupied"),
-            )
-          }}
-        </p>
-      </div>
+        :events="globalEvents"
+        :binding="row"
+        :recommended="recommendedText('global', row)"
+        :recording="isRecording('global', index)"
+        :conflict-reason="
+          row.accelerator.length > 0 ? (conflictByAccelerator.get(row.accelerator) ?? null) : null
+        "
+        @update:binding="updateRow('global', index, $event)"
+        @start-record="startRecording('global', index)"
+        @remove="removeRow('global', index)"
+      />
     </SectionCard>
 
     <SectionCard
@@ -286,39 +258,18 @@ onBeforeUnmount(() => {
       <p v-if="draftInApp.length === 0" class="text-xs text-muted-foreground">
         {{ t("shortcuts.empty") }}
       </p>
-      <div
+      <ShortcutBindingRow
         v-for="(row, index) in draftInApp"
         :key="`in-app-${index}`"
-        class="cogx-shortcut-row flex items-center gap-2"
-      >
-        <ShortcutEventPicker
-          :events="inAppEvents"
-          :model-value="row.events"
-          :placeholder="t('shortcuts.selectEvents')"
-          @update:model-value="setEvents('in_app', index, $event)"
-        />
-        <button
-          type="button"
-          class="cogx-shortcut-row__recorder flex h-9 w-52 shrink-0 items-center justify-center rounded-md border px-2 text-xs"
-          :class="
-            isRecording('in_app', index)
-              ? 'border-primary bg-primary/10 text-primary'
-              : 'border-input bg-background text-foreground hover:bg-accent'
-          "
-          @click="startRecording('in_app', index)"
-        >
-          <span v-if="isRecording('in_app', index)">{{ t("shortcuts.recording") }}</span>
-          <span v-else-if="row.accelerator.length > 0">{{
-            formatAccelerator(row.accelerator)
-          }}</span>
-          <span v-else class="text-muted-foreground">
-            {{ recommendedFor("in_app", row) ?? t("shortcuts.recordShortcut") }}
-          </span>
-        </button>
-        <Button variant="ghost" size="sm" @click="removeRow('in_app', index)">
-          {{ t("shortcuts.removeRow") }}
-        </Button>
-      </div>
+        :events="inAppEvents"
+        :binding="row"
+        :recommended="recommendedText('in_app', row)"
+        :recording="isRecording('in_app', index)"
+        :conflict-reason="null"
+        @update:binding="updateRow('in_app', index, $event)"
+        @start-record="startRecording('in_app', index)"
+        @remove="removeRow('in_app', index)"
+      />
     </SectionCard>
   </PageShell>
 </template>

@@ -5,7 +5,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostClient } from "@cogx/ui-api";
 import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
 import type { ShortcutListResult } from "@cogx/shared/types/ShortcutListResult";
-import { acceleratorMatchesEvent, formatAccelerator } from "@cogx/shared/accelerator";
+import { acceleratorMatchesEvent, isMacPlatform } from "@cogx/shared/accelerator";
 
 /// 快捷键处理器表：键为事件标识（如 workspace.tab.next），值为当前窗口的动作。
 export type HotkeyHandlers = Record<string, () => void>;
@@ -32,6 +32,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 /// 注册当前窗口的应用内快捷键：挂载时拉取绑定表并监听 keydown，卸载时清理。
 export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
   const bindings = ref<ShortcutBinding[]>([]);
+  const mac = isMacPlatform();
 
   function apply(result: ShortcutListResult): void {
     bindings.value = result.in_app.filter((binding) => binding.enabled);
@@ -45,7 +46,7 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
     }
   }
 
-  client.onPush("shortcut.changed", (result) => {
+  const disposePush = client.onPush("shortcut.changed", (result) => {
     apply(result);
   });
   client.onOpen(() => {
@@ -68,7 +69,7 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
       return;
     }
     for (const binding of bindings.value) {
-      if (!acceleratorMatchesEvent(binding.accelerator, event)) {
+      if (!acceleratorMatchesEvent(binding.accelerator, event, mac)) {
         continue;
       }
       const runnable = binding.events.filter((id) => handlers[id] !== undefined);
@@ -95,7 +96,8 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
 
   onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown, true);
+    disposePush();
   });
 
-  return { bindings, reload: load, format: formatAccelerator };
+  return { bindings, reload: load };
 }
