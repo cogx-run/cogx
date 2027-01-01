@@ -98,8 +98,10 @@ pub struct ShortcutListResult {
 pub struct ShortcutUpdateParams {
     /// 替换整组全局快捷键绑定行；未传保持不变。
     #[serde(default)]
+    #[ts(optional)]
     pub global: Option<Vec<ShortcutBinding>>,
     /// 替换整组应用内快捷键绑定行；未传保持不变。
     #[serde(default)]
+    #[ts(optional)]
     pub in_app: Option<Vec<ShortcutBinding>>,
 }

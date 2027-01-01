@@ -125,7 +125,7 @@ async function persist(scope: ScopeKey, rows: ShortcutBinding[]): Promise<boolea
   saving.value = true;
   try {
     const next = await api.shortcut.update(
-      scope === "global" ? { global: rows, in_app: null } : { global: null, in_app: rows },
+      scope === "global" ? { global: rows } : { in_app: rows },
     );
     apply(next);
     return true;
@@ -188,8 +188,8 @@ function cancelRecording(): void {
   recording.value = null;
 }
 
-// 弹窗保存：把录制到的组合键写入当前行并立即保存生效；失败时保持弹窗以便重试。
-async function saveRecording(accelerator: string): Promise<void> {
+// 弹窗保存或清除：把组合键（空字符串表示清除）写入当前行并立即保存生效；失败时保持弹窗以便重试。
+async function commitRecording(accelerator: string): Promise<void> {
   const target = recording.value;
   if (target === null) {
     return;
@@ -201,25 +201,6 @@ async function saveRecording(accelerator: string): Promise<void> {
     return;
   }
   rows[target.index] = { ...row, accelerator };
-  if (await persist(target.scope, rows)) {
-    recording.value = null;
-    setNotice(t("shortcuts.saved"));
-  }
-}
-
-// 弹窗清除：清空当前行的组合键并立即保存生效。
-async function clearRecording(): Promise<void> {
-  const target = recording.value;
-  if (target === null) {
-    return;
-  }
-  const rows = rowsOf(target.scope).slice();
-  const row = rows[target.index];
-  if (row === undefined) {
-    recording.value = null;
-    return;
-  }
-  rows[target.index] = { ...row, accelerator: "" };
   if (await persist(target.scope, rows)) {
     recording.value = null;
     setNotice(t("shortcuts.saved"));
@@ -329,8 +310,8 @@ onBeforeUnmount(() => {
       :event-labels="recordingEventLabels"
       :saving="saving"
       @cancel="cancelRecording"
-      @save="saveRecording"
-      @clear="clearRecording"
+      @save="commitRecording"
+      @clear="commitRecording('')"
     />
   </PageShell>
 </template>
