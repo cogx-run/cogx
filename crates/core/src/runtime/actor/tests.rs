@@ -218,3 +218,16 @@ fn releases_shared_state_after_last_handle_dropped() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }
+
+// 覆盖：is_actor_thread 只在 Core 线程任务内部返回 true，外部线程始终为 false。
+#[test]
+fn detects_actor_thread() -> anyhow::Result<()> {
+    let (handle, root) = spawn_test_core("actor-thread-id")?;
+    assert!(!handle.is_actor_thread());
+    let probe = handle.clone();
+    let inside = handle.call_blocking(move |_| probe.is_actor_thread())?;
+    assert!(inside);
+    drop(handle);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}

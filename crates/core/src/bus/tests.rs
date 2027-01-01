@@ -30,7 +30,6 @@ fn subscription_lifecycle_and_connection_cleanup() -> anyhow::Result<()> {
         workspace_id.clone(),
         plugin_id.clone(),
         1,
-        1,
         events,
     )?;
     assert_eq!(bus.subscription_count(), 1);
@@ -68,7 +67,6 @@ fn subscription_lifecycle_and_connection_cleanup() -> anyhow::Result<()> {
         workspace_id.clone(),
         plugin_id.clone(),
         2,
-        2,
         vec![event("ping")?],
     )?;
     assert_eq!(bus.remove_connection(connection), 1);
@@ -91,14 +89,12 @@ fn subscriptions_are_isolated_by_workspace() -> anyhow::Result<()> {
         workspace_a.clone(),
         plugin_id.clone(),
         1,
-        1,
         vec![event("ping")?],
     )?;
     bus.subscribe(
         connection_b,
         workspace_b.clone(),
         plugin_id.clone(),
-        1,
         1,
         vec![event("ping")?],
     )?;
@@ -126,7 +122,6 @@ fn subscription_limit_returns_too_many() -> anyhow::Result<()> {
             workspace_id.clone(),
             plugin_id.clone(),
             index as u64,
-            index as u64,
             vec![event("ping")?],
         )?;
     }
@@ -134,7 +129,6 @@ fn subscription_limit_returns_too_many() -> anyhow::Result<()> {
         connection,
         workspace_id,
         plugin_id,
-        9999,
         9999,
         vec![event("ping")?],
     );

@@ -89,7 +89,6 @@ fn terminate_instance_cleans_runtime_state_and_revokes_token_last() -> anyhow::R
         workspace_id.clone(),
         crate::contract::PluginId::from_parts(&crate::contract::SourceId::local(), &plugin_name),
         1,
-        1,
         vec![crate::contract::EventName::parse("ping")?],
     )?;
     {

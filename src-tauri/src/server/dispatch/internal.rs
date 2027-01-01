@@ -142,7 +142,9 @@ pub(super) async fn handle_ready(
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
+    let parsed: ReadyParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid internal.ready params: {error}"))
+    })?;
     // 同源子页面只建立连接；ready 握手、启动日志、批量启动与导航栏样式推送都只认顶层页面。
     if !parsed.top.unwrap_or(true) {
         return Ok(json!({
@@ -229,7 +231,9 @@ pub(super) async fn handle_page_ready(
     plugin_id: &PluginId,
     params: Value,
 ) -> anyhow::Result<Value> {
-    let parsed: ReadyParams = serde_json::from_value(params).unwrap_or_default();
+    let parsed: ReadyParams = serde_json::from_value(params).map_err(|error| {
+        CogxError::invalid_argument(format!("invalid internal.page_ready params: {error}"))
+    })?;
     if !parsed.top.unwrap_or(true) {
         return Ok(json!({ "ok": true }));
     }

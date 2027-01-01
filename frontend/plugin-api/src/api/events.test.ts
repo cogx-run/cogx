@@ -99,9 +99,7 @@ describe("events.on", () => {
       },
     });
     expect(result).toEqual({ id: 1 });
-    expect(requests).toEqual([
-      { method: "events.on", params: { id: 1, callback_id: 1, events: ["ping-event"] } },
-    ]);
+    expect(requests).toEqual([{ method: "events.on", params: { id: 1, events: ["ping-event"] } }]);
     api.dispatchPush(pushFrame("ping-event", "local.beta", { n: 1 }));
     expect(received).toEqual([{ event: "ping-event", sender: "local.beta", data: { n: 1 } }]);
   });
@@ -387,8 +385,8 @@ describe("events.replaySubscriptions", () => {
     requests.length = 0;
     api.replaySubscriptions();
     expect(requests).toEqual([
-      { method: "events.on", params: { id: 1, callback_id: 1, events: ["ping"] } },
-      { method: "events.on", params: { id: 2, callback_id: 2, events: ["show", "hide"] } },
+      { method: "events.on", params: { id: 1, events: ["ping"] } },
+      { method: "events.on", params: { id: 2, events: ["show", "hide"] } },
     ]);
     await Promise.resolve();
   });

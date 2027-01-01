@@ -10,6 +10,7 @@ import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
@@ -17,7 +18,7 @@ import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;

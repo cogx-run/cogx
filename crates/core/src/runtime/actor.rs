@@ -211,6 +211,11 @@ impl CoreHandle {
         })
     }
 
+    /// 当前线程是否就是 Core 单写者线程；适配层据此决定直接执行还是排队到 Core 线程。
+    pub fn is_actor_thread(&self) -> bool {
+        self.shared.actor_thread.get() == Some(&std::thread::current().id())
+    }
+
     /// 当前命令队列中等待执行的任务数，供观测与测试使用。
     pub fn queue_depth(&self) -> usize {
         self.shared

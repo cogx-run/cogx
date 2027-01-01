@@ -15,12 +15,10 @@ use serde_json::json;
 
 use crate::state::ServerState;
 
-/// `events.on` 入参：订阅 id、可选回调 id 与事件名列表。
+/// `events.on` 入参：订阅 id 与事件名列表。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct EventsOnParams {
     id: u64,
-    #[serde(default)]
-    callback_id: Option<u64>,
     events: Vec<String>,
 }
 
@@ -57,24 +55,14 @@ pub(super) async fn handle_events_on(
     for item in &parsed.events {
         events.push(EventName::parse_for_subscribe(item)?);
     }
-    let callback_id = match parsed.callback_id {
-        Some(value) => value,
-        None => parsed.id,
-    };
     let id = parsed.id;
     let workspace_id = workspace_id.clone();
     let plugin_id = plugin_id.clone();
     state
         .core
         .call(move |core| {
-            core.connections().subscribe(
-                connection_id,
-                workspace_id,
-                plugin_id,
-                id,
-                callback_id,
-                events,
-            )
+            core.connections()
+                .subscribe(connection_id, workspace_id, plugin_id, id, events)
         })
         .await??;
     Ok(json!({ "id": id }))

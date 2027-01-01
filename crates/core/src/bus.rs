@@ -25,8 +25,6 @@ pub struct Subscription {
     pub workspace_id: WorkspaceId,
     /// 订阅所属插件标识。
     pub plugin_id: PluginId,
-    /// 页面侧回调编号，随订阅一起返回。
-    pub callback_id: u64,
     /// 订阅的事件名列表。
     pub events: Vec<EventName>,
 }
@@ -72,7 +70,6 @@ impl EventBus {
         workspace_id: WorkspaceId,
         plugin_id: PluginId,
         id: u64,
-        callback_id: u64,
         events: Vec<EventName>,
     ) -> anyhow::Result<()> {
         if events.is_empty() {
@@ -104,7 +101,6 @@ impl EventBus {
             connection,
             workspace_id,
             plugin_id,
-            callback_id,
             events,
         };
         self.subscriptions.insert(key, subscription);

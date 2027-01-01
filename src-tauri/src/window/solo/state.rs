@@ -2,6 +2,7 @@
 
 use cogx_core::contract::SoloWindowState;
 use cogx_core::identity::SoloWindowRuntime;
+use cogx_core::runtime::CoreHandle;
 use cogx_core::window_state::save_solo_state;
 use tauri::AppHandle;
 use tauri::Manager;
@@ -39,33 +40,50 @@ pub(super) fn window_state(
 }
 
 // 把指定状态写入磁盘并标记缓存干净；失败只记系统日志。
+//
+// 状态文件只由 Core 线程落盘：已在 Core 线程时直接写，其余线程排队到 Core 线程执行。
 pub(super) fn persist_state(
     app: &AppHandle,
     runtime: &SoloWindowRuntime,
     state: &SoloWindowState,
 ) -> bool {
-    match save_solo_state(&runtime.workspace_root, &runtime.plugin_id, state) {
+    let Some(context) = app.try_state::<WindowContext>() else {
+        return false;
+    };
+    match write_solo_state(&context.server.core, runtime, state) {
         Ok(()) => {
-            if let Some(context) = app.try_state::<WindowContext>() {
-                context.solo_windows().mark_clean(&runtime.domain);
-            }
+            context.solo_windows().mark_clean(&runtime.domain);
             true
         }
         Err(error) => {
-            if let Some(context) = app.try_state::<WindowContext>() {
-                let message = error.to_string();
-                context.server.logger().log_system(
-                    "warn",
-                    Some(&runtime.workspace_id),
-                    Some(&runtime.plugin_id),
-                    "window.solo",
-                    "SAVE_FAILED",
-                    Some(message.as_str()),
-                );
-            }
+            let message = error.to_string();
+            context.server.logger().log_system(
+                "warn",
+                Some(&runtime.workspace_id),
+                Some(&runtime.plugin_id),
+                "window.solo",
+                "SAVE_FAILED",
+                Some(message.as_str()),
+            );
             false
         }
     }
+}
+
+// 在 Core 单写者线程执行状态落盘；非 Core 线程通过 Core 队列排队，避免两个线程同时写同一文件。
+fn write_solo_state(
+    core: &CoreHandle,
+    runtime: &SoloWindowRuntime,
+    state: &SoloWindowState,
+) -> anyhow::Result<()> {
+    if core.is_actor_thread() {
+        return save_solo_state(&runtime.workspace_root, &runtime.plugin_id, state);
+    }
+    let workspace_root = runtime.workspace_root.clone();
+    let plugin_id = runtime.plugin_id.clone();
+    let state = state.clone();
+    core.call_blocking(move |_core| save_solo_state(&workspace_root, &plugin_id, &state))
+        .map_err(|error| anyhow::anyhow!("core actor is unavailable: {error}"))?
 }
 
 /// 把缓存中的最新状态落盘；Core 删除令牌前与窗口关闭收尾调用。

@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::CoreRuntime;
-use crate::lock_recover;
 
 /// 等待启动前基线完成的轮询次数与间隔（仅后台估算线程内部等待）。
 const BASELINE_WAIT_ATTEMPTS: usize = 20;
@@ -22,6 +21,9 @@ impl CoreRuntime {
         let Some(handle) = self.self_handle() else {
             return;
         };
+        let Some(launch_id) = self.instance_launch_id(domain) else {
+            return;
+        };
         let metrics_port = Arc::clone(&self.metrics_port);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
@@ -29,7 +31,7 @@ impl CoreRuntime {
                 return;
             };
             let _ = handle.call_blocking(move |core| {
-                if !core.instance_running(&domain_owned) {
+                if core.instance_launch_id(&domain_owned) != Some(launch_id) {
                     return;
                 }
                 let mut baselines = core.plugin_resources.memory_baselines();
@@ -46,13 +48,16 @@ impl CoreRuntime {
         let Some(handle) = self.self_handle() else {
             return;
         };
+        let Some(launch_id) = self.instance_launch_id(domain) else {
+            return;
+        };
         let metrics_port = Arc::clone(&self.metrics_port);
         let domain_owned = domain.to_string();
         std::thread::spawn(move || {
             let Some(after) = metrics_port.process_tree_memory_bytes() else {
                 return;
             };
-            let Some(before) = wait_memory_baseline(&handle, &domain_owned) else {
+            let Some(before) = wait_memory_baseline(&handle, &domain_owned, launch_id) else {
                 return;
             };
             if after <= before {
@@ -60,7 +65,7 @@ impl CoreRuntime {
             }
             let delta = after - before;
             let _ = handle.call_blocking(move |core| {
-                if !core.instance_running(&domain_owned) {
+                if core.instance_launch_id(&domain_owned) != Some(launch_id) {
                     return;
                 }
                 let mut memory = core.plugin_resources.plugin_memory();
@@ -91,30 +96,42 @@ impl CoreRuntime {
         memory.clone()
     }
 
-    // 检查插件域当前是否仍有运行实例。
-    fn instance_running(&self, domain: &str) -> bool {
-        let tokens = lock_recover(&self.tokens);
-        tokens.lookup_by_domain(domain).is_some()
+    /// 读取插件域当前运行实例的启动代际；无实例时返回 None。
+    ///
+    /// 后台采集线程回写内存估算前据此校验版本，避免旧代际结果写进重启后的新实例。
+    pub fn instance_launch_id(&self, domain: &str) -> Option<u64> {
+        self.with_tokens(|tokens| {
+            tokens
+                .lookup_by_domain(domain)
+                .and_then(|entry| entry.launch_id())
+        })
     }
 }
 
-// 后台线程轮询 Core 线程取启动前基线；实例已结束或超时未抓到时返回 None。
-fn wait_memory_baseline(handle: &crate::runtime::actor::CoreHandle, domain: &str) -> Option<u64> {
+// 后台线程轮询 Core 线程取启动前基线；实例已结束、代际变化或超时未抓到时返回 None。
+fn wait_memory_baseline(
+    handle: &crate::runtime::actor::CoreHandle,
+    domain: &str,
+    launch_id: u64,
+) -> Option<u64> {
     for _ in 0..BASELINE_WAIT_ATTEMPTS {
         let domain_owned = domain.to_string();
-        let (baseline, running) = handle
+        let (baseline, same_launch) = handle
             .call_blocking(move |core| {
+                if core.instance_launch_id(&domain_owned) != Some(launch_id) {
+                    return (None, false);
+                }
                 let mut baselines = core.plugin_resources.memory_baselines();
                 if let Some(bytes) = baselines.remove(&domain_owned) {
                     return (Some(bytes), true);
                 }
-                (None, core.instance_running(&domain_owned))
+                (None, true)
             })
             .ok()?;
         if let Some(bytes) = baseline {
             return Some(bytes);
         }
-        if !running {
+        if !same_launch {
             return None;
         }
         std::thread::sleep(Duration::from_millis(BASELINE_WAIT_INTERVAL_MS));

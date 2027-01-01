@@ -13,6 +13,7 @@ import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { errorMessage } from "@cogx/ui-api";
 import { basename, formatBytes } from "@src/ui/format";
+import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { phaseText } from "@src/ui/phase";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -32,7 +33,7 @@ import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
 const ALL = "__all__";
-const PAGE_SIZE = 30;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;

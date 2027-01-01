@@ -67,7 +67,7 @@ pub async fn cogx_ipc_open(
 ) -> Result<(), String> {
     let label = webview.label().to_string();
     let context = app.state::<WindowContext>();
-    if let Err(error) = weblet_plugin_identity(&context.server, &label).await {
+    if let Err(error) = weblet_plugin_identity(&context.server, &webview).await {
         log_ipc_error(&context.server, "OPEN_REJECTED", error.as_str());
         return Err(error);
     }
@@ -126,10 +126,10 @@ pub async fn cogx_ipc_open(
     Ok(())
 }
 
-// 取当前 WebView 的 Weblet 插件令牌与身份；非 Weblet 或标签不匹配一律拒绝。
+// 取当前 WebView 的 Weblet 插件令牌与身份；非 Weblet、标签不匹配或页面偏离声明源一律拒绝。
 async fn weblet_plugin_identity(
     server: &ServerState,
-    window_label: &str,
+    webview: &Webview,
 ) -> Result<
     (
         cogx_core::identity::Token,
@@ -137,18 +137,49 @@ async fn weblet_plugin_identity(
     ),
     String,
 > {
-    let lookup_label = window_label.to_string();
+    let window_label = webview.label().to_string();
+    let lookup_label = window_label.clone();
     let found = server
         .core
-        .call(move |core| core.plugin_window_identity(&lookup_label))
+        .call(move |core| {
+            let identity = core.plugin_window_identity(&lookup_label);
+            let declared_url = core.plugin_weblet_url(&lookup_label);
+            identity.map(|(token, identity)| (token, identity, declared_url))
+        })
         .await
         .map_err(|error| error.to_string())?;
-    let (token, identity) =
+    let (token, identity, declared_url) =
         found.ok_or_else(|| "weblet window has no plugin instance".to_string())?;
-    if !weblet_ipc_allowed(Some(&identity), window_label) {
+    if !weblet_ipc_allowed(Some(&identity), &window_label) {
         return Err("window is not a weblet plugin".to_string());
     }
+    let declared_url = declared_url.ok_or_else(|| "weblet declaration missing".to_string())?;
+    if !weblet_origin_matches(webview, &declared_url) {
+        return Err("weblet page origin is not allowed".to_string());
+    }
     Ok((token, identity))
+}
+
+// 当前页面是否仍处于 Weblet 声明站点的同源页面内。
+fn weblet_origin_matches(webview: &Webview, declared_url: &str) -> bool {
+    let Ok(current) = webview.url() else {
+        return false;
+    };
+    let Ok(declared) = tauri::Url::parse(declared_url) else {
+        return false;
+    };
+    same_origin(&current, &declared)
+}
+
+// 比较两个 URL 的源（协议 + 主机 + 端口）：Weblet 只在声明站点的同源页面开放插件 API。
+fn same_origin(current: &tauri::Url, declared: &tauri::Url) -> bool {
+    let http_like = |url: &tauri::Url| url.scheme() == "http" || url.scheme() == "https";
+    if !http_like(current) || !http_like(declared) {
+        return false;
+    }
+    current.scheme() == declared.scheme()
+        && current.host_str() == declared.host_str()
+        && current.port_or_known_default() == declared.port_or_known_default()
 }
 
 // 校验 Weblet IPC 身份：必须是插件实例、窗口标签匹配且承载在 Weblet 窗口内。
@@ -197,7 +228,7 @@ pub async fn cogx_ipc(
             return Err("ipc channel is not open".to_string());
         }
     };
-    let (token, server) = match weblet_plugin_identity(&context.server, &label).await {
+    let (token, server) = match weblet_plugin_identity(&context.server, &webview).await {
         Ok((token, _identity)) => (token, Arc::clone(&context.server)),
         Err(error) => {
             log_ipc_error(&context.server, "REJECTED", error.as_str());
@@ -327,5 +358,36 @@ mod tests {
         assert_eq!(runtime.connection_id("weblet-a"), Some(PageConnectionId(1)));
         assert!(runtime.remove_if_matches("weblet-a", PageConnectionId(1)));
         assert_eq!(runtime.connection_id("weblet-a"), None);
+    }
+
+    // 覆盖：Weblet 同源校验只接受协议、主机、端口一致的 http/https 页面。
+    #[test]
+    fn same_origin_requires_scheme_host_port_match() -> anyhow::Result<()> {
+        let declared = tauri::Url::parse("https://example.com/app/index.html")?;
+        assert!(super::same_origin(
+            &tauri::Url::parse("https://example.com/login")?,
+            &declared
+        ));
+        assert!(super::same_origin(
+            &tauri::Url::parse("https://example.com:443/other")?,
+            &declared
+        ));
+        assert!(!super::same_origin(
+            &tauri::Url::parse("http://example.com/app")?,
+            &declared
+        ));
+        assert!(!super::same_origin(
+            &tauri::Url::parse("https://evil.example.com/app")?,
+            &declared
+        ));
+        assert!(!super::same_origin(
+            &tauri::Url::parse("https://example.com:8443/app")?,
+            &declared
+        ));
+        assert!(!super::same_origin(
+            &tauri::Url::parse("about:blank")?,
+            &declared
+        ));
+        Ok(())
     }
 }

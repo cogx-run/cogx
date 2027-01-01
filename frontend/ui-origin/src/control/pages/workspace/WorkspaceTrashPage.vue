@@ -9,6 +9,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { Button } from "@src/components/ui/button";
 import { Item } from "@src/components/ui/item";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
@@ -21,7 +22,7 @@ const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspaceId } = store;
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const entries = ref<TrashEntryView[]>([]);
 const warnBytes = ref(0);
 const loading = ref(false);

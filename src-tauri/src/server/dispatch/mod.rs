@@ -274,6 +274,17 @@ pub(crate) async fn handle_request(
         }
         Err(error) => {
             let (plugin_error, detail) = host_error_with_detail(error);
+            // 内部方法失败也要留系统日志，便于排查插件页握手与状态同步问题。
+            if is_internal {
+                state.logger().log_system(
+                    "warn",
+                    identity.workspace_id(),
+                    identity.plugin_id().as_ref(),
+                    event.as_str(),
+                    plugin_error.code.as_str(),
+                    Some(detail.as_str()),
+                );
+            }
             // 限流拒绝已由分发方法按窗口聚合记录，这里不再逐条写审计日志。
             if plugin_error.code != ErrorCode::RateLimited && !is_internal {
                 let authorization = authorization_label(event.as_str(), Some(plugin_error.code));

@@ -11,6 +11,7 @@ import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
+import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import {
@@ -33,7 +34,7 @@ import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const STATUS_OPTIONS = [
   "all",
   "uploading",

@@ -182,18 +182,10 @@ impl ConnectionService {
         workspace_id: WorkspaceId,
         plugin_id: PluginId,
         id: u64,
-        callback_id: u64,
         events: Vec<EventName>,
     ) -> anyhow::Result<()> {
         let mut bus = lock_recover(&self.bus);
-        bus.subscribe(
-            connection_id,
-            workspace_id,
-            plugin_id,
-            id,
-            callback_id,
-            events,
-        )
+        bus.subscribe(connection_id, workspace_id, plugin_id, id, events)
     }
 
     /// 解绑当前连接上的指定订阅。

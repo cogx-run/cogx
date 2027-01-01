@@ -23,6 +23,8 @@ struct PageStateEntry {
 pub struct PageStateTracker {
     /// 页面连接编号到可见性/同步时间/故障标记的映射。
     entries: HashMap<PageConnectionId, PageStateEntry>,
+    /// 上一次轮询的时间（Unix 毫秒）；用于识别休眠或进程挂起造成的异常轮询间隔。
+    last_poll_at: Option<i64>,
 }
 
 impl PageStateTracker {
@@ -82,7 +84,21 @@ impl PageStateTracker {
     }
 
     /// 找出超时未同步状态且可见的连接；每条连接每个故障周期只返回一次。
+    ///
+    /// 轮询间隔大于两倍超时窗口时视为休眠或进程挂起：不把这段时间计入超时，
+    /// 把每条记录的同步时间抬到「当前时间 - 半个超时窗口」，恢复后再正常计时。
     pub fn poll_timeouts(&mut self, now_ms: i64, timeout_ms: i64) -> Vec<PageConnectionId> {
+        let expected_gap = (timeout_ms / 2).max(1);
+        if let Some(previous) = self.last_poll_at {
+            let gap = now_ms.saturating_sub(previous);
+            if gap > timeout_ms.saturating_mul(2) {
+                let baseline = now_ms.saturating_sub(expected_gap);
+                for entry in self.entries.values_mut() {
+                    entry.last_report_at = entry.last_report_at.max(baseline);
+                }
+            }
+        }
+        self.last_poll_at = Some(now_ms);
         let mut result: Vec<PageConnectionId> = Vec::new();
         for (connection, entry) in &mut self.entries {
             if !entry.visible || entry.faulted {
@@ -147,6 +163,19 @@ mod tests {
         assert_eq!(tracker.record_state(connection, true, 11_000), Some(true));
         assert!(tracker.poll_timeouts(12_000, 1500).is_empty());
         assert_eq!(tracker.poll_timeouts(12_500, 1500), vec![connection]);
+    }
+
+    // 覆盖：系统休眠或进程挂起导致轮询间隔异常放大时，不把休眠时间计入超时。
+    #[test]
+    fn long_poll_gap_grants_fresh_timeout_window() {
+        let mut tracker = PageStateTracker::new();
+        let connection = PageConnectionId(7);
+        tracker.register(connection, true, 1000);
+        assert!(tracker.poll_timeouts(2000, 1500).is_empty());
+        // 休眠 60 秒后恢复：先给一个全新的超时窗口，而不是立刻判故障
+        assert!(tracker.poll_timeouts(62_000, 1500).is_empty());
+        assert!(tracker.poll_timeouts(62_100, 1500).is_empty());
+        assert_eq!(tracker.poll_timeouts(63_000, 1500), vec![connection]);
     }
 
     // 覆盖：连接断开移除状态；未知连接与重复状态上报不产生事件。

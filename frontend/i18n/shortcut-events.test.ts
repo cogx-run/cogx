@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const EVENTS_SOURCE = join(ROOT, "crates", "core", "src", "contract", "events.rs");
-const SHORTCUT_SOURCE = join(ROOT, "crates", "core", "src", "shortcut.rs");
+const SHORTCUT_SOURCE = join(ROOT, "crates", "core", "src", "shortcut", "catalog.rs");
 
 // 从契约事件文件解析快捷键宿主动作常量（SHORTCUT_ACTION_* -> 事件标识）。
 function readActionConstants(): Map<string, string> {

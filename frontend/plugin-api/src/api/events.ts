@@ -78,7 +78,6 @@ export function createEventsApi(transport: PluginTransport): EventsRuntime {
     try {
       result = await transport.request<JsonValue>("events.on", {
         id,
-        callback_id: id,
         events: normalizedEvents,
       });
     } catch (error) {
@@ -160,7 +159,6 @@ export function createEventsApi(transport: PluginTransport): EventsRuntime {
       transport
         .request("events.on", {
           id: record.id,
-          callback_id: record.id,
           events: record.events,
         })
         .catch((error: unknown) => {

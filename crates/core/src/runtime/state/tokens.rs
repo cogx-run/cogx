@@ -274,6 +274,16 @@ impl CoreRuntime {
         tokens.lookup_plugin_by_label(window_label)
     }
 
+    /// 按 Weblet 窗口标签取声明的站点 URL；供 IPC 校验调用页面与声明站点同源。
+    ///
+    /// 非 Weblet 窗口或资源快照缺失时返回 None。
+    pub fn plugin_weblet_url(&self, window_label: &str) -> Option<String> {
+        let (_, identity) = self.plugin_window_identity(window_label)?;
+        let domain = identity.domain()?;
+        let asset = self.plugin_asset(&domain)?;
+        asset.meta.weblet.map(|weblet| weblet.url)
+    }
+
     /// 读取运行中插件的内存授权快照；插件未运行返回 None，调用方回退磁盘。
     pub fn plugin_auth_snapshot(
         &self,

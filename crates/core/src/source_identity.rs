@@ -145,11 +145,22 @@ pub fn normalize_source_url(raw: &str) -> anyhow::Result<String> {
     Ok(canonical)
 }
 
-/// 由网络源描述文件地址计算来源标识：`net-` + 规范化 URL 的 128 位 SHA-256 十六进制。
+/// 由网络源描述文件地址计算来源标识：`net-` + 身份输入串的 128 位 SHA-256 十六进制。
+///
+/// 身份输入串为 `host[:port]/path[?query]`，协议不参与：同一地址换 http/https 仍是同一来源。
 pub fn net_source_id_for_url(raw_url: &str) -> anyhow::Result<SourceId> {
     let canonical = normalize_source_url(raw_url)?;
-    let hash = sha256_hex_32(canonical.as_bytes());
+    let identity_input = strip_url_scheme(&canonical);
+    let hash = sha256_hex_32(identity_input.as_bytes());
     SourceId::parse(&format!("{NET_SOURCE_PREFIX}{hash}"))
+}
+
+// 从 url-v1 规范化地址去掉协议前缀，得到冻结的 net- 身份输入串。
+fn strip_url_scheme(canonical: &str) -> &str {
+    match canonical.split_once("://") {
+        Some((_, rest)) => rest,
+        None => canonical,
+    }
 }
 
 /// 由规范化路径文本计算挂载源兜底标识：`mount-` + 路径的 128 位 SHA-256 十六进制。
@@ -208,7 +219,7 @@ mod tests {
         assert!(normalize_source_url("https://example.com/a b/source.json").is_err());
     }
 
-    // 覆盖：同一来源的等价地址得到相同 net 标识，128 位十六进制且稳定；不同来源不同。
+    // 覆盖：同一来源的等价地址得到相同 net 标识，128 位十六进制且稳定；协议不参与身份。
     #[test]
     fn derives_deterministic_net_source_id() -> anyhow::Result<()> {
         let first = net_source_id_for_url("HTTPS://Example.com:443/repo/source.json/")?;
@@ -216,9 +227,11 @@ mod tests {
         assert_eq!(first, second);
         assert!(first.as_str().starts_with("net-"));
         assert_eq!(first.as_str().len(), SourceId::NET_LEN);
+        let plaintext = net_source_id_for_url("http://example.com/repo/source.json")?;
+        assert_eq!(first, plaintext);
         let other = net_source_id_for_url("https://example.com/other/source.json")?;
         assert_ne!(first, other);
-        let sha = sha256_hex_32(b"https://example.com/repo/source.json");
+        let sha = sha256_hex_32(b"example.com/repo/source.json");
         assert_eq!(first.as_str(), format!("net-{sha}"));
         Ok(())
     }

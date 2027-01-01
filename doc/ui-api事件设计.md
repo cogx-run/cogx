@@ -28,7 +28,7 @@
 - 失败响应：`{ "id": "…", "ok": false, "error": { "code": "…", "message": "…" } }`（不变）。
 - 推送头：`{ "event": "plugin.changed", "sender": "CogX", "data": { … }, "binary": false }`（不变）。
 - 未知事件：Rust 端解码 `HostRequest` 失败时统一映射为 `NOT_SUPPORTED`，消息里带原始事件名；入参字段错误映射为 `INVALID_ARGUMENT` 并带字段路径。
-- 参数与响应字段统一 snake_case；错误码仍为十一个标准错误码。
+- 参数与响应字段统一 snake_case；错误码以 `crates/core/src/contract/error.rs` 的 `ErrorCode` 为准（十一个标准错误码与六个 `SHORTCUT_*` 宿主校验码）。
 
 ---
 

@@ -11,7 +11,7 @@
   - 验收：Steam 版从 Steam 启动时显示创意工坊入口；便携版或脱离 Steam 启动时自动隐藏且功能正常；Steam 版不出现应用内自更新。
 
 - [ ] **GitHub 手动分发收尾**
-  - 不配置自动构建发布流水线：Windows 与 macOS 各自在本地执行 `bun run package`，产物 zip 与配套 `.sha256` 输出到 `dist/`。
+  - 打包产物已实现：Windows 与 macOS 各自在本地执行 `bun run package`，zip 与配套 `.sha256` 输出到 `dist/`；不配置自动构建发布流水线。
   - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`）；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
   - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 保存在本地钥匙串或发布环境变量（账号由作者准备）。
   - 打包后由本地发布脚本生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），手动随 Release 上传。
@@ -25,8 +25,8 @@
 ## 当前阶段：CogX 工坊启动
 
 - [ ] **在线源规范落地**
-  - 按《在线源设计》与《4.2.数据存储结构》实现：`SourceId` 新增 `github-<32hex>`；`net-<32hex>` 身份去协议并更新 `url-v1` 测试向量；来源记录 `sources/<id>.json` 增加 GitHub 源与网络源字段（`repo`、`url`，快照 `entries`/`etag`/`last_modified`/`fetched_at`）。
-  - 验收：`github.com/Owner/Repo` 各种写法归一为同一标识，且不随代理、镜像改变；`http` 与 `https` 同址得到同一个 `net-` 标识；挂载源与固定向量测试保持通过。
+  - 按《在线源设计》与《4.2.数据存储结构》实现：`SourceId` 新增 `github-<32hex>`（`net-<32hex>` 已改为去协议身份并更新测试）；来源记录 `sources/<id>.json` 增加 GitHub 源与网络源字段（`repo`、`url`，快照 `entries`/`etag`/`last_modified`/`fetched_at`）。
+  - 验收：`github.com/Owner/Repo` 各种写法归一为同一标识，且不随代理、镜像改变；挂载源与固定向量测试保持通过。
 
 - [ ] **静态在线源 MVP**
   - 实现 `source.json` 解析与校验（`schema_version`、`id`、版本、相对/HTTPS URL、`sha256`）；GitHub 源与网络源的拉取（按用户输入协议拉取、网络设置代理、GitHub 镜像回退、`etag`/`last_modified` 缓存）、源登记、浏览、安装、更新与卸载。
@@ -87,7 +87,7 @@
 - Weblet 严格 CSP 真实站点注入实测。
 - 宿主主窗内嵌插件 iframe 跨源隔离探针。
 - 平台准入基线提示（旧系统或模拟版本检测失败）。
-- 其余列表页接入 Rust 分页与查询（工作区管理、挂载源、主题与界面、运行中插件、分屏预设、权限与数据残留）。
+- 管理页前端口分页与查询（工作区管理、挂载源、主题与界面、运行中插件、分屏预设、权限与数据残留）：Rust 列表接口已支持 `page` / `page_size`，前端页面当前固定 `page_size: 200` 全量拉取。
 - 主题管理页整合源码导入入口；导入候选最终名预览。
 
 - **Linux 基线验证（Ubuntu 24.04 LTS · X11 会话）**：按《5.1.平台兼容与应用标识》在 Ubuntu 24.04 LTS x86_64 的 X11 会话下跑完整验收——`*.localhost` 解析与安全上下文、插件页加载与 WebGPU、透明窗口/置顶/鼠标穿透/自绘边框与缩放、系统托盘（AppIndicator）、文件打开与 `.desktop` 程序启动器扫描、开机自启与系统语言检测、剪贴板降级链、AppImage 与 deb 打包运行。
