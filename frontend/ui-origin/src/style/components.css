@@ -358,4 +358,21 @@
     width: 0.75rem;
     height: 0.75rem;
   }
+
+  /* 工作区登记表单「选择目录」按钮：从引导页跳转过来后闪烁两次提示。 */
+  @keyframes cogx-workspace-register-choose-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+
+    50% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 32%, transparent);
+      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+    }
+  }
+
+  .cogx-workspace-register-form__choose-button--pulse {
+    animation: cogx-workspace-register-choose-pulse 550ms ease-in-out 2;
+  }
 }

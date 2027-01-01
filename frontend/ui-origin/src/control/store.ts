@@ -46,6 +46,8 @@ export function createControlStore(client: HostClient): ControlStore {
   const settingsFocus = ref<PluginSettingsFocus | null>(null);
   // 引导页弹窗开关：无工作区时首次打开控制中心自动打开，也可从工作区管理页重新打开。
   const guideOpen = ref(false);
+  // 工作区管理页「选择目录」按钮闪烁提示：引导页跳转过来时置为 true，页面消费后复位。
+  const workspaceChoosePulse = ref(false);
   const plugins = ref<PluginViewModel[]>([]);
   const running = ref<RunningPluginView[]>([]);
   const presets = ref<PresetView[]>([]);
@@ -286,6 +288,14 @@ export function createControlStore(client: HostClient): ControlStore {
     guideOpen.value = false;
   }
 
+  function requestWorkspaceChoosePulse(): void {
+    workspaceChoosePulse.value = true;
+  }
+
+  function clearWorkspaceChoosePulse(): void {
+    workspaceChoosePulse.value = false;
+  }
+
   // 进入工作区域、切换工作区或工作区开关状态变化时统一刷新该工作区的数据切片。
   watch(
     [domain, selectedWorkspaceId, () => selectedWorkspace.value?.open ?? false],
@@ -315,6 +325,7 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd,
     settingsFocus,
     guideOpen,
+    workspaceChoosePulse,
     selectedWorkspace,
     plugins,
     running,
@@ -347,6 +358,8 @@ export function createControlStore(client: HostClient): ControlStore {
     addWorkspace,
     openGuide,
     closeGuide,
+    requestWorkspaceChoosePulse,
+    clearWorkspaceChoosePulse,
     dispose,
   };
 }

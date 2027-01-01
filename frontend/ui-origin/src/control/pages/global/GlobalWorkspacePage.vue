@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 全局管理 → 工作区管理：顶部登记新工作区，下方列表提供打开/关闭、随启动、重命名、注销、移动、重定位与排序。
 
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { useControlStore } from "@src/control/context";
@@ -42,8 +42,32 @@ const pendingUnregister = ref<WorkspaceView | null>(null);
 const renameTarget = ref<WorkspaceView | null>(null);
 const renameValue = ref("");
 const { setNotice } = usePageNotice();
+const choosePulse = ref(false);
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let checkSeq = 0;
+let choosePulseTimer: ReturnType<typeof setTimeout> | null = null;
+let choosePulseFrame: number | null = null;
+
+// 播放「选择目录」按钮闪烁提示：重置类名后重新加回以支持连续触发。
+function playChoosePulse(): void {
+  choosePulse.value = false;
+  if (choosePulseTimer !== null) {
+    clearTimeout(choosePulseTimer);
+    choosePulseTimer = null;
+  }
+  if (choosePulseFrame !== null) {
+    cancelAnimationFrame(choosePulseFrame);
+    choosePulseFrame = null;
+  }
+  choosePulseFrame = requestAnimationFrame(() => {
+    choosePulseFrame = null;
+    choosePulse.value = true;
+    choosePulseTimer = setTimeout(() => {
+      choosePulse.value = false;
+      choosePulseTimer = null;
+    }, 1200);
+  });
+}
 
 // 校验当前输入的目录是否可用于登记；输入为空时直接复位状态。
 async function checkPath(): Promise<void> {
@@ -307,9 +331,32 @@ watch(
   },
 );
 
+watch(
+  () => store.workspaceChoosePulse.value,
+  (pending) => {
+    if (!pending) {
+      return;
+    }
+    playChoosePulse();
+    store.clearWorkspaceChoosePulse();
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   if (pathValue.value.trim().length > 0) {
     void checkPath();
+  }
+});
+
+onBeforeUnmount(() => {
+  if (choosePulseTimer !== null) {
+    clearTimeout(choosePulseTimer);
+    choosePulseTimer = null;
+  }
+  if (choosePulseFrame !== null) {
+    cancelAnimationFrame(choosePulseFrame);
+    choosePulseFrame = null;
   }
 });
 </script>
@@ -342,6 +389,7 @@ onMounted(() => {
         :valid="pathValid"
         :invalid-reason="invalidReason"
         :busy="registering"
+        :pulse-choose="choosePulse"
         @update-path="pathValue = $event"
         @choose-dir="chooseDirectory"
         @register="register"

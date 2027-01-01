@@ -22,9 +22,7 @@ import { useControlStore } from "@src/control/context";
 
 const { t } = useI18n();
 const store = useControlStore();
-const { api } = store.client;
 const open = computed(() => store.guideOpen.value);
-const busy = ref(false);
 const switching = ref(false);
 const version = __COGX_VERSION__;
 
@@ -41,34 +39,11 @@ function close(): void {
   store.closeGuide();
 }
 
-// 弹窗开关同步：仅处理关闭请求，打开由 store.openGuide 控制。
-function onOpenChange(next: boolean): void {
-  if (!next) {
-    close();
-  }
-}
-
-// 选择目录登记并启动工作区：与工作区管理页的登记流程一致，成功后关闭引导页。
-async function chooseWorkspace(): Promise<void> {
-  if (busy.value) {
-    return;
-  }
-  busy.value = true;
-  try {
-    const picked = await api.dialog.pick_directory({ title: t("globalWorkspaces.pickDirTitle") });
-    const path = picked.path;
-    if (path === null || path.length === 0) {
-      return;
-    }
-    const created = await api.workspace.create({ path });
-    await api.workspace.open({ workspace_id: created.workspace_id });
-    await store.refreshWorkspaces(created.workspace_id);
-    close();
-  } catch (error) {
-    setNotice(errorMessage(error));
-  } finally {
-    busy.value = false;
-  }
+// 登记工作区入口：关闭引导页并跳转到工作区管理页，同时提示该页的「选择目录」按钮。
+function goWorkspaceManagement(): void {
+  close();
+  store.switchDomain("global", null, "workspaces");
+  store.requestWorkspaceChoosePulse();
 }
 
 // 关闭引导页并跳转到全局管理指定菜单。
@@ -94,7 +69,8 @@ async function chooseLanguage(next: UiLanguage): Promise<void> {
 </script>
 
 <template>
-  <Dialog :open="open" @update:open="onOpenChange">
+  <!-- 引导页只由页内明确按钮关闭：不绑定 update:open，忽略点击遮罩、Esc 与移动窗口等外部关闭请求。 -->
+  <Dialog :open="open">
     <DialogContent :show-close-button="false" class="cogx-onboarding-dialog gap-0 p-0 sm:max-w-md">
       <button
         type="button"
@@ -131,9 +107,7 @@ async function chooseLanguage(next: UiLanguage): Promise<void> {
               size="sm"
               bem="cogx-onboarding-dialog__choose-dir-button"
               class="shrink-0"
-              :loading="busy"
-              :disabled="busy"
-              @click="chooseWorkspace"
+              @click="goWorkspaceManagement"
             >
               {{ t("globalWorkspaces.chooseDir") }}
             </Button>

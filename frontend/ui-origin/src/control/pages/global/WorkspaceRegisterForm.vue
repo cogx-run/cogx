@@ -13,6 +13,7 @@ const props = defineProps<{
   valid: boolean;
   invalidReason: string | null;
   busy?: boolean;
+  pulseChoose?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -69,7 +70,11 @@ defineExpose({ focusChoose });
         @update:model-value="emit('update-path', String($event))"
       />
       <Button
-        bem="cogx-workspace-register-form__choose-button"
+        :bem="
+          props.pulseChoose
+            ? 'cogx-workspace-register-form__choose-button cogx-workspace-register-form__choose-button--pulse'
+            : 'cogx-workspace-register-form__choose-button'
+        "
         variant="outline"
         :loading="picking"
         :disabled="busy"

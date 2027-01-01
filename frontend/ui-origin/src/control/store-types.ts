@@ -59,6 +59,7 @@ export interface ControlStore {
   focusWorkspaceAdd: Ref<number>;
   settingsFocus: Ref<PluginSettingsFocus | null>;
   guideOpen: Ref<boolean>;
+  workspaceChoosePulse: Ref<boolean>;
   selectedWorkspace: ComputedRef<WorkspaceView | null>;
   plugins: Ref<PluginViewModel[]>;
   running: Ref<RunningPluginView[]>;
@@ -91,5 +92,7 @@ export interface ControlStore {
   addWorkspace(): void;
   openGuide(): void;
   closeGuide(): void;
+  requestWorkspaceChoosePulse(): void;
+  clearWorkspaceChoosePulse(): void;
   dispose(): void;
 }
