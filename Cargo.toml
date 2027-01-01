@@ -10,10 +10,10 @@ version = "0.1.0"
 
 [workspace.dependencies]
 # 依赖的版本、路径和共享 feature 统一在这里管理；成员 crate 通过 workspace = true 引用。
-anyhow = "1.0.105"
+anyhow = "1.0.106"
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-thiserror = "2.0.27"
+serde_json = "1.0.158"
+thiserror = "2.0.30"
 tokio = { version = "1.55.1", features = ["full"] }
 getrandom = "0.4.4"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
@@ -37,7 +37,7 @@ tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 futures-util = "0.3.34"
 # cogx.fetch 出网代发：只用 rustls 与流式读取，避免依赖系统 OpenSSL。
-reqwest = { version = "0.13.5", default-features = false, features = [
+reqwest = { version = "0.13.6", default-features = false, features = [
   "rustls",
   "stream",
   "http2",
