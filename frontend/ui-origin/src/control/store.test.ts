@@ -23,7 +23,7 @@ function createClient(workspaces: WorkspaceView[] = []): {
         list: async () => ({
           items: [],
           sources: [],
-          category_counts: { private: 0, added: 0, not_added: 0 },
+          category_counts: { private: 0, added: 0, missing: 0, not_added: 0 },
           page: 1,
           page_size: 200,
           total: 0,

@@ -1,6 +1,6 @@
 {
   "name": "@cogx/shared",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "CogX — 前端共享协议、类型与引导工具",
   "type": "module"

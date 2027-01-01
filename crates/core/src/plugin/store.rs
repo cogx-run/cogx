@@ -2,7 +2,6 @@
 //!
 //! 写入遵循先落盘再更新内存；缺失或损坏按空清单处理，单条无效只丢该条。
 
-use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -130,24 +129,17 @@ impl PluginStore {
         Ok(true)
     }
 
-    /// 校对插件源码：源码不在本机的非内置已添加插件改为未添加，保留记录与偏好。
+    /// 恢复被旧版校对误标为未添加的挂载源记录：挂载源条目只会在添加时写入，取消添加会删除记录。
     ///
-    /// 只处理 `added=true` 且来源不是内置的条目；扫描结果中仍存在的插件保持不变。
-    /// 有变化时原子写盘一次，写盘失败不改内存；返回被修整的条数。
-    pub fn mark_missing_plugins_unadded(
-        &mut self,
-        scanned: &HashSet<PluginId>,
-    ) -> anyhow::Result<usize> {
+    /// 有变化时原子写盘一次，写盘失败不改内存；返回恢复条数。
+    pub fn restore_downgraded_mount_added(&mut self) -> anyhow::Result<usize> {
         let mut next = self.entries.clone();
         let mut changed = 0usize;
         for entry in &mut next {
-            if !entry.added || entry.source.is_built_in() {
+            if entry.added || !entry.source.is_mount() {
                 continue;
             }
-            if scanned.contains(&entry.plugin_id()) {
-                continue;
-            }
-            entry.added = false;
+            entry.added = true;
             changed += 1;
         }
         if changed == 0 {

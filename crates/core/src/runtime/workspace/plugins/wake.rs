@@ -119,10 +119,11 @@ impl CoreRuntime {
             wallpaper_display_id.as_deref(),
         )?;
         let source = plugin_id.source()?;
-        // 运行时加载策略：Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
-        // 主窗已打开时直接复用；Solo 与 Wallpaper 只加载运行时、不唤醒主窗。
-        let needs_workspace_window =
-            mode == PluginMode::Dock && (!runtime_loaded || !self.is_workspace_open(workspace_id));
+        // 运行时加载策略：普通 Dock 插件在主窗未打开时必须唤醒主窗（含运行时已由 Solo 预加载的情况）；
+        // 主窗已打开时直接复用；Solo、Wallpaper 与分屏预设槽位只加载运行时、不唤醒主窗。
+        let needs_workspace_window = mode == PluginMode::Dock
+            && options.preset_id.is_none()
+            && (!runtime_loaded || !self.is_workspace_open(workspace_id));
         let runtime = if needs_workspace_window {
             self.open_workspace(workspace_id)?;
             self.workspace_runtime(workspace_id)?

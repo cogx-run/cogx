@@ -111,11 +111,10 @@ impl WorkspaceRuntime {
         store.entry(plugin_id).cloned()
     }
 
-    /// 校对插件源码：把源码不在本机的非内置已添加插件改为未添加，保留记录与偏好。
-    pub fn mark_missing_plugins_unadded(&self) -> anyhow::Result<usize> {
-        let scanned: HashSet<PluginId> = self.scanned_plugin_ids().into_iter().collect();
+    /// 恢复被旧版校对误标为未添加的挂载源记录；返回恢复条数。
+    pub fn restore_downgraded_mount_added(&self) -> anyhow::Result<usize> {
         let mut store = lock_recover(&self.store);
-        store.mark_missing_plugins_unadded(&scanned)
+        store.restore_downgraded_mount_added()
     }
 }
 

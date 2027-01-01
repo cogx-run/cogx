@@ -172,9 +172,9 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 ### plugin
 
 - `plugin.list({ workspace_id, search?, source?, enabled?, category?, sort?, order?, page?, page_size? })`
-  - 入参：`workspace_id` 必填；其余可选字段控制搜索、来源筛选、有效启用状态筛选、分类筛选（`private` 工作区私有 / `added` 已添加到工作区 / `not_added` 未添加到工作区）、排序与分页。
+  - 入参：`workspace_id` 必填；其余可选字段控制搜索、来源筛选、有效启用状态筛选、分类筛选（`private` 工作区私有 / `added` 已添加到工作区 / `missing` 已添加但无源码 / `not_added` 未添加）、排序与分页。
   - 返回：`{ items: PluginView[], sources: string[], category_counts: PluginCategoryCounts, page, page_size, total, has_more }`。
-  - 行为：先重扫工作区源码并校对 `plugins.json`：源码不在本机的非内置已添加插件只把 `added` 改回 `false`，保留记录与偏好（数据与授权不动）；再合并登记项。搜索、筛选、排序与分页在 Rust 端完成，`category_counts` 为搜索/来源/启用筛选后、分类筛选前的三类数量；不返回有效开关、运行状态、授权标记或磁盘占用，前端按需关联其它接口。
+  - 行为：先重扫工作区源码并把旧版误标为未添加的挂载源记录恢复为已添加，再合并 `plugins.json` 登记项；`added=true` 但源码不在本机的插件归入 `missing`（已添加但无源码），保留记录与偏好（数据与授权不动），源码或挂载源恢复后自动回到 `added`。搜索、筛选、排序与分页在 Rust 端完成，`category_counts` 为搜索/来源/启用筛选后、分类筛选前的四类数量；不返回有效开关、运行状态、授权标记或磁盘占用，前端按需关联其它接口。
 - `plugin.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ plugin: PluginView, readme: PluginReadme | null }`。

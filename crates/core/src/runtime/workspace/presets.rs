@@ -304,9 +304,13 @@ impl CoreRuntime {
             )
             .into());
         }
-        let runtime = self.workspace_runtime(workspace_id)?;
+        // 工作区主窗未打开时先用磁盘数据探测；是否加载运行时与唤醒主窗由目标形态决定。
+        let (probe_runtime, runtime_loaded) = match self.workspace_runtime(workspace_id) {
+            Ok(runtime) => (runtime, true),
+            Err(_) => (self.workspace_data_runtime(workspace_id)?, false),
+        };
         let preset = {
-            let store = lock_recover(&runtime.preset_store);
+            let store = lock_recover(&probe_runtime.preset_store);
             store.get(preset_id).cloned()
         };
         let Some(preset) = preset else {
@@ -331,6 +335,9 @@ impl CoreRuntime {
                         return self.preset_view(workspace_id, preset_id);
                     }
                     PresetPlace::Embedded => {
+                        if !runtime_loaded || !self.is_workspace_open(workspace_id) {
+                            self.open_workspace(workspace_id)?;
+                        }
                         self.request_window(WindowRequest::OpenWorkspace {
                             workspace_id: workspace_id.clone(),
                             name: self.workspace_display_name(workspace_id),
@@ -339,6 +346,9 @@ impl CoreRuntime {
                         self.notify_preset_focus(workspace_id, preset_id);
                     }
                     PresetPlace::Window => {
+                        if !runtime_loaded {
+                            self.ensure_workspace_runtime_loaded(workspace_id)?;
+                        }
                         self.request_window(WindowRequest::FocusPreset {
                             workspace_id: workspace_id.clone(),
                             preset_id: preset_id.clone(),
@@ -348,6 +358,9 @@ impl CoreRuntime {
                 return self.preset_view(workspace_id, preset_id);
             }
             // 切换到另一承载形态：先关闭旧视口与槽位实例；从壁纸模式切走时清空原显示器槽位选择。
+            if !runtime_loaded {
+                self.ensure_workspace_runtime_loaded(workspace_id)?;
+            }
             let _ = self.close_preset(workspace_id, preset_id);
             if place == PresetPlace::Wallpaper {
                 self.clear_wallpaper_slots_for_preset(workspace_id, preset_id);
@@ -362,6 +375,13 @@ impl CoreRuntime {
         };
         match target_mode {
             PluginMode::Dock => {
+                // Dock 模式需要工作区主窗承载预设，未启动时唤醒主窗并加载运行时。
+                let _runtime = if !runtime_loaded || !self.is_workspace_open(workspace_id) {
+                    self.open_workspace(workspace_id)?;
+                    self.workspace_runtime(workspace_id)?
+                } else {
+                    probe_runtime
+                };
                 self.ensure_preset_embedded_capability(workspace_id, preset_id)?;
                 self.request_window(WindowRequest::OpenWorkspace {
                     workspace_id: workspace_id.clone(),
@@ -371,6 +391,12 @@ impl CoreRuntime {
                 self.notify_preset_focus(workspace_id, preset_id);
             }
             PluginMode::Solo | PluginMode::Wallpaper => {
+                // Solo 模式只按需加载运行时，打开独立预设窗口，不唤醒工作区主窗。
+                let _runtime = if runtime_loaded {
+                    probe_runtime
+                } else {
+                    self.ensure_workspace_runtime_loaded(workspace_id)?
+                };
                 self.ensure_preset_window_token(workspace_id, preset_id)?;
                 self.request_window(WindowRequest::OpenPresets {
                     workspace_id: workspace_id.clone(),

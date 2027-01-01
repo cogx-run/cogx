@@ -278,7 +278,7 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
     .await?;
     assert_eq!(searched["data"]["items"].as_array().map(Vec::len), Some(1));
 
-    // 移除挂载源：登记消失时自动校对全部已登记工作区，失效插件记录改为未添加但保留偏好；挂载目录文件不动
+    // 移除挂载源：添加记录与偏好保留，归入「已添加但无源码」分类；挂载目录文件不动
     let removed = request(
         &mut host,
         10,
@@ -295,7 +295,7 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
         .iter()
         .find(|item| item["source"] == source_id.as_str() && item["plugin_name"] == "alpha")
         .context("removed source plugin record should be kept with preferences")?;
-    assert_eq!(alpha_entry["added"], false);
+    assert_eq!(alpha_entry["added"], true);
     assert_eq!(alpha_entry["enabled"], true);
     assert_eq!(alpha_entry["auto_reload"], true);
     let list_removed = request(&mut host, 11, &host_token, "source.list", json!({})).await?;
@@ -311,12 +311,50 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
     let remaining = list_after_remove["data"]["items"]
         .as_array()
         .context("plugin list after remove")?;
-    assert!(
-        !remaining.iter().any(|item| item["plugin_id"] == plugin_id),
-        "removed source plugin should not stay in added workspace list"
-    );
+    let alpha_after = remaining
+        .iter()
+        .find(|item| item["plugin_id"] == plugin_id)
+        .context("removed source plugin should stay in missing category")?;
+    assert_eq!(alpha_after["installed"], false);
+    assert_eq!(alpha_after["record"]["added"], true);
     assert_eq!(list_after_remove["data"]["category_counts"]["added"], 0);
+    assert_eq!(list_after_remove["data"]["category_counts"]["missing"], 1);
     assert_eq!(snapshot_directory(&mount_dir)?, with_beta_snapshot);
+
+    // 重新登记同一挂载目录后，原添加记录自动回到已添加状态，无需再次添加
+    let re_registered = request(
+        &mut host,
+        13,
+        &host_token,
+        "source.register",
+        json!({ "path": canonical_mount.to_string_lossy() }),
+    )
+    .await?;
+    assert_eq!(re_registered["ok"], true);
+    let list_after_re_register = request(
+        &mut host,
+        14,
+        &host_token,
+        "plugin.list",
+        json!({ "workspace_id": "w-00" }),
+    )
+    .await?;
+    let re_added = list_after_re_register["data"]["items"]
+        .as_array()
+        .context("plugin list after re-register")?
+        .iter()
+        .find(|item| item["plugin_id"] == plugin_id)
+        .context("re-registered plugin missing")?;
+    assert_eq!(re_added["installed"], true);
+    assert_eq!(re_added["record"]["added"], true);
+    assert_eq!(
+        list_after_re_register["data"]["category_counts"]["added"],
+        1
+    );
+    assert_eq!(
+        list_after_re_register["data"]["category_counts"]["missing"],
+        0
+    );
     Ok(())
 }
 

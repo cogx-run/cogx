@@ -4,7 +4,8 @@
     "notSelectedWorkspace": "No workspace selected",
     "cancel": "Cancel",
     "confirm": "OK",
-    "save": "Save"
+    "save": "Save",
+    "close": "Close"
   },
   "onboarding": {
     "title": "Welcome to CogX",
@@ -593,6 +594,7 @@
     "removeFromWorkspace": "Remove",
     "categoryPrivate": "Workspace plugins",
     "categoryAdded": "Added to workspace",
+    "categoryMissing": "Added, no source",
     "categoryNotAdded": "Not added to workspace",
     "runningWallpaper": "Running in wallpaper mode"
   },

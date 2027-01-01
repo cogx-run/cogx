@@ -17,28 +17,28 @@ use crate::runtime::workspace::WorkspaceRuntime;
 use std::sync::Arc;
 
 impl CoreRuntime {
-    /// 重扫工作区源码并把源码缺失的非内置已添加插件改回未添加；返回变更条数。
+    /// 重扫工作区源码并恢复旧版误标为未添加的挂载源记录；返回恢复条数。
     fn reconcile_runtime_plugins(
         &self,
         runtime: &WorkspaceRuntime,
         workspace_id: &WorkspaceId,
     ) -> anyhow::Result<usize> {
         runtime.rescan()?;
-        let changed = runtime.mark_missing_plugins_unadded()?;
+        let changed = runtime.restore_downgraded_mount_added()?;
         if changed > 0 {
             self.logger.log_system(
                 "info",
                 Some(workspace_id),
                 None,
                 "workspace.plugins",
-                "MISSING_SOURCES_UNADDED",
+                "MOUNT_ADDED_RESTORED",
                 Some(format!("count={changed}").as_str()),
             );
         }
         Ok(changed)
     }
 
-    /// 校对指定工作区插件记录：扫描源码并把失效的非内置已添加插件改回未添加。
+    /// 校对指定工作区插件记录：重扫源码并恢复旧版误标为未添加的挂载源记录。
     pub fn reconcile_workspace_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<usize> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         self.reconcile_runtime_plugins(&runtime, workspace_id)

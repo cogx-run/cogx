@@ -55,16 +55,19 @@ fn plugin_sort_title(plugin: &PluginView) -> &str {
         .unwrap_or(plugin.plugin_name.as_str())
 }
 
-// 插件分类：工作区私有 / 已添加到工作区 / 未添加到工作区。
+// 插件分类：工作区私有 / 已添加但无源码 / 已添加到工作区 / 未添加到工作区。
 fn plugin_category(plugin: &PluginView) -> &'static str {
-    if plugin.source.is_local() {
-        return "private";
-    }
     let added = plugin
         .record
         .as_ref()
         .map(|entry| entry.added)
         .unwrap_or(false);
+    if !plugin.installed && added {
+        return "missing";
+    }
+    if plugin.source.is_local() {
+        return "private";
+    }
     if added { "added" } else { "not_added" }
 }
 
@@ -117,6 +120,7 @@ pub(super) async fn handle_plugin_list(
         match plugin_category(plugin) {
             "private" => category_counts.private += 1,
             "added" => category_counts.added += 1,
+            "missing" => category_counts.missing += 1,
             _ => category_counts.not_added += 1,
         }
     }

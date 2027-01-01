@@ -154,7 +154,7 @@ function entryIsRunning(entry: DockEntry): boolean {
       variant="outline"
       size="sm"
       bem="cogx-dock-bar__discover-button"
-      class="shrink-0"
+      class="cogx-dock-bar__discover-button--compact w-auto max-w-[calc(100%-16px)] self-center border-dashed text-muted-foreground"
       @click="emit('discover')"
     >
       {{ t("dockUi.discover") }}

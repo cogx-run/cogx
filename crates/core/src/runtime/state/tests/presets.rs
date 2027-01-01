@@ -70,6 +70,79 @@ fn setup_preset_workspace(
     Ok((workspace_id, plugin_id, preset.preset_id))
 }
 
+// 登记一个工作区并写入预设，但不把工作区运行时留在内存中，模拟主窗未启动的场景。
+fn setup_unopened_preset_workspace(
+    state: &CoreRuntime,
+    root: &Path,
+    preset_mode: PluginMode,
+) -> anyhow::Result<(WorkspaceId, crate::contract::PresetId)> {
+    let workspace_dir = root.join("ws");
+    let plugin_dir = workspace_dir.join(".cogx").join("plugins").join("alpha");
+    fs::create_dir_all(&plugin_dir)?;
+    fs::write(
+        plugin_dir.join("index.html"),
+        "<!DOCTYPE html><html><body>alpha</body></html>",
+    )?;
+    fs::write(
+        workspace_dir.join(".cogx").join("plugins.json"),
+        r#"[{"source":"local","plugin_name":"alpha","added":true,"enabled":true}]"#,
+    )?;
+    let view = state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("demo"))?;
+    let workspace_id = WorkspaceId::parse(view.workspace_id.as_str())?;
+    assert!(!state.has_workspace_runtime(&workspace_id));
+    let plugin_id = PluginId::parse("local.alpha")?;
+    let preset = state.save_preset(
+        &workspace_id,
+        PresetInput {
+            preset_id: None,
+            name: "demo".to_string(),
+            mode: preset_mode,
+            layout: PresetLayout::Two,
+            panel_slots: vec![Some(plugin_id), None],
+            solo_slots: vec![],
+        },
+    )?;
+    assert!(!state.has_workspace_runtime(&workspace_id));
+    Ok((workspace_id, preset.preset_id))
+}
+
+// 覆盖：工作区主窗未启动时以 Solo 运行预设，只延迟加载运行时并打开独立预设窗，不唤醒主窗。
+#[test]
+fn solo_preset_without_workspace_runtime_does_not_open_workspace() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-preset-unopened-solo")?;
+    let state = create_state(root.join("logs"))?;
+    let (workspace_id, preset_id) =
+        setup_unopened_preset_workspace(&state, &root, PluginMode::Solo)?;
+    let view = state.run_preset_mode(&workspace_id, &preset_id, Some(PluginMode::Solo), &[])?;
+    assert!(view.running);
+    assert!(state.has_workspace_runtime(&workspace_id));
+    assert!(!state.is_workspace_open(&workspace_id));
+    let tokens = lock_recover(&state.tokens);
+    assert!(
+        tokens
+            .find_capability(&workspace_id, &HostCapability::Preset(preset_id.clone()),)
+            .is_some()
+    );
+    drop(tokens);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：工作区主窗未启动时以 Dock 运行预设，唤醒工作区主窗并加载运行时。
+#[test]
+fn dock_preset_without_workspace_runtime_opens_workspace() -> anyhow::Result<()> {
+    let root = crate::test_support::create_temp_root("state-preset-unopened-dock")?;
+    let state = create_state(root.join("logs"))?;
+    let (workspace_id, preset_id) =
+        setup_unopened_preset_workspace(&state, &root, PluginMode::Dock)?;
+    let view = state.run_preset_mode(&workspace_id, &preset_id, Some(PluginMode::Dock), &[])?;
+    assert!(view.running);
+    assert!(state.has_workspace_runtime(&workspace_id));
+    assert!(state.is_workspace_open(&workspace_id));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 登记一个归属预设的运行实例，用于验证销毁收尾是否误伤。
 fn register_preset_plugin(
     state: &CoreRuntime,

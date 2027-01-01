@@ -156,7 +156,7 @@ function presetNameFor(entry: DockEntry): string | null {
       variant="outline"
       size="sm"
       bem="cogx-dock-window-grid__discover-button"
-      class="cogx-dock-window-grid__discover"
+      class="cogx-dock-window-grid__discover w-auto max-w-full self-center border-dashed text-muted-foreground"
       @click="emit('discover')"
     >
       {{ t("dockUi.discover") }}

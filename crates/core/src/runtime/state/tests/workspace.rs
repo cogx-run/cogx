@@ -109,9 +109,9 @@ fn update_workspace_rolls_back_rename_when_prefs_write_fails() -> anyhow::Result
     Ok(())
 }
 
-// 覆盖：登记工作区时校对插件目录，把源码缺失的非内置已添加记录标回未添加并保留偏好。
+// 覆盖：登记工作区时恢复旧版误标为未添加的挂载源记录，保留偏好。
 #[test]
-fn register_workspace_reconciles_missing_plugin_sources() -> anyhow::Result<()> {
+fn register_workspace_restores_downgraded_mount_plugin() -> anyhow::Result<()> {
     let root = create_temp_root("workspace-register-reconcile")?;
     let state = create_state(root.join("logs"))?;
     let directory = root.join("ws");
@@ -119,13 +119,13 @@ fn register_workspace_reconciles_missing_plugin_sources() -> anyhow::Result<()> 
     fs::create_dir_all(&cogx_dir)?;
     fs::write(
         cogx_dir.join("plugins.json"),
-        r#"[{"source":"mount-00000000000000000000000000000001","plugin_name":"alpha","added":true,"enabled":true,"auto_reload":true}]"#,
+        r#"[{"source":"mount-00000000000000000000000000000001","plugin_name":"alpha","added":false,"enabled":true,"auto_reload":true}]"#,
     )?;
     state.register_workspace(directory.to_string_lossy().as_ref(), Some("demo"))?;
     let raw = fs::read_to_string(cogx_dir.join("plugins.json"))?;
     let entries: Vec<serde_json::Value> = serde_json::from_str(&raw)?;
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0]["added"], false);
+    assert_eq!(entries[0]["added"], true);
     assert_eq!(entries[0]["enabled"], true);
     assert_eq!(entries[0]["auto_reload"], true);
     let _ = fs::remove_dir_all(&root);

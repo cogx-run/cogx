@@ -92,7 +92,7 @@
     color: var(--primary);
   }
 
-  /* 独立插件坞玻璃卡片网格：顶部分类标签横向排列，下方按当前分类展示卡片，标签超出宽度时横向滚动。 */
+  /* 独立插件坞玻璃卡片网格：顶部分类标签自动换行排列，下方按当前分类展示卡片。 */
   .cogx-dock-window-grid {
     display: flex;
     flex-direction: column;
@@ -103,15 +103,9 @@
   .cogx-dock-window-grid__tabs {
     display: flex;
     flex: 0 0 auto;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
-  .cogx-dock-window-grid__tabs::-webkit-scrollbar {
-    display: none;
   }
 
   .cogx-dock-window-grid__tab {
@@ -121,7 +115,7 @@
     max-width: 180px;
     min-height: 28px;
     padding: 3px 12px;
-    border: 1px solid transparent;
+    border: 1px solid var(--border);
     border-radius: 999px;
     background: color-mix(in srgb, var(--card) 45%, transparent);
     color: var(--muted-foreground);
@@ -136,6 +130,7 @@
   }
 
   .cogx-dock-window-grid__tab:hover {
+    border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
     background: color-mix(in srgb, var(--foreground) 10%, transparent);
     color: var(--foreground);
   }
@@ -153,6 +148,12 @@
 
   .cogx-dock-window-grid__tab-label {
     min-width: 0;
+  }
+
+  .cogx-dock-window-grid__discover-button {
+    align-self: center;
+    width: auto;
+    max-width: 100%;
   }
 
   .cogx-dock-window-grid__entries {

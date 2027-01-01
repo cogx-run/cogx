@@ -1,7 +1,6 @@
 // 工作区插件添加清单的单元测试：覆盖加载降级、补丁写入、添加开关与落盘顺序。
 
 use cogx_fs as fs;
-use std::collections::HashSet;
 
 use super::PluginPatch;
 use super::PluginStore;
@@ -373,88 +372,100 @@ fn failed_patch_does_not_persist_earlier_changes() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：源码缺失的非内置已添加插件标回未添加，保留记录与偏好；内置与已扫描插件保持不变。
+// 覆盖：恢复旧版误标为未添加的挂载源记录，本地与内置记录保持不变，重复调用不再写盘。
 #[test]
-fn mark_missing_plugins_unadded_keeps_records_and_preferences() -> anyhow::Result<()> {
-    let root = create_temp_root("plugin-store-reconcile")?;
+fn restore_downgraded_mount_added_only_restores_mount_records() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-restore-mount")?;
     let path = store_path(&root);
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| anyhow::anyhow!("parent missing"))?,
+    )?;
+    fs::write(
+        &path,
+        r#"[
+            {"source":"mount-00000000000000000000000000000001","plugin_name":"alpha","added":false,"enabled":true,"auto_reload":true},
+            {"source":"mount-00000000000000000000000000000001","plugin_name":"beta","added":true,"enabled":true},
+            {"source":"local","plugin_name":"ghost","added":false,"enabled":true},
+            {"source":"local","plugin_name":"demo","added":true,"enabled":true},
+            {"source":"built-in","plugin_name":"clock","added":false,"enabled":false}
+        ]"#,
+    )?;
     let mut store = PluginStore::load(path.clone());
-    let local = PluginId::parse("local.demo")?;
-    let mount_scanned = PluginId::parse("mount-00000000000000000000000000000001.alpha")?;
-    let mount_missing = PluginId::parse("mount-00000000000000000000000000000001.beta")?;
+    let mount_alpha = PluginId::parse("mount-00000000000000000000000000000001.alpha")?;
+    let mount_beta = PluginId::parse("mount-00000000000000000000000000000001.beta")?;
+    let local_ghost = PluginId::parse("local.ghost")?;
+    let local_demo = PluginId::parse("local.demo")?;
     let built_in = PluginId::parse("built-in.clock")?;
 
-    store.apply_patch(
-        &local,
-        &PluginPatch {
-            added: Some(true),
-            enabled: Some(true),
-            auto_reload: Some(true),
-            navbar: Some(true),
-            default_mode: Some(Some(PluginMode::Solo)),
-        },
-    )?;
-    store.apply_patch(&mount_scanned, &added_patch(true))?;
-    store.apply_patch(&mount_missing, &added_patch(true))?;
-    store.apply_patch(&built_in, &added_patch(true))?;
-
-    let mut scanned = HashSet::new();
-    scanned.insert(mount_scanned.clone());
-    scanned.insert(built_in.clone());
-    let changed = store.mark_missing_plugins_unadded(&scanned)?;
-    assert_eq!(changed, 2);
-
-    let local_entry = store
-        .entry(&local)
-        .ok_or_else(|| anyhow::anyhow!("local entry missing"))?;
-    assert!(!local_entry.added);
-    assert!(local_entry.enabled);
-    assert!(local_entry.auto_reload);
-    assert_eq!(local_entry.navbar, Some(true));
-    assert_eq!(local_entry.default_mode, Some(PluginMode::Solo));
+    assert_eq!(store.restore_downgraded_mount_added()?, 1);
+    let alpha = store
+        .entry(&mount_alpha)
+        .ok_or_else(|| anyhow::anyhow!("mount alpha missing"))?;
+    assert!(alpha.added);
+    assert!(alpha.auto_reload);
     assert!(
         store
-            .entry(&mount_scanned)
+            .entry(&mount_beta)
             .map(|item| item.added)
             .unwrap_or(false)
     );
     assert!(
         !store
-            .entry(&mount_missing)
+            .entry(&local_ghost)
             .map(|item| item.added)
             .unwrap_or(true)
     );
     assert!(
         store
-            .entry(&built_in)
+            .entry(&local_demo)
             .map(|item| item.added)
             .unwrap_or(false)
     );
+    assert!(
+        !store
+            .entry(&built_in)
+            .map(|item| item.added)
+            .unwrap_or(true)
+    );
 
     let mut reloaded = PluginStore::load(path);
-    let persisted_local = reloaded
-        .entry(&local)
-        .ok_or_else(|| anyhow::anyhow!("persisted local entry missing"))?;
-    assert!(!persisted_local.added);
-    assert!(persisted_local.auto_reload);
-    assert_eq!(reloaded.mark_missing_plugins_unadded(&scanned)?, 0);
+    assert!(
+        reloaded
+            .entry(&mount_alpha)
+            .map(|item| item.added)
+            .unwrap_or(false)
+    );
+    assert_eq!(reloaded.restore_downgraded_mount_added()?, 0);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
 
-// 覆盖：校对写盘失败时保持内存状态不变。
+// 覆盖：恢复旧版挂载源记录时写盘失败保持内存状态不变。
 #[test]
-fn reconcile_failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {
-    let root = create_temp_root("plugin-store-reconcile-failure")?;
+fn restore_failed_persist_keeps_memory_unchanged() -> anyhow::Result<()> {
+    let root = create_temp_root("plugin-store-restore-failure")?;
     let path = store_path(&root);
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| anyhow::anyhow!("parent missing"))?,
+    )?;
+    fs::write(
+        &path,
+        r#"[{"source":"mount-00000000000000000000000000000001","plugin_name":"alpha","added":false,"enabled":true}]"#,
+    )?;
     let mut store = PluginStore::load(path.clone());
-    let local = PluginId::parse("local.demo")?;
-    store.apply_patch(&local, &added_patch(true))?;
+    let mount_alpha = PluginId::parse("mount-00000000000000000000000000000001.alpha")?;
     fs::remove_file(&path)?;
     fs::create_dir_all(&path)?;
-    let result = store.mark_missing_plugins_unadded(&HashSet::new());
+    let result = store.restore_downgraded_mount_added();
     assert!(result.is_err());
-    assert!(store.entry(&local).map(|item| item.added).unwrap_or(false));
+    assert!(
+        !store
+            .entry(&mount_alpha)
+            .map(|item| item.added)
+            .unwrap_or(true)
+    );
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }

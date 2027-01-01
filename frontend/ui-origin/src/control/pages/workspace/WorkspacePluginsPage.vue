@@ -41,9 +41,14 @@ const { selectedWorkspace, selectedWorkspaceId, settingsFocus } = store;
 const searchText = useDraft("plugins.searchText", "");
 const sourceFilter = useDraft("plugins.sourceFilter", "all");
 const enabledFilter = ref<EnabledFilter>("all");
-type PluginCategory = "private" | "added" | "not_added";
+type PluginCategory = "private" | "added" | "missing" | "not_added";
 const category = ref<PluginCategory>("private");
-const categoryCounts = ref<PluginCategoryCounts>({ private: 0, added: 0, not_added: 0 });
+const categoryCounts = ref<PluginCategoryCounts>({
+  private: 0,
+  added: 0,
+  missing: 0,
+  not_added: 0,
+});
 const loading = ref(false);
 const loadingMore = ref(false);
 const plugins = ref<PluginViewModel[]>([]);
@@ -476,6 +481,11 @@ watch(
             id: 'added' as const,
             label: t('workspacePlugins.categoryAdded'),
             count: categoryCounts.added,
+          },
+          {
+            id: 'missing' as const,
+            label: t('workspacePlugins.categoryMissing'),
+            count: categoryCounts.missing,
           },
           {
             id: 'not_added' as const,

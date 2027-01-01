@@ -363,6 +363,8 @@ mod tests {
         service.clear_instance("domain-beta");
         // 追加一条同步清理命令作为顺序栅栏，确保实例清理已执行后再等待验证。
         assert!(!service.clear(PageConnectionId(2), 999));
+        // 清理命令生效前可能已到点投递一次，先排空旧触发，再验证清理后不再产生新触发。
+        while receiver.try_recv().is_ok() {}
         std::thread::sleep(Duration::from_millis(200));
         assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
         Ok(())

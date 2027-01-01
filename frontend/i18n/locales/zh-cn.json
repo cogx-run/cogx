@@ -4,7 +4,8 @@
     "notSelectedWorkspace": "未选择工作区",
     "cancel": "取消",
     "confirm": "确定",
-    "save": "保存"
+    "save": "保存",
+    "close": "关闭"
   },
   "onboarding": {
     "title": "欢迎使用 CogX",
@@ -593,6 +594,7 @@
     "removeFromWorkspace": "取消添加",
     "categoryPrivate": "工作区私有插件",
     "categoryAdded": "已添加到工作区",
+    "categoryMissing": "已添加但无源码",
     "categoryNotAdded": "未添加到工作区",
     "runningWallpaper": "正在壁纸模式运行"
   },
