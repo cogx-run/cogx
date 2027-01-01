@@ -582,12 +582,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "block2",
  "cogx-core",
  "cogx-fs",
  "futures-util",
+ "libc",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
  "percent-encoding",
+ "png",
  "reqwest",
  "serde",
  "serde_json",
@@ -2522,7 +2527,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
 dependencies = [
  "bitflags",
+ "block2",
  "dispatch2",
+ "libc",
  "objc2",
 ]
 

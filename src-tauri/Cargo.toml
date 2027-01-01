@@ -34,11 +34,16 @@ percent-encoding.workspace = true
 reqwest.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+png.workspace = true
 windows.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+libc.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
 
 [dev-dependencies]
 tokio-tungstenite.workspace = true

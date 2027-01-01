@@ -4,6 +4,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use objc2_app_kit::NSBitmapImageFileType;
+use objc2_app_kit::NSBitmapImageRep;
+use objc2_app_kit::NSWorkspace;
+use objc2_foundation::NSDictionary;
+use objc2_foundation::NSString;
+
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
@@ -256,27 +262,22 @@ pub(super) fn launch_target(
     path: &Path,
 ) -> anyhow::Result<()> {
     if kind == LauncherKind::App {
-        let mut command = Command::new("open");
-        command.args(["-a", target]);
         let trimmed = template.trim();
+        let mut documents: Vec<&Path> = Vec::new();
+        let mut arguments: Vec<String> = Vec::new();
         if trimmed.is_empty() {
-            command.arg(path);
+            documents.push(path);
         } else if trimmed.contains("{path}") {
-            // 模板自带路径占位符：路径只经 --args 传给应用，不再重复作为待打开文档。
-            command
-                .arg("--args")
-                .args(build_template_args(trimmed, path));
+            // 模板自带路径占位符：路径只经启动参数传给应用，不再重复作为待打开文档。
+            arguments = build_template_args(trimmed, path);
         } else {
             // 模板只提供附加参数：路径照常作为待打开文档，参数中不再追加路径。
-            command.arg(path);
-            command
-                .arg("--args")
-                .args(build_template_args(trimmed, path));
+            documents.push(path);
+            arguments = build_template_args(trimmed, path);
         }
-        let status = command
-            .status()
-            .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
-        if !status.success() {
+        let launched =
+            crate::platform::mac_app::open_application(Path::new(target), &documents, &arguments)?;
+        if !launched {
             return Err(CogxError::not_found(format!("{target} is not available")).into());
         }
         return Ok(());
@@ -301,11 +302,8 @@ pub(super) fn launch_uwp(_app_id: &str) -> anyhow::Result<()> {
 /// 直接启动 .app 应用包或可执行文件（不附带文件路径参数）。
 pub(super) fn launch_plain(target: &str, kind: LauncherKind) -> anyhow::Result<()> {
     if kind == LauncherKind::App {
-        let status = Command::new("open")
-            .args(["-a", target])
-            .status()
-            .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
-        if !status.success() {
+        let launched = crate::platform::mac_app::open_application(Path::new(target), &[], &[])?;
+        if !launched {
             return Err(CogxError::not_found(format!("{target} is not available")).into());
         }
         return Ok(());
@@ -316,87 +314,36 @@ pub(super) fn launch_plain(target: &str, kind: LauncherKind) -> anyhow::Result<(
     Ok(())
 }
 
-/// 为 .app 应用包提取图标并缓存为 PNG（优先用 sips 转换 .icns），成功时写入宿主图标路由。
+/// 为 .app 应用包提取图标并缓存为 PNG（NSWorkspace.iconForFile 取系统图标），成功时写入宿主图标路由。
 pub(super) fn extract_icons(launchers: &mut [LauncherView], icons_dir: &Path) {
     if cogx_fs::create_dir_all(icons_dir).is_err() {
         return;
     }
+    let workspace = NSWorkspace::sharedWorkspace();
     for launcher in launchers.iter_mut() {
         if launcher.kind != LauncherKind::App {
             continue;
         }
-        let Some(icon_path) = app_icon_file(Path::new(&launcher.target)) else {
+        let Some(png) = app_icon_png(&workspace, &launcher.target) else {
             continue;
         };
         let out = icons_dir.join(format!("{}.png", launcher.launcher_id));
-        let extension = icon_path
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        let ok = if extension == "png" {
-            cogx_fs::copy(&icon_path, &out).is_ok()
-        } else {
-            Command::new("sips")
-                .args(["-s", "format", "png"])
-                .arg(&icon_path)
-                .arg("--out")
-                .arg(&out)
-                .output()
-                .map(|output| output.status.success())
-                .unwrap_or(false)
-        };
-        if ok
-            && cogx_fs::metadata(&out)
-                .map(|meta| meta.len() > 0)
-                .unwrap_or(false)
-        {
-            launcher.icon = Some(launcher_icon_route(&launcher.launcher_id));
+        if cogx_fs::write(&out, &png).is_err() {
+            continue;
         }
+        launcher.icon = Some(launcher_icon_route(&launcher.launcher_id));
     }
 }
 
-// 在 .app 包内定位图标文件：优先 Info.plist 的 CFBundleIconFile，其次 Resources 下首个 .icns / .png。
-fn app_icon_file(app: &Path) -> Option<PathBuf> {
-    let resources = app.join("Contents").join("Resources");
-    let plist = cogx_fs::read_to_string(app.join("Contents").join("Info.plist")).ok();
-    if let Some(text) = plist
-        && let Some(name) = plist_icon_name(&text)
-    {
-        let candidate = resources.join(&name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        let with_ext = resources.join(format!("{name}.icns"));
-        if with_ext.is_file() {
-            return Some(with_ext);
-        }
-    }
-    let entries = cogx_fs::read_dir(&resources).ok()?;
-    let mut fallback: Option<PathBuf> = None;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_lowercase();
-        if name.ends_with(".icns") {
-            return Some(path);
-        }
-        if fallback.is_none() && name.ends_with(".png") {
-            fallback = Some(path);
-        }
-    }
-    fallback
-}
-
-// 从 Info.plist 文本中提取 CFBundleIconFile 的值。
-fn plist_icon_name(text: &str) -> Option<String> {
-    let key_index = text.find("<key>CFBundleIconFile</key>")?;
-    let rest = &text[key_index..];
-    let start = rest.find("<string>")? + "<string>".len();
-    let end = rest[start..].find("</string>")?;
-    let value = rest[start..start + end].trim();
-    if value.is_empty() {
-        None
-    } else {
-        Some(value.to_string())
-    }
+// 通过 NSWorkspace 取应用图标，转 TIFF 后用 NSBitmapImageRep 编码为 PNG。
+fn app_icon_png(workspace: &NSWorkspace, target: &str) -> Option<Vec<u8>> {
+    let path = NSString::from_str(target);
+    let image = workspace.iconForFile(&path);
+    let tiff = image.TIFFRepresentation()?;
+    let bitmap = NSBitmapImageRep::imageRepWithData(&tiff)?;
+    let properties = NSDictionary::new();
+    let data = unsafe {
+        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &properties)
+    }?;
+    Some(data.to_vec())
 }

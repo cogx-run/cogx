@@ -1,8 +1,5 @@
 //! 平台能力：系统 locale 检测与界面语言映射，供启动早期提示与 settings.json 初始化使用。
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-use std::process::Command;
-
 use cogx_core::contract::UiLanguage;
 
 /// 把系统 locale 标签映射为具体界面语言：`zh` 开头为简体中文，其余有效标签为英文；
@@ -28,7 +25,7 @@ pub fn map_locale(tag: &str) -> Option<UiLanguage> {
     None
 }
 
-/// 读取当前系统 locale 标签：优先环境变量，macOS 补充 AppleLocale / AppleLanguages，Windows 查询注册表。
+/// 读取当前系统 locale 标签：优先环境变量，Windows 调用 GetUserDefaultLocaleName，macOS 用 NSLocale。
 pub fn system_locale_tag() -> Option<String> {
     for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
         let Ok(value) = std::env::var(key) else {
@@ -40,42 +37,32 @@ pub fn system_locale_tag() -> Option<String> {
     }
     #[cfg(target_os = "macos")]
     {
-        if let Some(value) = read_command_output("defaults", &["read", "-g", "AppleLocale"]) {
-            return Some(value);
+        // Apple Foundation：NSLocale.currentLocale 返回用户当前区域标识（如 zh_CN / en_US）。
+        let locale = objc2_foundation::NSLocale::currentLocale();
+        let tag = locale.localeIdentifier().to_string();
+        let trimmed = tag.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
         }
-        if let Some(value) = read_command_output("defaults", &["read", "-g", "AppleLanguages"])
-            && let Some(first) = value.split(',').next()
-        {
-            let cleaned = first.trim_matches(|character: char| {
-                character.is_whitespace() || matches!(character, '(' | ')' | '"')
-            });
-            if !cleaned.is_empty() {
-                return Some(cleaned.to_string());
-            }
-        }
-        None
     }
     #[cfg(target_os = "windows")]
     {
-        let mut command = Command::new("reg");
-        command.args([
-            "query",
-            r"HKCU\Control Panel\International",
-            "/v",
-            "LocaleName",
-        ]);
-        super::process::hide_console_window(&mut command);
-        let output = command.output().ok()?;
-        let text = String::from_utf8_lossy(&output.stdout);
-        for line in text.lines() {
-            if line.contains("LocaleName") {
-                return line
-                    .split_whitespace()
-                    .last()
-                    .map(|value| value.to_string());
-            }
+        // 微软文档：GetUserDefaultLocaleName 返回当前用户区域名称（BCP-47 形式，如 zh-CN）。
+        // 缓冲区长度取 LOCALE_NAME_MAX_LENGTH（85），返回值含结尾 0，失败返回 0。
+        let mut buffer = vec![0u16; 85];
+        let written =
+            unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buffer) };
+        if written <= 0 {
+            return None;
         }
-        None
+        let end = buffer
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(written as usize);
+        let tag = String::from_utf16_lossy(&buffer[..end]).trim().to_string();
+        if tag.is_empty() { None } else { Some(tag) }
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -89,17 +76,6 @@ pub fn system_language() -> UiLanguage {
         .as_deref()
         .and_then(map_locale)
         .unwrap_or_default()
-}
-
-// 执行系统命令并读取标准输出文本；命令不可用、失败或输出为空时返回 None。
-#[cfg(target_os = "macos")]
-fn read_command_output(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if text.is_empty() { None } else { Some(text) }
 }
 
 #[cfg(test)]

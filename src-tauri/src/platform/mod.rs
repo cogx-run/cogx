@@ -19,3 +19,10 @@ pub mod proxy;
 pub mod tray;
 pub mod wallpaper;
 pub mod window;
+
+#[cfg(target_os = "macos")]
+mod mac_app;
+#[cfg(target_os = "windows")]
+mod win_com;
+#[cfg(target_os = "windows")]
+mod win_registry;

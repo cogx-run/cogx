@@ -5,21 +5,6 @@ pub fn system_proxy() -> anyhow::Result<Option<String>> {
     imp::system_proxy()
 }
 
-// 解析注册表开关值：兼容十进制 `1` 与十六进制 `0x1` 两种输出。
-#[cfg(any(target_os = "windows", test))]
-fn registry_flag_enabled(raw: &str) -> bool {
-    let trimmed = raw.trim().to_ascii_lowercase();
-    if let Some(hex) = trimmed.strip_prefix("0x") {
-        return u64::from_str_radix(hex, 16)
-            .map(|value| value != 0)
-            .unwrap_or(false);
-    }
-    trimmed
-        .parse::<u64>()
-        .map(|value| value != 0)
-        .unwrap_or(false)
-}
-
 // 把主机与端口拼成合法代理地址；主机本身带协议时直接保留。
 fn build_proxy_url(host: &str, port: Option<&str>, scheme: &str) -> Option<String> {
     let trimmed = host.trim();
@@ -35,84 +20,61 @@ fn build_proxy_url(host: &str, port: Option<&str>, scheme: &str) -> Option<Strin
     }
 }
 
+// 从 ProxyServer 文本中取 HTTP/HTTPS 代理；支持 `host:port` 与 `http=...;https=...` 两种格式。
+#[cfg(any(target_os = "windows", test))]
+fn parse_proxy_server(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if !trimmed.contains('=') {
+        return build_proxy_url(trimmed, None, "http");
+    }
+    let mut http = None;
+    let mut https = None;
+    let mut socks = None;
+    for part in trimmed.split(';') {
+        let Some((scheme, value)) = part.split_once('=') else {
+            continue;
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        match scheme.trim().to_ascii_lowercase().as_str() {
+            "http" => http = Some(value.to_string()),
+            "https" => https = Some(value.to_string()),
+            "socks" => socks = Some(value.to_string()),
+            _ => {}
+        }
+    }
+    if let Some(value) = https.or(http) {
+        return build_proxy_url(&value, None, "http");
+    }
+    socks.and_then(|value| build_proxy_url(&value, None, "socks5"))
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
-    use std::process::Command;
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
-    use super::build_proxy_url;
-    use super::registry_flag_enabled;
-    use crate::platform::process::hide_console_window;
+    use super::parse_proxy_server;
+    use crate::platform::win_registry::RegKey;
 
-    const INTERNET_SETTINGS_KEY: &str =
-        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    /// Internet Settings 子键：系统代理开关与代理服务器地址。
+    const INTERNET_SETTINGS_SUBKEY: &str =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 
-    // 读取一个注册表字符串/数值，输出最后一段值文本。
-    fn query_registry_value(name: &str) -> Option<String> {
-        let mut command = Command::new("reg");
-        command.args(["query", INTERNET_SETTINGS_KEY, "/v", name]);
-        hide_console_window(&mut command);
-        let output = command.output().ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        for line in stdout.lines() {
-            let trimmed = line.trim();
-            if !trimmed.starts_with(name) {
-                continue;
-            }
-            let mut parts = trimmed.split_whitespace();
-            let _key = parts.next()?;
-            let _kind = parts.next()?;
-            let value: Vec<&str> = parts.collect();
-            if value.is_empty() {
-                return None;
-            }
-            return Some(value.join(" "));
-        }
-        None
-    }
-
-    // 从 ProxyServer 文本中取 HTTP/HTTPS 代理；支持 `host:port` 与 `http=...;https=...` 两种格式。
-    fn parse_proxy_server(raw: &str) -> Option<String> {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            return None;
-        }
-        if !trimmed.contains('=') {
-            return build_proxy_url(trimmed, None, "http");
-        }
-        let mut http = None;
-        let mut https = None;
-        let mut socks = None;
-        for part in trimmed.split(';') {
-            let Some((scheme, value)) = part.split_once('=') else {
-                continue;
-            };
-            let value = value.trim();
-            if value.is_empty() {
-                continue;
-            }
-            match scheme.trim().to_ascii_lowercase().as_str() {
-                "http" => http = Some(value.to_string()),
-                "https" => https = Some(value.to_string()),
-                "socks" => socks = Some(value.to_string()),
-                _ => {}
-            }
-        }
-        if let Some(value) = https.or(http) {
-            return build_proxy_url(&value, None, "http");
-        }
-        socks.and_then(|value| build_proxy_url(&value, None, "socks5"))
-    }
-
-    /// Windows 读取 Internet Settings 中的 ProxyEnable 与 ProxyServer。
+    /// Windows 直接读取注册表 API 的 ProxyEnable 与 ProxyServer，不启动 reg 命令。
     pub(super) fn system_proxy() -> anyhow::Result<Option<String>> {
-        let enabled = query_registry_value("ProxyEnable").unwrap_or_else(|| "0".to_string());
-        if !registry_flag_enabled(&enabled) {
+        let Some(key) = RegKey::open(HKEY_CURRENT_USER, INTERNET_SETTINGS_SUBKEY) else {
+            return Ok(None);
+        };
+        let enabled = key.dword("ProxyEnable").unwrap_or(0);
+        if enabled == 0 {
             return Ok(None);
         }
-        let Some(server) = query_registry_value("ProxyServer") else {
+        let Some(server) = key.string("ProxyServer") else {
             return Ok(None);
         };
         Ok(parse_proxy_server(&server))
@@ -121,50 +83,88 @@ mod imp {
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use std::process::Command;
+    use std::ffi::c_void;
+    use std::ptr::NonNull;
+
+    use objc2_core_foundation::CFDictionary;
+    use objc2_core_foundation::CFNumber;
+    use objc2_core_foundation::CFRetained;
+    use objc2_core_foundation::CFString;
+    use objc2_core_foundation::CFType;
 
     use super::build_proxy_url;
 
-    // 解析 `scutil --proxy` 输出的键值对。
-    fn parse_scutil(output: &str, key: &str) -> Option<String> {
-        for line in output.lines() {
-            let Some((left, right)) = line.split_once(':') else {
-                continue;
-            };
-            if left.trim() == key {
-                let value = right.trim();
-                if !value.is_empty() {
-                    return Some(value.to_string());
-                }
-            }
-        }
-        None
+    // SystemConfiguration 框架的官方接口：SCDynamicStoreCopyProxies 返回当前系统代理字典。
+    #[link(name = "SystemConfiguration", kind = "framework")]
+    unsafe extern "C" {
+        fn SCDynamicStoreCopyProxies(store: *const c_void) -> *const c_void;
     }
 
-    /// macOS 读取 scutil --proxy 的 HTTP/HTTPS 手动代理。
+    /// macOS 通过 SystemConfiguration 的 SCDynamicStoreCopyProxies 读取 HTTP/HTTPS 手动代理。
     pub(super) fn system_proxy() -> anyhow::Result<Option<String>> {
-        let output = Command::new("scutil").arg("--proxy").output();
-        let output = match output {
-            Ok(value) if value.status.success() => value,
-            _ => return Ok(None),
+        let Some(proxies) = copy_proxies() else {
+            return Ok(None);
         };
-        let stdout = String::from_utf8_lossy(&output.stdout);
         for (enable_key, host_key, port_key, scheme) in [
             ("HTTPEnable", "HTTPProxy", "HTTPPort", "http"),
             ("HTTPSEnable", "HTTPSProxy", "HTTPSPort", "http"),
         ] {
-            if parse_scutil(&stdout, enable_key).as_deref() != Some("1") {
+            if !flag_enabled(&proxies, enable_key) {
                 continue;
             }
-            let Some(host) = parse_scutil(&stdout, host_key) else {
+            let Some(host) = string_value(&proxies, host_key) else {
                 continue;
             };
-            let port = parse_scutil(&stdout, port_key);
-            if let Some(url) = build_proxy_url(&host, port.as_deref(), scheme) {
+            let port = integer_value(&proxies, port_key);
+            let port_text = port.map(|value| value.to_string());
+            if let Some(url) = build_proxy_url(&host, port_text.as_deref(), scheme) {
                 return Ok(Some(url));
             }
         }
         Ok(None)
+    }
+
+    // 取系统代理字典：Copy 规则规定返回值由调用方持有，交给 CFRetained 管理释放。
+    fn copy_proxies() -> Option<CFRetained<CFDictionary<CFString, CFType>>> {
+        let raw = unsafe { SCDynamicStoreCopyProxies(std::ptr::null()) };
+        let pointer = NonNull::new(raw as *mut CFDictionary<CFString, CFType>)?;
+        Some(unsafe { CFRetained::from_raw(pointer) })
+    }
+
+    // 按键名查代理字典；键不存在返回 None。
+    fn lookup(
+        dictionary: &CFDictionary<CFString, CFType>,
+        key: &str,
+    ) -> Option<CFRetained<CFType>> {
+        let cf_key = CFString::from_str(key);
+        dictionary.get(&cf_key)
+    }
+
+    // 读取字典中的整数值（端口与开关）；键缺失或类型不符返回 None。
+    fn integer_value(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> Option<i32> {
+        let value = lookup(dictionary, key)?;
+        let number = value.downcast_ref::<CFNumber>()?;
+        number.as_i32()
+    }
+
+    // 读取字典中的字符串值（代理主机）；键缺失、类型不符或空串返回 None。
+    fn string_value(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> Option<String> {
+        let value = lookup(dictionary, key)?;
+        let text = value.downcast_ref::<CFString>()?;
+        let output = text.to_string();
+        let trimmed = output.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    }
+
+    // 读取字典中的 0/1 开关（HTTPEnable / HTTPSEnable）。
+    fn flag_enabled(dictionary: &CFDictionary<CFString, CFType>, key: &str) -> bool {
+        integer_value(dictionary, key)
+            .map(|value| value != 0)
+            .unwrap_or(false)
     }
 }
 
@@ -188,19 +188,8 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::build_proxy_url;
-    use super::registry_flag_enabled;
-
-    // 覆盖：注册表开关值兼容十进制与十六进制输出。
-    #[test]
-    fn parses_registry_flag_values() {
-        assert!(registry_flag_enabled("1"));
-        assert!(registry_flag_enabled("0x1"));
-        assert!(registry_flag_enabled(" 0X1 "));
-        assert!(!registry_flag_enabled("0"));
-        assert!(!registry_flag_enabled("0x0"));
-        assert!(!registry_flag_enabled(""));
-        assert!(!registry_flag_enabled("bad"));
-    }
+    #[cfg(any(target_os = "windows", test))]
+    use super::parse_proxy_server;
 
     // 覆盖：代理地址拼接自动补协议与端口。
     #[test]
@@ -214,5 +203,23 @@ mod tests {
             Some("http://127.0.0.1:7890")
         );
         assert_eq!(build_proxy_url("  ", None, "http"), None);
+    }
+
+    // 覆盖：ProxyServer 的单主机与分协议两种写法都能解析出可用代理地址。
+    #[test]
+    fn parses_proxy_server_formats() {
+        assert_eq!(
+            parse_proxy_server("127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            parse_proxy_server("http=127.0.0.1:8080;https=127.0.0.1:8443").as_deref(),
+            Some("http://127.0.0.1:8443")
+        );
+        assert_eq!(
+            parse_proxy_server("socks=127.0.0.1:1080").as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
+        assert_eq!(parse_proxy_server("   "), None);
     }
 }

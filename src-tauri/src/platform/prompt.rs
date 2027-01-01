@@ -1,8 +1,5 @@
 //! 平台能力：系统原生提示与平台基线检测，不依赖 WebView，可在窗口创建前和渲染崩溃后使用。
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-use std::process::Command;
-
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_dialog::MessageDialogKind;
@@ -24,28 +21,17 @@ pub fn show_native_alert(app: &AppHandle, title: &str, message: &str, level: &st
 /// 检测当前系统是否满足 CogX 准入基线；满足返回 Ok，否则返回可直接展示的原因。
 #[cfg(target_os = "macos")]
 pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Result<(), String> {
-    let output = Command::new("sw_vers")
-        .arg("-productVersion")
-        .output()
-        .map_err(|error| {
-            crate::i18n::text_with(
-                language,
-                "startup.platform.macosReadFailed",
-                &[("error", error.to_string().as_str())],
-            )
-        })?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let major = text
-        .trim()
-        .split('.')
-        .next()
-        .and_then(|value| value.parse::<u32>().ok())
-        .ok_or_else(|| crate::i18n::text(language, "startup.platform.macosParseFailed"))?;
-    if major < 26 {
+    // Apple Foundation：NSProcessInfo.operatingSystemVersion 返回当前系统主/次/补丁版本。
+    let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
+    if version.majorVersion < 26 {
+        let version_text = format!(
+            "{}.{}.{}",
+            version.majorVersion, version.minorVersion, version.patchVersion
+        );
         return Err(crate::i18n::text_with(
             language,
             "startup.platform.macosTooOld",
-            &[("version", text.trim())],
+            &[("version", version_text.as_str())],
         ));
     }
     Ok(())
@@ -54,23 +40,23 @@ pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Res
 /// Windows 准入基线：Windows 10 22H2（构建号 19045）及以上。
 #[cfg(target_os = "windows")]
 pub fn check_platform_baseline(language: cogx_core::contract::UiLanguage) -> Result<(), String> {
-    let mut command = Command::new("cmd");
-    command.args(["/C", "ver"]);
-    super::process::hide_console_window(&mut command);
-    let output = command.output().map_err(|error| {
-        crate::i18n::text_with(
+    // 微软文档：RtlGetVersion 返回内核真实版本，不受进程清单里的兼容性版本声明影响。
+    let mut info = windows::Win32::System::SystemInformation::OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<
+            windows::Win32::System::SystemInformation::OSVERSIONINFOW,
+        >() as u32,
+        ..Default::default()
+    };
+    let status = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut info) };
+    if status.0 < 0 {
+        let message = format!("RtlGetVersion failed: {status:?}");
+        return Err(crate::i18n::text_with(
             language,
             "startup.platform.windowsReadFailed",
-            &[("error", error.to_string().as_str())],
-        )
-    })?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let build = text
-        .split(|ch: char| !ch.is_ascii_digit() && ch != '.')
-        .find(|part| part.matches('.').count() >= 2)
-        .and_then(|part| part.split('.').nth(2))
-        .and_then(|value| value.parse::<u32>().ok())
-        .ok_or_else(|| crate::i18n::text(language, "startup.platform.windowsParseFailed"))?;
+            &[("error", message.as_str())],
+        ));
+    }
+    let build = info.dwBuildNumber;
     if build < 19045 {
         let build_text = build.to_string();
         return Err(crate::i18n::text_with(

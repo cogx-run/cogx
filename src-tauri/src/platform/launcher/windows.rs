@@ -1,136 +1,44 @@
-//! Windows 启动器扫描：开始菜单快捷方式、UWP 应用、注册表卸载项与 Steam 库。
+//! Windows 启动器：平台入口、启动调用与解析辅助。
+//!
+//! 扫描全部走系统官方接口：开始菜单与商店应用用 Known Folder + Shell COM，
+//! 卸载项与 Steam 路径读注册表 API，图标用 IShellItemImageFactory，启动用 ShellExecuteExW 与
+//! IApplicationActivationManager，不启动任何外部命令。
 
 use std::path::Path;
 use std::process::Command;
 
 use cogx_core::CogxError;
-use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
-use serde::Deserialize;
+use cogx_core::contract::{LauncherKind, LauncherView};
+use windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI;
+use windows::Win32::UI::Shell::SEE_MASK_NOASYNC;
+use windows::Win32::UI::Shell::SHELLEXECUTEINFOW;
+use windows::Win32::UI::Shell::ShellExecuteExW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::PCWSTR;
 
-use super::ResolvedShortcut;
-use super::clean_icon;
-use super::expand_env_vars;
-use super::infer_capabilities;
-use super::normalize_target_key;
-use super::stable_hash;
+use crate::platform::win_com::ComGuard;
+use crate::platform::win_com::wide_null_terminated;
 
 mod icons;
+mod registry;
+mod shortcuts;
 mod steam;
+mod uwp;
 
 pub(super) use icons::extract_icons;
+use registry::scan_registry;
+use registry::steam_path;
+pub(super) use shortcuts::resolve_lnk;
 use steam::scan_steam;
+use uwp::scan_launchers as scan_uwp_launchers;
 
-// 一次 PowerShell 调用同时收集快捷方式、商店应用、卸载项与 Steam 路径，避免逐个进程探测。
-const SCAN_SCRIPT: &str = r##"
-$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$shell = New-Object -ComObject WScript.Shell
-$shortcuts = @()
-$roots = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs")
-foreach ($root in $roots) {
-  if (Test-Path -LiteralPath $root) {
-    Get-ChildItem -LiteralPath $root -Recurse -Filter *.lnk -File -ErrorAction SilentlyContinue | ForEach-Object {
-      $sc = $shell.CreateShortcut($_.FullName)
-      if ($sc.TargetPath) {
-        $shortcuts += [pscustomobject]@{
-          name = $_.BaseName
-          target = [string]$sc.TargetPath
-          args = [string]$sc.Arguments
-          icon = [string]$sc.IconLocation
-          path = $_.FullName
-        }
-      }
-    }
-  }
-}
-$apps = @()
-Get-StartApps -ErrorAction SilentlyContinue | ForEach-Object {
-  $apps += [pscustomobject]@{ name = $_.Name; app_id = $_.AppID }
-}
-$registry = @()
-$keys = @(
-  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-)
-foreach ($key in $keys) {
-  Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and ($_.DisplayIcon -or $_.InstallLocation) } | ForEach-Object {
-    $registry += [pscustomobject]@{
-      name = [string]$_.DisplayName
-      icon = [string]$_.DisplayIcon
-      install_dir = [string]$_.InstallLocation
-      version = [string]$_.DisplayVersion
-      publisher = [string]$_.Publisher
-    }
-  }
-}
-$steamPath = ''
-$steamKey = Get-ItemProperty -Path 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue
-if ($steamKey -and $steamKey.SteamPath) { $steamPath = [string]$steamKey.SteamPath }
-[pscustomobject]@{ shortcuts = $shortcuts; apps = $apps; registry = $registry; steam_path = $steamPath } | ConvertTo-Json -Depth 5 -Compress
-"##;
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct ScanOutput {
-    shortcuts: Vec<ShortcutRow>,
-    apps: Vec<AppRow>,
-    registry: Vec<RegistryRow>,
-    steam_path: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct ShortcutRow {
-    name: String,
-    target: String,
-    args: String,
-    icon: String,
-    #[allow(dead_code)]
-    path: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct AppRow {
-    name: String,
-    app_id: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct RegistryRow {
-    name: String,
-    icon: String,
-    install_dir: String,
-    version: String,
-    publisher: String,
-}
-
-/// 扫描 Windows 开始菜单、注册表卸载项、UWP 应用与 Steam 库；同目标程序由上层合并来源。
+/// 扫描 Windows 开始菜单、注册表卸载项、商店应用与 Steam 库；同目标程序由上层合并来源。
 pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
-    let Some(text) = run_powershell(SCAN_SCRIPT) else {
-        return Err(CogxError::internal("failed to run system app scan script").into());
-    };
-    let output: ScanOutput = serde_json::from_str(&text)
-        .map_err(|error| CogxError::internal(format!("invalid system app scan output: {error}")))?;
     let mut launchers: Vec<LauncherView> = Vec::new();
-    for row in &output.shortcuts {
-        if let Some(view) = shortcut_launcher(row) {
-            launchers.push(view);
-        }
-    }
-    for row in &output.registry {
-        if let Some(view) = registry_launcher(row) {
-            launchers.push(view);
-        }
-    }
-    for row in &output.apps {
-        if let Some(view) = uwp_launcher(row) {
-            launchers.push(view);
-        }
-    }
-    launchers.extend(scan_steam(&output.steam_path));
+    launchers.extend(shortcuts::scan_shortcuts()?);
+    launchers.extend(scan_registry());
+    launchers.extend(scan_uwp_launchers());
+    launchers.extend(scan_steam(&steam_path()));
     // 开始菜单与注册表里的 explorer.exe 快捷方式与内置资源管理器重复，直接过滤。
     launchers.retain(|view| !is_builtin_duplicate(&view.target));
     Ok(launchers)
@@ -145,143 +53,8 @@ fn is_builtin_duplicate(target: &str) -> bool {
         .unwrap_or(false)
 }
 
-// 调用 PowerShell 执行扫描脚本；失败返回 None，由调用方降级为空结果。
-fn run_powershell(script: &str) -> Option<String> {
-    let mut command = Command::new("powershell");
-    command.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        script,
-    ]);
-    crate::platform::process::hide_console_window(&mut command);
-    let output = command.output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout)
-        .trim_start_matches('\u{feff}')
-        .trim()
-        .to_string();
-    if text.is_empty() { None } else { Some(text) }
-}
-
-// 把开始菜单快捷方式转成启动器记录；忽略卸载项与无效目标。
-fn shortcut_launcher(row: &ShortcutRow) -> Option<LauncherView> {
-    let target = expand_env_vars(&row.target);
-    if target.is_empty() {
-        return None;
-    }
-    let lower = target.to_lowercase();
-    if lower.ends_with(".url") || lower.contains("uninstall") {
-        return None;
-    }
-    let name = if row.name.trim().is_empty() {
-        Path::new(&target).file_stem()?.to_str()?.to_string()
-    } else {
-        row.name.trim().to_string()
-    };
-    let kind = if lower.ends_with(".exe") {
-        LauncherKind::Exe
-    } else if Path::new(&target).is_dir() {
-        LauncherKind::Directory
-    } else {
-        LauncherKind::Exe
-    };
-    let (open_directory, open_files) = infer_capabilities(&name, &target);
-    Some(LauncherView {
-        launcher_id: format!("scan.{}", stable_hash(&normalize_target_key(&target))),
-        name,
-        icon: clean_icon(&row.icon),
-        install_dir: Path::new(&target)
-            .parent()
-            .map(|parent| parent.to_string_lossy().to_string()),
-        target,
-        args: row.args.trim().to_string(),
-        sources: vec![LauncherSource::StartMenu],
-        kind,
-        open_directory,
-        open_files,
-        publisher: None,
-        version: None,
-    })
-}
-
-// 只保留带 `!` 的商店应用 AppID，桌面应用已由快捷方式与卸载项覆盖。
-fn uwp_launcher(row: &AppRow) -> Option<LauncherView> {
-    let app_id = row.app_id.trim();
-    let name = row.name.trim();
-    if !app_id.contains('!') || name.is_empty() {
-        return None;
-    }
-    Some(LauncherView {
-        launcher_id: format!(
-            "scan.{}",
-            stable_hash(&format!("uwp:{}", normalize_target_key(app_id)))
-        ),
-        name: name.to_string(),
-        icon: None,
-        target: app_id.to_string(),
-        args: String::new(),
-        sources: vec![LauncherSource::StartMenu],
-        kind: LauncherKind::Uwp,
-        open_directory: false,
-        open_files: Vec::new(),
-        publisher: None,
-        version: None,
-        install_dir: None,
-    })
-}
-
-// 把注册表卸载项转成启动器记录；目标优先取 DisplayIcon 指向的 exe，否则扫描安装目录。
-fn registry_launcher(row: &RegistryRow) -> Option<LauncherView> {
-    let name = row.name.trim();
-    if name.is_empty() {
-        return None;
-    }
-    let install_dir = expand_env_vars(&row.install_dir);
-    let target = registry_target(row, &install_dir)?;
-    let (open_directory, open_files) = infer_capabilities(name, &target);
-    Some(LauncherView {
-        launcher_id: format!("scan.{}", stable_hash(&normalize_target_key(&target))),
-        name: name.to_string(),
-        icon: clean_icon(&row.icon),
-        target,
-        args: String::new(),
-        sources: vec![LauncherSource::Registry],
-        kind: LauncherKind::Exe,
-        open_directory,
-        open_files,
-        publisher: trim_optional(&row.publisher),
-        version: trim_optional(&row.version),
-        install_dir: trim_optional(&install_dir),
-    })
-}
-
-// 解析注册表项的启动目标：优先 DisplayIcon 的 exe，其次安装目录内匹配名称的 exe。
-fn registry_target(row: &RegistryRow, install_dir: &str) -> Option<String> {
-    if let Some(icon) = clean_icon(&row.icon) {
-        let expanded = expand_env_vars(&icon);
-        let path = Path::new(&expanded);
-        let is_exe = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.eq_ignore_ascii_case("exe"))
-            .unwrap_or(false);
-        if is_exe && path.is_file() {
-            return Some(expanded);
-        }
-    }
-    if install_dir.is_empty() {
-        return None;
-    }
-    find_exe_in_dir(Path::new(install_dir), &row.name)
-}
-
 // 在安装目录顶层查找 exe：优先匹配应用名或目录名的文件，否则取第一个非辅助进程。
-fn find_exe_in_dir(dir: &Path, name: &str) -> Option<String> {
+pub(super) fn find_exe_in_dir(dir: &Path, name: &str) -> Option<String> {
     let entries = cogx_fs::read_dir(dir).ok()?;
     let name_key = normalize_name_key(name);
     let dir_key = dir
@@ -321,7 +94,7 @@ fn find_exe_in_dir(dir: &Path, name: &str) -> Option<String> {
     matches.into_iter().next().or(fallback)
 }
 
-// 应用名称归一化：小写并去掉空格、连字符、下划线与点。
+// 应用名称归一化：只保留小写字母与数字。
 pub(super) fn normalize_name_key(text: &str) -> String {
     let mut output = String::new();
     for ch in text.to_lowercase().chars() {
@@ -360,7 +133,7 @@ pub(super) fn skip_helper_exe(stem: &str) -> bool {
 }
 
 // 去空白后空串归 None。
-fn trim_optional(raw: &str) -> Option<String> {
+pub(super) fn trim_optional(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         None
@@ -369,36 +142,7 @@ fn trim_optional(raw: &str) -> Option<String> {
     }
 }
 
-// 解析 Windows .lnk 快捷方式的目标、参数与图标。
-pub(super) fn resolve_lnk(path: &Path) -> ResolvedShortcut {
-    let escaped = path.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "$s=New-Object -ComObject WScript.Shell; $sc=$s.CreateShortcut('{escaped}'); [pscustomobject]@{{target=[string]$sc.TargetPath; args=[string]$sc.Arguments; icon=[string]$sc.IconLocation}} | ConvertTo-Json -Compress"
-    );
-    let empty = ResolvedShortcut {
-        target: String::new(),
-        args: String::new(),
-        icon: None,
-    };
-    let Some(text) = run_powershell(&script) else {
-        return empty;
-    };
-    #[derive(Debug, Default, Deserialize)]
-    #[serde(default)]
-    struct LnkOutput {
-        target: String,
-        args: String,
-        icon: String,
-    }
-    let parsed: LnkOutput = serde_json::from_str(&text).unwrap_or_default();
-    ResolvedShortcut {
-        target: parsed.target,
-        args: parsed.args,
-        icon: trim_optional(&parsed.icon),
-    }
-}
-
-/// 启动可执行文件或快捷方式；快捷方式目标不是 exe 时交给 cmd start 处理。
+/// 启动可执行文件或快捷方式；非 exe 快捷方式交给 ShellExecuteExW 走系统 Shell 打开。
 pub(super) fn launch_target(
     target: &str,
     kind: LauncherKind,
@@ -406,52 +150,137 @@ pub(super) fn launch_target(
     path: &Path,
 ) -> anyhow::Result<()> {
     let args = super::build_launch_args(template, path);
-    let lower = target.to_lowercase();
-    if kind == LauncherKind::Lnk && !lower.ends_with(".exe") {
-        let mut command = Command::new("cmd");
-        command.args(["/C", "start", ""]).arg(target).args(&args);
-        crate::platform::process::hide_console_window(&mut command);
-        command
-            .spawn()
-            .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
-        return Ok(());
+    if kind == LauncherKind::Lnk && !target.to_lowercase().ends_with(".exe") {
+        return shell_execute_open(target, &args);
     }
-    let mut command = Command::new(target);
-    command.args(&args);
-    crate::platform::process::hide_console_window(&mut command);
-    command
-        .spawn()
-        .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
-    Ok(())
-}
-
-/// 通过 `shell:AppsFolder` 启动 Windows 商店应用。
-pub(super) fn launch_uwp(app_id: &str) -> anyhow::Result<()> {
-    let mut command = Command::new("explorer.exe");
-    command.arg(format!("shell:AppsFolder\\{app_id}"));
-    crate::platform::process::hide_console_window(&mut command);
-    command.spawn().map_err(|error| {
-        CogxError::internal(format!("failed to launch UWP app {app_id}: {error}"))
-    })?;
-    Ok(())
+    spawn_direct(target, &args)
 }
 
 /// 直接启动可执行文件或快捷方式（不附带文件路径参数）。
 pub(super) fn launch_plain(target: &str, kind: LauncherKind) -> anyhow::Result<()> {
-    let lower = target.to_lowercase();
-    if kind == LauncherKind::Lnk && !lower.ends_with(".exe") {
-        let mut command = Command::new("cmd");
-        command.args(["/C", "start", ""]).arg(target);
-        crate::platform::process::hide_console_window(&mut command);
-        command
-            .spawn()
-            .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
-        return Ok(());
+    if kind == LauncherKind::Lnk && !target.to_lowercase().ends_with(".exe") {
+        return shell_execute_open(target, &[]);
     }
+    spawn_direct(target, &[])
+}
+
+/// 通过 IApplicationActivationManager 启动 Windows 商店应用。
+pub(super) fn launch_uwp(app_id: &str) -> anyhow::Result<()> {
+    uwp::activate(app_id)
+}
+
+// 直接创建目标进程；GUI 程序不需要控制台，保留隐藏窗口标志避免误弹黑框。
+fn spawn_direct(target: &str, args: &[String]) -> anyhow::Result<()> {
     let mut command = Command::new(target);
+    command.args(args);
     crate::platform::process::hide_console_window(&mut command);
     command
         .spawn()
         .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
     Ok(())
+}
+
+/// 用 ShellExecuteExW 按系统文件关联打开快捷方式目标（支持目录、文档与 .url 等非 exe 目标）。
+///
+/// 微软文档：lpFile 指定目标，lpParameters 传入命令行参数，SEE_MASK_NOASYNC 保证返回前完成调用。
+fn shell_execute_open(target: &str, args: &[String]) -> anyhow::Result<()> {
+    let _guard = ComGuard::new()?;
+    let wide_verb = wide_null_terminated("open");
+    let wide_file = wide_null_terminated(target);
+    let parameters = join_windows_args(args);
+    let wide_params = if parameters.is_empty() {
+        None
+    } else {
+        Some(wide_null_terminated(&parameters))
+    };
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+        lpVerb: PCWSTR(wide_verb.as_ptr()),
+        lpFile: PCWSTR(wide_file.as_ptr()),
+        lpParameters: match &wide_params {
+            Some(buffer) => PCWSTR(buffer.as_ptr()),
+            None => PCWSTR(std::ptr::null()),
+        },
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }
+        .map_err(|error| CogxError::internal(format!("failed to launch {target}: {error}")))?;
+    Ok(())
+}
+
+// 把参数列表拼成 Windows 命令行文本，每个参数按命令行解析规则转义。
+fn join_windows_args(args: &[String]) -> String {
+    let mut output = String::new();
+    for arg in args {
+        if !output.is_empty() {
+            output.push(' ');
+        }
+        output.push_str(&quote_windows_arg(arg));
+    }
+    output
+}
+
+/// 按微软《Parsing C++ command-line arguments》规则给单个参数加引号：
+/// 含空白或引号时用双引号包裹；引号前与结尾的连续反斜杠按规则翻倍。
+fn quote_windows_arg(arg: &str) -> String {
+    let needs_quotes = arg.is_empty() || arg.chars().any(|ch| ch.is_whitespace() || ch == '"');
+    if !needs_quotes {
+        return arg.to_string();
+    }
+    let mut output = String::new();
+    output.push('"');
+    let mut backslashes = 0usize;
+    for ch in arg.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        if ch == '"' {
+            // 引号前有 n 个反斜杠时输出 2n+1 个：前 2n 个还原为字面反斜杠，最后一个转义引号。
+            for _ in 0..backslashes * 2 + 1 {
+                output.push('\\');
+            }
+            output.push('"');
+            backslashes = 0;
+            continue;
+        }
+        for _ in 0..backslashes {
+            output.push('\\');
+        }
+        backslashes = 0;
+        output.push(ch);
+    }
+    // 结尾反斜杠翻倍，避免与收尾引号组成转义序列。
+    for _ in 0..backslashes * 2 {
+        output.push('\\');
+    }
+    output.push('"');
+    output
+}
+
+// ============================================================================
+// 单元测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::join_windows_args;
+    use super::quote_windows_arg;
+
+    // 覆盖：普通参数原样输出，含空白、引号与结尾反斜杠的参数按 CommandLineToArgvW 规则转义。
+    #[test]
+    fn quotes_windows_command_line_arguments() {
+        assert_eq!(quote_windows_arg("--flag"), "--flag");
+        assert_eq!(quote_windows_arg("a b"), "\"a b\"");
+        assert_eq!(quote_windows_arg(""), "\"\"");
+        assert_eq!(quote_windows_arg("a\"b"), "\"a\\\"b\"");
+        assert_eq!(quote_windows_arg("C:\\dir\\"), "C:\\dir\\");
+        assert_eq!(quote_windows_arg("C:\\a b\\"), "\"C:\\a b\\\\\"");
+        assert_eq!(
+            join_windows_args(&["--new-window".to_string(), "a b".to_string()]),
+            "--new-window \"a b\""
+        );
+    }
 }

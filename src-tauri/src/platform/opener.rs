@@ -62,10 +62,26 @@ pub fn reveal_in_file_manager(app: Option<&AppHandle>, path: &Path) -> anyhow::R
     }
     #[cfg(target_os = "windows")]
     {
-        let mut command = std::process::Command::new("explorer");
-        command.arg(format!("/select,{}", path.display()));
-        crate::platform::process::hide_console_window(&mut command);
-        command.spawn().map_err(|error| {
+        use windows::Win32::UI::Shell::Common::ITEMIDLIST;
+        use windows::Win32::UI::Shell::ILCreateFromPathW;
+        use windows::Win32::UI::Shell::ILFree;
+        use windows::Win32::UI::Shell::SHOpenFolderAndSelectItems;
+        use windows::core::PCWSTR;
+
+        let _guard = crate::platform::win_com::ComGuard::new()?;
+        let wide = crate::platform::win_com::wide_null_terminated(&path.to_string_lossy());
+        let pidl = unsafe { ILCreateFromPathW(PCWSTR(wide.as_ptr())) };
+        if pidl.is_null() {
+            return Err(CogxError::internal(format!(
+                "failed to resolve shell item for {}",
+                path.display()
+            ))
+            .into());
+        }
+        // 微软文档：pidlFolder 传完整 PIDL 且 cidl 为 0 时，打开父文件夹并选中该项。
+        let result = unsafe { SHOpenFolderAndSelectItems(pidl, None, 0) };
+        unsafe { ILFree(Some(pidl as *const ITEMIDLIST)) };
+        result.map_err(|error| {
             anyhow::Error::from(CogxError::internal(format!(
                 "failed to reveal {} in file manager: {error}",
                 path.display()
@@ -75,19 +91,16 @@ pub fn reveal_in_file_manager(app: Option<&AppHandle>, path: &Path) -> anyhow::R
     }
     #[cfg(target_os = "macos")]
     {
-        let status = std::process::Command::new("open")
-            .arg("-R")
-            .arg(path)
-            .status()
-            .map_err(|error| {
-                CogxError::internal(format!(
-                    "failed to reveal {} in file manager: {error}",
-                    path.display()
-                ))
-            })?;
-        if !status.success() {
-            return Err(CogxError::internal(format!("failed to reveal {}", path.display())).into());
-        }
+        use objc2_app_kit::NSWorkspace;
+        use objc2_foundation::NSArray;
+        use objc2_foundation::NSString;
+        use objc2_foundation::NSURL;
+
+        let path_text = path.to_string_lossy();
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path_text));
+        let urls = NSArray::from_slice(&[&*url]);
+        // Apple AppKit：activateFileViewerSelectingURLs 在 Finder 中显示并选中给定文件。
+        NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&urls);
         Ok(())
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

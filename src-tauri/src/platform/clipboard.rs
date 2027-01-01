@@ -1,7 +1,7 @@
 //! 平台能力：系统剪贴板读写，供源码导入与 AI 助手提示词复制使用。
 //!
-//! Windows 直接调用 Win32 剪贴板 API（文件列表 `CF_HDROP` 与 Unicode 文本 `CF_UNICODETEXT`），不启动外部进程；
-//! macOS 使用 pbcopy/pbpaste；Linux 尽力尝试 wl/xclip/xsel。
+//! Windows 直接调用 Win32 剪贴板 API（文件列表 `CF_HDROP` 与 Unicode 文本 `CF_UNICODETEXT`）；
+//! macOS 直接调用 AppKit NSPasteboard；Linux 尽力尝试 wl/xclip/xsel；均不通过脚本包装。
 
 use crate::platform::clipboard::imp::read_content;
 use crate::platform::clipboard::imp::write_content;
@@ -195,17 +195,19 @@ mod imp {
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use std::io::Write;
-    use std::process::Command;
-    use std::process::Stdio;
+    use objc2_app_kit::NSPasteboard;
+    use objc2_app_kit::NSPasteboardTypeString;
+    use objc2_foundation::NSString;
 
     use super::ClipboardContent;
 
+    /// 读取系统剪贴板文本：调用 AppKit NSPasteboard，无文本格式时返回空内容。
     pub(super) fn read_content() -> anyhow::Result<ClipboardContent> {
-        let output = Command::new("pbpaste").output();
-        let text = match output {
-            Ok(value) => String::from_utf8_lossy(&value.stdout).into_owned(),
-            Err(_) => String::new(),
+        let pasteboard = NSPasteboard::generalPasteboard();
+        let pasteboard_type = unsafe { NSPasteboardTypeString };
+        let text = match pasteboard.stringForType(pasteboard_type) {
+            Some(value) => value.to_string(),
+            None => String::new(),
         };
         Ok(ClipboardContent {
             paths: Vec::new(),
@@ -213,17 +215,14 @@ mod imp {
         })
     }
 
+    /// 写入纯文本到系统剪贴板：先清空当前内容，再写入 NSString（NSPasteboardTypeString）。
     pub(super) fn write_content(text: &str) -> anyhow::Result<()> {
-        let mut child = Command::new("pbcopy")
-            .stdin(Stdio::piped())
-            .spawn()
-            .map_err(|error| anyhow::anyhow!("failed to spawn pbcopy: {error}"))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(text.as_bytes())?;
-        }
-        let status = child.wait()?;
-        if !status.success() {
-            return Err(anyhow::anyhow!("pbcopy failed: {status}"));
+        let pasteboard = NSPasteboard::generalPasteboard();
+        pasteboard.clearContents();
+        let value = NSString::from_str(text);
+        let written = pasteboard.setString_forType(&value, unsafe { NSPasteboardTypeString });
+        if !written {
+            return Err(anyhow::anyhow!("failed to write clipboard text"));
         }
         Ok(())
     }

@@ -63,21 +63,36 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-global-shortcut = "2.4.1"
 # Windows 宿主窗口圆角：Win11 使用 DWM 系统圆角，Win10 回退窗口区域裁剪；均不依赖透明窗口。
-# macOS 桌面层窗口层级调整（平台能力层专用）。
+# macOS 平台能力：AppKit / Foundation 官方接口（窗口层级、应用启动、图标、剪贴板、系统语言与版本）。
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+# macOS 系统代理读取：SystemConfiguration 返回的 CFDictionary 解析。
+objc2-core-foundation = "0.3.2"
+block2 = "0.6.2"
+# macOS 进程内存采样：libproc 的 proc_pid_rusage。
+libc = "0.2.192"
+# Windows 启动器图标：由 Shell 图标位图编码为 PNG，不依赖外部命令。
+png = "0.18.1"
 windows = { version = "0.62.2", features = [
+  "Wdk_System_SystemServices",
   "Win32_Foundation",
+  "Win32_Globalization",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
   "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Memory",
   "Win32_System_Ole",
+  "Win32_System_ProcessStatus",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
+  "Win32_System_Threading",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
-  "Wdk_System_SystemServices",
 ] }
 
 # 仅对 `cargo build --release` 生效；日常 `cargo build` 使用 dev profile，不受这些设置影响。
