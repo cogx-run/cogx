@@ -17,6 +17,18 @@ pub enum ErrorCode {
     Timeout,
     NetworkError,
     Internal,
+    /// 快捷键组合键格式无效（空、超长、未知键或修饰键、重复修饰键）。
+    ShortcutInvalid,
+    /// 快捷键缺少必需的修饰键（应用内可用功能键代替）。
+    ShortcutModifierRequired,
+    /// 快捷键命中系统保留组合。
+    ShortcutReserved,
+    /// 同一组内组合键重复绑定。
+    ShortcutDuplicate,
+    /// 快捷键事件为空、未知或当前不可用。
+    ShortcutEventInvalid,
+    /// 快捷键绑定行数或每行事件数超过上限。
+    ShortcutLimitExceeded,
 }
 
 impl ErrorCode {
@@ -29,7 +41,13 @@ impl ErrorCode {
             | Self::NotSupported
             | Self::TooLarge
             | Self::TooMany
-            | Self::RateLimited => "warn",
+            | Self::RateLimited
+            | Self::ShortcutInvalid
+            | Self::ShortcutModifierRequired
+            | Self::ShortcutReserved
+            | Self::ShortcutDuplicate
+            | Self::ShortcutEventInvalid
+            | Self::ShortcutLimitExceeded => "warn",
             Self::Disconnected | Self::Timeout | Self::NetworkError | Self::Internal => "error",
         }
     }
@@ -48,6 +66,12 @@ impl ErrorCode {
             Self::Timeout => "TIMEOUT",
             Self::NetworkError => "NETWORK_ERROR",
             Self::Internal => "INTERNAL",
+            Self::ShortcutInvalid => "SHORTCUT_INVALID",
+            Self::ShortcutModifierRequired => "SHORTCUT_MODIFIER_REQUIRED",
+            Self::ShortcutReserved => "SHORTCUT_RESERVED",
+            Self::ShortcutDuplicate => "SHORTCUT_DUPLICATE",
+            Self::ShortcutEventInvalid => "SHORTCUT_EVENT_INVALID",
+            Self::ShortcutLimitExceeded => "SHORTCUT_LIMIT_EXCEEDED",
         }
     }
 }
@@ -97,6 +121,15 @@ mod tests {
             (ErrorCode::Timeout, "TIMEOUT"),
             (ErrorCode::NetworkError, "NETWORK_ERROR"),
             (ErrorCode::Internal, "INTERNAL"),
+            (ErrorCode::ShortcutInvalid, "SHORTCUT_INVALID"),
+            (
+                ErrorCode::ShortcutModifierRequired,
+                "SHORTCUT_MODIFIER_REQUIRED",
+            ),
+            (ErrorCode::ShortcutReserved, "SHORTCUT_RESERVED"),
+            (ErrorCode::ShortcutDuplicate, "SHORTCUT_DUPLICATE"),
+            (ErrorCode::ShortcutEventInvalid, "SHORTCUT_EVENT_INVALID"),
+            (ErrorCode::ShortcutLimitExceeded, "SHORTCUT_LIMIT_EXCEEDED"),
         ];
         for (code, expected) in cases {
             assert_eq!(serde_json::to_string(&code)?, format!("\"{expected}\""));

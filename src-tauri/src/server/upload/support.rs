@@ -293,7 +293,13 @@ pub(super) fn status_for_code(code: ErrorCode) -> StatusCode {
     match code {
         ErrorCode::PermissionDenied => StatusCode::UNAUTHORIZED,
         ErrorCode::NotFound => StatusCode::NOT_FOUND,
-        ErrorCode::InvalidArgument => StatusCode::BAD_REQUEST,
+        ErrorCode::InvalidArgument
+        | ErrorCode::ShortcutInvalid
+        | ErrorCode::ShortcutModifierRequired
+        | ErrorCode::ShortcutReserved
+        | ErrorCode::ShortcutDuplicate
+        | ErrorCode::ShortcutEventInvalid
+        | ErrorCode::ShortcutLimitExceeded => StatusCode::BAD_REQUEST,
         ErrorCode::NotSupported => StatusCode::METHOD_NOT_ALLOWED,
         ErrorCode::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         ErrorCode::TooMany | ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,

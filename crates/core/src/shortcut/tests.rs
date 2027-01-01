@@ -185,3 +185,71 @@ fn enforces_binding_and_event_limits() {
     }];
     assert!(validate_bindings(ShortcutScope::Global, binding, &allowed).is_err());
 }
+
+// 错误码映射：不同校验失败返回各自错误码，界面按 code 查字典显示中文文案。
+#[test]
+fn validation_errors_map_to_specific_codes() {
+    assert_eq!(
+        validate_accelerator("Mod+NotAKey", ShortcutScope::Global)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutInvalid
+    );
+    assert_eq!(
+        validate_accelerator("K", ShortcutScope::Global)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutModifierRequired
+    );
+    assert_eq!(
+        validate_accelerator("Mod+Tab", ShortcutScope::Global)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutReserved
+    );
+    let mut allowed: HashSet<String> = HashSet::new();
+    allowed.insert("host.control.open".to_string());
+    let duplicate = vec![
+        ShortcutBinding {
+            accelerator: "Ctrl+Alt+A".to_string(),
+            events: vec!["host.control.open".to_string()],
+            enabled: true,
+        },
+        ShortcutBinding {
+            accelerator: "ctrl+alt+a".to_string(),
+            events: vec!["host.control.open".to_string()],
+            enabled: true,
+        },
+    ];
+    assert_eq!(
+        validate_bindings(ShortcutScope::Global, duplicate, &allowed)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutDuplicate
+    );
+    let unknown_event = vec![ShortcutBinding {
+        accelerator: "Ctrl+Alt+B".to_string(),
+        events: vec!["host.missing".to_string()],
+        enabled: true,
+    }];
+    assert_eq!(
+        validate_bindings(ShortcutScope::Global, unknown_event, &allowed)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutEventInvalid
+    );
+    let too_many_events: Vec<String> = (0..=MAX_EVENTS_PER_BINDING)
+        .map(|_| "host.control.open".to_string())
+        .collect();
+    let limit = vec![ShortcutBinding {
+        accelerator: "Ctrl+Alt+C".to_string(),
+        events: too_many_events,
+        enabled: true,
+    }];
+    assert_eq!(
+        validate_bindings(ShortcutScope::Global, limit, &allowed)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutLimitExceeded
+    );
+}

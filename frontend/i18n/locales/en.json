@@ -17,7 +17,13 @@
     "DISCONNECTED": "Connection to the host was lost",
     "TIMEOUT": "Operation timed out",
     "NETWORK_ERROR": "Network request failed",
-    "INTERNAL": "Internal error"
+    "INTERNAL": "Internal error",
+    "SHORTCUT_INVALID": "Invalid shortcut format; use modifiers plus a supported key",
+    "SHORTCUT_MODIFIER_REQUIRED": "Global shortcuts need a modifier; in-app shortcuts need a modifier or a function key",
+    "SHORTCUT_RESERVED": "This key combination is reserved by the system",
+    "SHORTCUT_DUPLICATE": "The same key combination cannot be bound twice in one group",
+    "SHORTCUT_EVENT_INVALID": "The selected event is empty, missing, or currently unavailable",
+    "SHORTCUT_LIMIT_EXCEEDED": "Too many bindings or events per binding"
   },
   "phase": {
     "token_ready": "Token ready",
@@ -1249,7 +1255,8 @@
       "workspace_sidebar_toggle": "Toggle sidebar",
       "workspace_files_focus": "Focus file explorer",
       "workspace_search_open": "Open workspace search"
-    }
+    },
+    "enabled": "Enabled"
   },
   "sources": {
     "builtIn": "Built-in",

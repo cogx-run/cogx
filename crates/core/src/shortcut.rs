@@ -4,12 +4,14 @@
 //! 更新先校验整组再原子写盘，写盘成功后才替换内存镜像。
 
 use std::collections::HashSet;
+use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde::Serialize;
 
+use crate::contract::ErrorCode;
 use crate::contract::SHORTCUT_ACTION_CONTROL_OPEN;
 use crate::contract::SHORTCUT_ACTION_WORKSHOP_OPEN;
 use crate::contract::SHORTCUT_PLUGIN_EVENT_PREFIX;
@@ -36,6 +38,60 @@ const RESERVED_ACCELERATORS: [&str; 6] = [
     "Alt+F4",
     "Ctrl+Alt+Delete",
 ];
+
+/// 快捷键校验失败原因：`code()` 供界面按错误码查字典，`message()` 保留英文诊断细节给日志。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShortcutError {
+    /// 组合键文本或事件参数格式不合法。
+    Invalid(String),
+    /// 缺少必需的修饰键。
+    ModifierRequired(String),
+    /// 命中系统保留组合。
+    Reserved(String),
+    /// 同一组内组合键重复。
+    Duplicate(String),
+    /// 绑定的事件为空、未知或不可用。
+    EventInvalid(String),
+    /// 绑定行数或每行事件数超过上限。
+    LimitExceeded(String),
+}
+
+impl ShortcutError {
+    /// 对应宿主错误码，前端按 `errors.<CODE>` 字典本地化展示。
+    pub fn code(&self) -> ErrorCode {
+        match self {
+            Self::Invalid(_) => ErrorCode::ShortcutInvalid,
+            Self::ModifierRequired(_) => ErrorCode::ShortcutModifierRequired,
+            Self::Reserved(_) => ErrorCode::ShortcutReserved,
+            Self::Duplicate(_) => ErrorCode::ShortcutDuplicate,
+            Self::EventInvalid(_) => ErrorCode::ShortcutEventInvalid,
+            Self::LimitExceeded(_) => ErrorCode::ShortcutLimitExceeded,
+        }
+    }
+
+    /// 英文诊断文本，只用于日志与旧调用方兜底。
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Invalid(message)
+            | Self::ModifierRequired(message)
+            | Self::Reserved(message)
+            | Self::Duplicate(message)
+            | Self::EventInvalid(message)
+            | Self::LimitExceeded(message) => message,
+        }
+    }
+
+    /// 转成带具体错误码的宿主标准错误。
+    pub fn into_cogx_error(self) -> CogxError {
+        CogxError::new(self.code(), self.message().to_string())
+    }
+}
+
+impl fmt::Display for ShortcutError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.message())
+    }
+}
 
 /// 单个可绑定事件声明。
 pub struct ShortcutEventSpec {
@@ -249,32 +305,42 @@ fn is_function_key(key: &str) -> bool {
 /// 归一化组合键：修饰键按 `Mod`、`Ctrl`、`Alt`、`Shift` 顺序排列，主键按规范名输出。
 ///
 /// 只做格式归一化，不检查修饰键数量与保留名单；用于解析插件 `default` 等推荐值。
-pub fn normalize_accelerator(raw: &str) -> Result<String, String> {
+pub fn normalize_accelerator(raw: &str) -> Result<String, ShortcutError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_ACCELERATOR_LEN {
-        return Err("accelerator must be 1 to 48 characters".to_string());
+        return Err(ShortcutError::Invalid(
+            "accelerator must be 1 to 48 characters".to_string(),
+        ));
     }
     let parts: Vec<&str> = trimmed.split('+').map(str::trim).collect();
     if parts.iter().any(|part| part.is_empty()) {
-        return Err("accelerator contains an empty part".to_string());
+        return Err(ShortcutError::Invalid(
+            "accelerator contains an empty part".to_string(),
+        ));
     }
     let Some((key_raw, modifier_raws)) = parts.split_last() else {
-        return Err("accelerator is empty".to_string());
+        return Err(ShortcutError::Invalid("accelerator is empty".to_string()));
     };
-    let key = normalize_key(key_raw).ok_or_else(|| format!("unsupported key: {key_raw}"))?;
+    let key = normalize_key(key_raw)
+        .ok_or_else(|| ShortcutError::Invalid(format!("unsupported key: {key_raw}")))?;
     let mut has_mod = false;
     let mut has_ctrl = false;
     let mut has_alt = false;
     let mut has_shift = false;
     for raw_modifier in modifier_raws {
-        match normalize_modifier(raw_modifier)
-            .ok_or_else(|| format!("unsupported modifier: {raw_modifier}"))?
-        {
+        let normalized_modifier = normalize_modifier(raw_modifier).ok_or_else(|| {
+            ShortcutError::Invalid(format!("unsupported modifier: {raw_modifier}"))
+        })?;
+        match normalized_modifier {
             "Mod" if !has_mod => has_mod = true,
             "Ctrl" if !has_ctrl => has_ctrl = true,
             "Alt" if !has_alt => has_alt = true,
             "Shift" if !has_shift => has_shift = true,
-            other => return Err(format!("duplicate modifier: {other}")),
+            other => {
+                return Err(ShortcutError::Invalid(format!(
+                    "duplicate modifier: {other}"
+                )));
+            }
         }
     }
     let mut tokens: Vec<String> = Vec::new();
@@ -295,21 +361,25 @@ pub fn normalize_accelerator(raw: &str) -> Result<String, String> {
 }
 
 /// 按作用域校验并归一化组合键：返回可持久化的规范文本。
-pub fn validate_accelerator(raw: &str, scope: ShortcutScope) -> Result<String, String> {
+pub fn validate_accelerator(raw: &str, scope: ShortcutScope) -> Result<String, ShortcutError> {
     let normalized = normalize_accelerator(raw)?;
     let parts: Vec<&str> = normalized.split('+').collect();
     let modifier_count = parts.len().saturating_sub(1);
     let key = parts.last().copied().unwrap_or_default();
     if scope == ShortcutScope::Global && modifier_count == 0 {
-        return Err("global shortcut requires at least one modifier".to_string());
+        return Err(ShortcutError::ModifierRequired(
+            "global shortcut requires at least one modifier".to_string(),
+        ));
     }
     if scope == ShortcutScope::InApp && modifier_count == 0 && !is_function_key(key) {
-        return Err("shortcut requires at least one modifier or a function key".to_string());
+        return Err(ShortcutError::ModifierRequired(
+            "shortcut requires at least one modifier or a function key".to_string(),
+        ));
     }
     if RESERVED_ACCELERATORS.contains(&normalized.as_str()) {
-        return Err(format!(
+        return Err(ShortcutError::Reserved(format!(
             "system reserved shortcut is not allowed: {normalized}"
-        ));
+        )));
     }
     Ok(normalized)
 }
@@ -319,37 +389,43 @@ pub fn validate_bindings(
     scope: ShortcutScope,
     bindings: Vec<ShortcutBinding>,
     allowed_events: &HashSet<String>,
-) -> Result<Vec<ShortcutBinding>, String> {
+) -> Result<Vec<ShortcutBinding>, ShortcutError> {
     if bindings.len() > MAX_BINDINGS_PER_SCOPE {
-        return Err(format!(
+        return Err(ShortcutError::LimitExceeded(format!(
             "at most {MAX_BINDINGS_PER_SCOPE} bindings are allowed per group"
-        ));
+        )));
     }
     let mut seen: HashSet<String> = HashSet::new();
     let mut output: Vec<ShortcutBinding> = Vec::with_capacity(bindings.len());
     for binding in bindings {
         let accelerator = validate_accelerator(&binding.accelerator, scope)?;
         if !seen.insert(accelerator.clone()) {
-            return Err(format!("duplicate shortcut: {accelerator}"));
+            return Err(ShortcutError::Duplicate(format!(
+                "duplicate shortcut: {accelerator}"
+            )));
         }
         if binding.events.is_empty() {
-            return Err(format!(
+            return Err(ShortcutError::EventInvalid(format!(
                 "shortcut {accelerator} must trigger at least one event"
-            ));
+            )));
         }
         if binding.events.len() > MAX_EVENTS_PER_BINDING {
-            return Err(format!(
+            return Err(ShortcutError::LimitExceeded(format!(
                 "shortcut {accelerator} may trigger at most {MAX_EVENTS_PER_BINDING} events"
-            ));
+            )));
         }
         let mut events: Vec<String> = Vec::with_capacity(binding.events.len());
         for event in binding.events {
             let trimmed = event.trim();
             if trimmed.is_empty() {
-                return Err(format!("shortcut {accelerator} contains an empty event id"));
+                return Err(ShortcutError::EventInvalid(format!(
+                    "shortcut {accelerator} contains an empty event id"
+                )));
             }
             if !allowed_events.contains(trimmed) {
-                return Err(format!("unknown event for {accelerator}: {trimmed}"));
+                return Err(ShortcutError::EventInvalid(format!(
+                    "unknown event for {accelerator}: {trimmed}"
+                )));
             }
             if !events.iter().any(|item| item == trimmed) {
                 events.push(trimmed.to_string());
@@ -462,18 +538,20 @@ impl ShortcutStore {
         allowed_in_app: &HashSet<String>,
     ) -> anyhow::Result<()> {
         if global.is_none() && in_app.is_none() {
-            return Err(
-                CogxError::invalid_argument("at least one shortcut group is required").into(),
-            );
+            return Err(ShortcutError::Invalid(
+                "at least one shortcut group is required".to_string(),
+            )
+            .into_cogx_error()
+            .into());
         }
         let mut next = self.data.clone();
         if let Some(rows) = global {
             next.global = validate_bindings(ShortcutScope::Global, rows, allowed_global)
-                .map_err(CogxError::invalid_argument)?;
+                .map_err(ShortcutError::into_cogx_error)?;
         }
         if let Some(rows) = in_app {
             next.in_app = validate_bindings(ShortcutScope::InApp, rows, allowed_in_app)
-                .map_err(CogxError::invalid_argument)?;
+                .map_err(ShortcutError::into_cogx_error)?;
         }
         next.version = default_version();
         write_json_atomic(&self.path, &next)?;

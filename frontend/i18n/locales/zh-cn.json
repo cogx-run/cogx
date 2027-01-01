@@ -17,7 +17,13 @@
     "DISCONNECTED": "与宿主的连接已断开",
     "TIMEOUT": "操作超时",
     "NETWORK_ERROR": "网络请求失败",
-    "INTERNAL": "内部错误"
+    "INTERNAL": "内部错误",
+    "SHORTCUT_INVALID": "组合键格式无效，请使用修饰键加一个可识别的按键",
+    "SHORTCUT_MODIFIER_REQUIRED": "全局快捷键必须包含修饰键；应用内快捷键需包含修饰键或使用功能键",
+    "SHORTCUT_RESERVED": "该组合键由系统保留，不能绑定",
+    "SHORTCUT_DUPLICATE": "同一组内不能重复绑定相同的组合键",
+    "SHORTCUT_EVENT_INVALID": "所选事件为空、不存在或当前不可用",
+    "SHORTCUT_LIMIT_EXCEEDED": "绑定行数或单行事件数量超过上限"
   },
   "phase": {
     "token_ready": "令牌就绪",
@@ -1249,7 +1255,8 @@
       "workspace_sidebar_toggle": "展开 / 收起侧栏",
       "workspace_files_focus": "聚焦文件列表",
       "workspace_search_open": "打开工作区搜索"
-    }
+    },
+    "enabled": "启用"
   },
   "sources": {
     "builtIn": "内置",

@@ -208,7 +208,7 @@ cogx.on({ event: "notify-click", handler: ({ data }) => {} });
 - `cogx.fetch({ url: "./..." })` 本地读取：只读插件源码目录，以当前页面为基准（Weblet 以 `index.html` 虚拟根为基准）；免授权、无大小上限；越界与点开头路径段拒绝；Weblet 本地读取返回 `content-type` / `content-length`，`timeout` 约束整体读取。
 - `http(s)` 出网：响应体上限 32 MB，重定向上限 10 次，默认超时 30s；并发 8、排队 32、全局并发 64。插件页面禁止脚本原生出网。
 - `meta.permissions.csp.static` + 用户放行后，页面下次加载才放行外部样式/图片/媒体/字体；外部脚本、外部 iframe、`connect-src` 永不放开；Weblet 不受该策略限制。
-- 错误统一抛 `{ code, message }`，`code` ∈ `PERMISSION_DENIED` `NOT_FOUND` `INVALID_ARGUMENT` `NOT_SUPPORTED` `TOO_LARGE` `TOO_MANY` `RATE_LIMITED` `DISCONNECTED` `TIMEOUT` `NETWORK_ERROR` `INTERNAL`；无 `actionUrl`。字段、权限、配额与限流只在宿主校验；插件侧只拦截非函数回调与不可序列化内容。
+- 错误统一抛 `{ code, message }`，`code` ∈ `PERMISSION_DENIED` `NOT_FOUND` `INVALID_ARGUMENT` `NOT_SUPPORTED` `TOO_LARGE` `TOO_MANY` `RATE_LIMITED` `DISCONNECTED` `TIMEOUT` `NETWORK_ERROR` `INTERNAL` `SHORTCUT_INVALID` `SHORTCUT_MODIFIER_REQUIRED` `SHORTCUT_RESERVED` `SHORTCUT_DUPLICATE` `SHORTCUT_EVENT_INVALID` `SHORTCUT_LIMIT_EXCEEDED`；后 6 个仅宿主快捷键校验（`shortcut.update`）使用，插件 API 不会抛出；无 `actionUrl`。字段、权限、配额与限流只在宿主校验；插件侧只拦截非函数回调与不可序列化内容。
 - `storage` 配额默认 1024 MB，用户可在授权弹窗修改；`cogx.instance.auth.quotaMb` 为当前配额。
 - `ArrayBuffer` 可用于 `storage/workspace.write` 的 `content`、`read({ responseType: "binary" })` 的 `content`、`fetch` 的 `body` / `arrayBuffer()` 与 `emit` 的 `data`。
 - 限流（归一化到 60s 窗口，除 `emit` 为 1s）：`notify` 2s 合并 / 15；`confirm` 500ms / 30；`openUrl` 1s / 15；`requestAuth` 2s 合并 / 10；`plugin.run` 300ms / 60；`emit` 100 / 1s。触发拒绝抛 `RATE_LIMITED`。

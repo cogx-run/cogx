@@ -4,6 +4,7 @@ import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
 import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
 import { formatAccelerator } from "@cogx/shared/accelerator";
 import { Button } from "@src/components/ui/button";
+import { Checkbox } from "@src/components/ui/checkbox";
 import { useI18n } from "vue-i18n";
 import ShortcutEventPicker from "@src/control/components/ShortcutEventPicker.vue";
 
@@ -27,10 +28,15 @@ const { t } = useI18n();
 function onEventsChange(events: string[]): void {
   emit("update:binding", { ...props.binding, events });
 }
+
+// 切换该行启用状态；停用行不注册系统热键，也不参与应用内匹配。
+function onEnabledChange(enabled: boolean): void {
+  emit("update:binding", { ...props.binding, enabled });
+}
 </script>
 
 <template>
-  <div class="cogx-shortcut-row flex flex-col gap-1.5">
+  <div class="cogx-shortcut-row flex flex-col gap-1.5" :class="binding.enabled ? '' : 'opacity-60'">
     <div class="flex items-center gap-2">
       <ShortcutEventPicker
         :events="events"
@@ -55,6 +61,17 @@ function onEventsChange(events: string[]): void {
           {{ recommended ?? t("shortcuts.recordShortcut") }}
         </span>
       </Button>
+      <span class="cogx-shortcut-row__enabled inline-flex shrink-0 items-center gap-1.5 text-xs">
+        <span @click.stop>
+          <Checkbox :checked="binding.enabled" @update:checked="onEnabledChange($event === true)" />
+        </span>
+        <span
+          class="cursor-pointer text-muted-foreground select-none"
+          @click="onEnabledChange(!binding.enabled)"
+        >
+          {{ t("shortcuts.enabled") }}
+        </span>
+      </span>
       <Button variant="ghost" size="sm" bem="cogx-shortcut-row__remove" @click="emit('remove')">
         {{ t("shortcuts.removeRow") }}
       </Button>

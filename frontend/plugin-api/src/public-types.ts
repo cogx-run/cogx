@@ -13,7 +13,7 @@ export type JsonValue =
 /** 界面语言代码。 */
 export type UiLanguage = "zh-cn" | "en";
 
-/** 与宿主统一的十一个标准错误码。 */
+/** 与宿主统一的十七个标准错误码。 */
 export type ErrorCode =
   | "PERMISSION_DENIED"
   | "NOT_FOUND"
@@ -25,7 +25,13 @@ export type ErrorCode =
   | "DISCONNECTED"
   | "TIMEOUT"
   | "NETWORK_ERROR"
-  | "INTERNAL";
+  | "INTERNAL"
+  | "SHORTCUT_INVALID"
+  | "SHORTCUT_MODIFIER_REQUIRED"
+  | "SHORTCUT_RESERVED"
+  | "SHORTCUT_DUPLICATE"
+  | "SHORTCUT_EVENT_INVALID"
+  | "SHORTCUT_LIMIT_EXCEEDED";
 
 /** 所有异步 API 失败时抛出的结构化错误：只包含 code 与 message。 */
 export interface CogxApiError extends Error {
