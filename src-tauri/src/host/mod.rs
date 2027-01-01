@@ -65,7 +65,36 @@ pub(crate) async fn dispatch_host(
     let request: HostRequest = serde_json::from_value(payload).map_err(|error| {
         CogxError::invalid_argument(format!("invalid arguments for {event}: {error}"))
     })?;
-    dispatch_host_request(state, identity, request).await
+    let audited = cogx_core::contract::host_event_audited(event);
+    let outcome = dispatch_host_request(state, identity, request).await;
+    if audited {
+        log_host_audit(state, event, &outcome);
+    }
+    outcome
+}
+
+// 宿主状态变更事件的成功与失败都写系统审计日志；查询类事件不调用这里。
+fn log_host_audit(state: &ServerState, event: &str, outcome: &anyhow::Result<Value>) {
+    match outcome {
+        Ok(_) => {
+            state
+                .logger()
+                .log_system("info", None, None, event, "OK", Some("source=host_window"));
+        }
+        Err(error) => {
+            let (level, code, detail) = match error.downcast_ref::<CogxError>() {
+                Some(host_error) => (
+                    host_error.code.log_level(),
+                    host_error.code.as_str(),
+                    host_error.message.clone(),
+                ),
+                None => ("error", "INTERNAL", error.to_string()),
+            };
+            state
+                .logger()
+                .log_system(level, None, None, event, code, Some(detail.as_str()));
+        }
+    }
 }
 
 // 事件枚举到处理器的穷尽分发：新增事件时编译器会在这里强制补一条分支。

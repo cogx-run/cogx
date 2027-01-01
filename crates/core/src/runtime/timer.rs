@@ -207,15 +207,25 @@ fn worker_loop(shared: Arc<TimerShared>) {
             HEARTBEAT_WAIT_MS,
         );
         if wait > 0 {
-            let commands = lock_recover(&shared.commands);
-            // 等待期间有新命令到达或超时都会醒来；等待与判空在同一把锁下，避免丢唤醒。
-            if commands.is_empty() {
-                let _ = shared
-                    .wake
-                    .wait_timeout(commands, Duration::from_millis(wait));
+            {
+                let commands = lock_recover(&shared.commands);
+                // 等待期间有新命令到达或超时都会醒来；等待与判空在同一把锁下，避免丢唤醒。
+                if commands.is_empty() {
+                    let _ = shared
+                        .wake
+                        .wait_timeout(commands, Duration::from_millis(wait));
+                }
             }
             if shared.shutdown.load(Ordering::SeqCst) {
                 break;
+            }
+            // 被新命令唤醒时先回顶部执行命令并重算到期点，避免取消命令尚未生效时抢先触发旧定时器。
+            let has_commands = {
+                let commands = lock_recover(&shared.commands);
+                !commands.is_empty()
+            };
+            if has_commands {
+                continue;
             }
         }
         // 每次醒来都重新采样时钟：休眠或改时间后的错峰会在 collect_due 中合并。

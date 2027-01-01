@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 网络代理：手动输入 Rust 侧请求代理，支持读取系统代理、保存与清除。
 
+import { setNotice } from "@src/control/toast";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useEnsureSettings } from "@src/control/composables/useEnsureSettings";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
@@ -15,7 +15,6 @@ import SectionCard from "@src/components/common/SectionCard.vue";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const notice = useToastNotice();
 const { loading, load } = useEnsureSettings();
 
 const proxy = ref("");
@@ -45,17 +44,16 @@ async function readSystemProxy(): Promise<void> {
     return;
   }
   readingProxy.value = true;
-  notice.value = null;
   try {
     const result = await api.system.get_proxy();
     if (result.proxy === null || result.proxy.trim().length === 0) {
-      notice.value = t("globalProxy.readEmpty");
+      setNotice(t("globalProxy.readEmpty"));
       return;
     }
     proxy.value = result.proxy;
-    notice.value = t("globalProxy.readFilled");
+    setNotice(t("globalProxy.readFilled"));
   } catch (error) {
-    notice.value = t("globalProxy.readFailed", { message: errorMessage(error) });
+    setNotice(t("globalProxy.readFailed", { message: errorMessage(error) }));
   } finally {
     readingProxy.value = false;
   }
@@ -66,7 +64,6 @@ async function saveProxy(): Promise<void> {
     return;
   }
   savingProxy.value = true;
-  notice.value = null;
   try {
     const trimmed = proxy.value.trim();
     const result = await api.settings.update({
@@ -75,9 +72,9 @@ async function saveProxy(): Promise<void> {
     store.settings.value = result;
     proxy.value = result.network_proxy ?? "";
     syncedProxy.value = proxy.value;
-    notice.value = t("globalProxy.saved");
+    setNotice(t("globalProxy.saved"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     savingProxy.value = false;
   }
@@ -88,15 +85,14 @@ async function clearProxy(): Promise<void> {
     return;
   }
   savingProxy.value = true;
-  notice.value = null;
   try {
     const result = await api.settings.update({ network_proxy: null });
     store.settings.value = result;
     proxy.value = "";
     syncedProxy.value = "";
-    notice.value = t("globalProxy.cleared");
+    setNotice(t("globalProxy.cleared"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     savingProxy.value = false;
   }

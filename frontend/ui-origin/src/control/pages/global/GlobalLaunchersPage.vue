@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 全局管理 → 程序启动器：扫描系统应用（结果与图标缓存在缓存目录）、手动添加、搜索筛选、编辑能力、隐藏与取消隐藏。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LauncherSource } from "@cogx/shared/types/LauncherSource";
@@ -16,7 +17,6 @@ import {
 } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { formatTime } from "@src/ui/format";
 import LauncherIcon from "@src/components/LauncherIcon.vue";
 import { Badge } from "@src/components/ui/badge";
@@ -54,7 +54,6 @@ const CAPABILITY_OPTIONS = ["all", "directory", "files"];
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const notice = useToastNotice();
 
 const launchers = ref<LauncherView[]>([]);
 const hiddenLaunchers = ref<LauncherView[]>([]);
@@ -143,7 +142,7 @@ async function load(): Promise<void> {
     }
   } catch (error) {
     if (generation === loadGeneration) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     }
   } finally {
     if (generation === loadGeneration) {
@@ -159,7 +158,6 @@ async function rescan(silent = false): Promise<void> {
   scanning.value = true;
   const generation = ++loadGeneration;
   if (!silent) {
-    notice.value = null;
   }
   try {
     const result = await api.launcher.scan();
@@ -170,11 +168,11 @@ async function rescan(silent = false): Promise<void> {
     hiddenLaunchers.value = result.hidden;
     scannedAt.value = result.scanned_at;
     if (!silent) {
-      notice.value = t("globalLaunchers.scanned", { count: result.items.length });
+      setNotice(t("globalLaunchers.scanned", { count: result.items.length }));
     }
   } catch (error) {
     if (!silent && generation === loadGeneration) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     }
   } finally {
     scanning.value = false;
@@ -190,13 +188,12 @@ async function addLauncher(path: string): Promise<void> {
     return;
   }
   adding.value = true;
-  notice.value = null;
   try {
     await api.launcher.add({ path });
     await load();
-    notice.value = t("globalLaunchers.added");
+    setNotice(t("globalLaunchers.added"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     adding.value = false;
   }
@@ -214,7 +211,7 @@ async function pickLauncherFile(): Promise<void> {
     }
     await addLauncher(path);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -229,7 +226,7 @@ async function pickLauncherDirectory(): Promise<void> {
     }
     await addLauncher(picked.path);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -241,18 +238,17 @@ async function removeLauncher(launcher: LauncherView): Promise<void> {
   }
   actionBusy.value = true;
   hidingId.value = launcher.launcher_id;
-  notice.value = null;
   try {
     await api.launcher.delete({ launcher_id: launcher.launcher_id });
     loadGeneration += 1;
     launchers.value = launchers.value.filter((item) => item.launcher_id !== launcher.launcher_id);
     if (launcher.sources.includes("manual")) {
-      notice.value = t("globalLaunchers.deleted");
+      setNotice(t("globalLaunchers.deleted"));
     } else if (!hiddenLaunchers.value.some((item) => item.launcher_id === launcher.launcher_id)) {
       hiddenLaunchers.value = [...hiddenLaunchers.value, launcher];
     }
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     hidingId.value = null;
     actionBusy.value = false;
@@ -266,7 +262,6 @@ async function unhideLauncher(launcher: LauncherView): Promise<void> {
   }
   actionBusy.value = true;
   unhidingId.value = launcher.launcher_id;
-  notice.value = null;
   try {
     await api.launcher.unhide({ launcher_id: launcher.launcher_id });
     loadGeneration += 1;
@@ -277,7 +272,7 @@ async function unhideLauncher(launcher: LauncherView): Promise<void> {
       launchers.value = [...launchers.value, launcher];
     }
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     unhidingId.value = null;
     actionBusy.value = false;
@@ -293,14 +288,13 @@ async function saveEdit(params: LauncherUpdateParams): Promise<void> {
     return;
   }
   savingEdit.value = true;
-  notice.value = null;
   try {
     await api.launcher.update(params);
     editing.value = null;
     await load();
-    notice.value = t("globalLaunchers.updated");
+    setNotice(t("globalLaunchers.updated"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     savingEdit.value = false;
   }

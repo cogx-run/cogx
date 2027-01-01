@@ -5,10 +5,12 @@ use std::sync::Arc;
 use cogx_core::CogxError;
 use cogx_core::contract::ControlSettingsOpenParams;
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::PluginId;
 use cogx_core::contract::WindowAlwaysOnTopParams;
 use cogx_core::contract::WindowResizeDirection;
 use cogx_core::contract::WindowStartResizeDraggingParams;
 use cogx_core::contract::WindowStateResult;
+use cogx_core::contract::WorkspaceId;
 use cogx_core::identity::TokenIdentity;
 use cogx_core::runtime::WindowRequest;
 use serde_json::Value;
@@ -146,38 +148,22 @@ pub(super) async fn handle_window_open_workshop(state: &Arc<ServerState>) -> any
 
 /// 打开并定位 CogX 工坊：ui-api 的 `view.open_workshop` 与快捷键动作共用这一条业务路径。
 pub(crate) async fn open_workshop(state: &Arc<ServerState>) -> anyhow::Result<Value> {
-    {
-        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
-        guard.update("global".to_string(), None);
-    }
     let data = json!({
         "workspace_id": "",
         "plugin_id": null,
         "preset_id": null,
         "panel": "workshop-home",
     });
-    state.logger().log_system(
-        "info",
+    open_control_located(
+        state,
+        "global",
         None,
         None,
-        "control.locate",
-        "OK",
-        Some("panel=workshop-home"),
-    );
-    let port = state.port;
-    state
-        .core
-        .call(move |core| {
-            core.emit_settings_open(data);
-            crate::server::theme::push_theme_links(
-                core,
-                port,
-                None,
-                Some(cogx_core::CONTROL_WINDOW_LABEL),
-            );
-            core.request_window(WindowRequest::OpenControl);
-        })
-        .await?;
+        data,
+        "panel=workshop-home".to_string(),
+        None,
+    )
+    .await?;
     ok_result()
 }
 
@@ -191,49 +177,78 @@ pub(super) async fn handle_window_open_control_settings(
 ) -> anyhow::Result<Value> {
     let panel = parsed.panel.unwrap_or_else(|| "prefs".to_string());
     let workspace_id = parsed.workspace_id.clone();
-    {
-        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
-        guard.update("workspace".to_string(), Some(workspace_id.clone()));
-    }
     let data = json!({
         "workspace_id": parsed.workspace_id.as_str(),
         "plugin_id": parsed.plugin_id.as_ref().map(|id| id.as_str()),
         "preset_id": parsed.preset_id.as_ref().map(|id| id.as_str()),
         "panel": panel,
     });
-    state.logger().log_system(
-        "info",
+    let detail = format!(
+        "workspace={} plugin={} panel={panel}",
+        workspace_id.as_str(),
+        parsed
+            .plugin_id
+            .as_ref()
+            .map(|id| id.as_str())
+            .unwrap_or("")
+    );
+    open_control_located(
+        state,
+        "workspace",
         Some(&workspace_id),
         parsed.plugin_id.as_ref(),
+        data,
+        detail,
+        None,
+    )
+    .await?;
+    ok_result()
+}
+
+/// 打开控制中心并跳转到指定定位面板：切主题上下文、写定位日志、推送主题链接并请求开窗。
+///
+/// 四处定位入口（工坊、工作区设置、插件设置、授权弹窗）共用这一条路径；
+/// `auth_label` 非空时在开窗后同时关闭对应的授权弹窗。
+pub(crate) async fn open_control_located(
+    state: &Arc<ServerState>,
+    domain: &str,
+    workspace_id: Option<&WorkspaceId>,
+    plugin_id: Option<&PluginId>,
+    panel_data: Value,
+    detail: String,
+    auth_label: Option<String>,
+) -> anyhow::Result<()> {
+    {
+        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
+        guard.update(domain.to_string(), workspace_id.cloned());
+    }
+    state.logger().log_system(
+        "info",
+        workspace_id,
+        plugin_id,
         "control.locate",
         "OK",
-        Some(
-            format!(
-                "workspace={} plugin={} panel={panel}",
-                workspace_id.as_str(),
-                parsed
-                    .plugin_id
-                    .as_ref()
-                    .map(|id| id.as_str())
-                    .unwrap_or("")
-            )
-            .as_str(),
-        ),
+        Some(detail.as_str()),
     );
     let port = state.port;
-    let theme_workspace = workspace_id.clone();
+    let theme_workspace = workspace_id.cloned();
     state
         .core
         .call(move |core| {
-            core.emit_settings_open(data);
+            core.emit_settings_open(panel_data);
             crate::server::theme::push_theme_links(
                 core,
                 port,
-                Some(&theme_workspace),
+                theme_workspace.as_ref(),
                 Some(cogx_core::CONTROL_WINDOW_LABEL),
             );
             core.request_window(WindowRequest::OpenControl);
+            if let Some(label) = auth_label {
+                core.request_window(WindowRequest::CloseAuthDialog {
+                    window_label: label,
+                });
+            }
         })
         .await?;
-    ok_result()
+    Ok(())
 }

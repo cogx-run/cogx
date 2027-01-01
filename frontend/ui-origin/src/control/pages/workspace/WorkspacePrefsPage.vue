@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 工作区设置：展示名称/短 ID、启动与关闭主窗、定位主窗、行为偏好与随主窗启动目标。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
@@ -10,7 +11,6 @@ import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
 import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
@@ -28,7 +28,6 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspace, selectedWorkspaceId } = store;
-const notice = useToastNotice();
 const pendingAction = ref<string | null>(null);
 const launchers = ref<LauncherView[]>([]);
 
@@ -49,7 +48,7 @@ async function runAction(key: string, operation: () => Promise<void>): Promise<v
   try {
     await operation();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     pendingAction.value = null;
   }
@@ -98,9 +97,9 @@ async function copyId(): Promise<void> {
   }
   try {
     await navigator.clipboard.writeText(selectedWorkspaceId.value);
-    notice.value = t("workspacePrefs.copied");
+    setNotice(t("workspacePrefs.copied"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -143,7 +142,7 @@ async function loadLaunchers(): Promise<void> {
     const result = await fetchLaunchers(api);
     launchers.value = result.items;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -156,7 +155,7 @@ useActivePage({
 // 打开工作区时同时使用的程序：至少保留一项，避免“打开工作区”无动作。
 function setOpenWith(launcherIds: string[]): void {
   if (launcherIds.length === 0) {
-    notice.value = t("workspacePrefs.openWithAtLeastOne");
+    setNotice(t("workspacePrefs.openWithAtLeastOne"));
     return;
   }
   updatePreferences({ open_with: launcherIds });

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // 全局管理 → 缓存管理：表格展示导入缓存，支持状态/关键字筛选、再次导入（内嵌弹窗选工作区）与删除。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { CacheListView } from "@cogx/shared/types/CacheListView";
 import type { ImportSessionView } from "@cogx/shared/types/ImportSessionView";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
 import { formatBytes, formatTime } from "@src/ui/format";
@@ -57,7 +57,6 @@ const report = ref<CacheListView | null>(null);
 const loading = ref(false);
 const reimportingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
-const notice = useToastNotice();
 const statusFilter = ref("all");
 const searchText = useDraft("cache.searchText", "");
 const page = ref(1);
@@ -87,12 +86,14 @@ async function cleanLauncherCache(): Promise<void> {
   cleaningLaunchers.value = true;
   try {
     const result = await api.cache.clean({ clear_launchers: true });
-    notice.value = t("globalCache.launcherCacheCleaned", {
-      size: formatBytes(result.freed_bytes),
-    });
+    setNotice(
+      t("globalCache.launcherCacheCleaned", {
+        size: formatBytes(result.freed_bytes),
+      }),
+    );
     await loadCache(page.value);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     cleaningLaunchers.value = false;
   }
@@ -153,7 +154,7 @@ async function loadCache(targetPage = 1): Promise<void> {
     total.value = loaded.total;
     hasMore.value = loaded.has_more;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -187,7 +188,7 @@ async function confirmReimport(): Promise<void> {
     return;
   }
   if (reimportWorkspaceId.value.length === 0) {
-    notice.value = t("globalCache.pickWorkspace");
+    setNotice(t("globalCache.pickWorkspace"));
     return;
   }
   reimportingId.value = session.staging_id;
@@ -199,14 +200,14 @@ async function confirmReimport(): Promise<void> {
     });
     const outcome = result.outcomes[0];
     if (outcome === undefined || !outcome.ok) {
-      notice.value = outcome?.error_message ?? t("globalCache.importFailed");
+      setNotice(outcome?.error_message ?? t("globalCache.importFailed"));
       return;
     }
     reimportTarget.value = null;
     await store.refreshWorkspaces(store.selectedWorkspaceId.value);
     await loadCache(page.value);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     reimportingId.value = null;
   }
@@ -219,10 +220,10 @@ async function deleteSession(session: ImportSessionView): Promise<void> {
   deletingId.value = session.staging_id;
   try {
     await api.cache.clean({ staging_ids: [session.staging_id], clear_all: false });
-    notice.value = t("globalCache.deletedNotice", { name: session.source_name });
+    setNotice(t("globalCache.deletedNotice", { name: session.source_name }));
     await loadCache(page.value);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     deletingId.value = null;
   }

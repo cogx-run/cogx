@@ -13,9 +13,9 @@ import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createSliceRunner } from "@src/data/slice-runner";
+import { emptyDockConfig } from "@src/ui/dock-config";
 import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
-import { EMPTY_DOCK } from "./store-types";
 import type { SliceKey } from "./store-types";
 
 /// 分片数据写入的响应式容器；由控制中心仓库创建并共享。
@@ -125,7 +125,7 @@ export function createStoreSlices(
   async function fetchDock(): Promise<void> {
     const workspaceId = state.selectedWorkspaceId.value;
     if (workspaceId === null) {
-      state.dock.value = EMPTY_DOCK;
+      state.dock.value = emptyDockConfig();
       return;
     }
     try {
@@ -234,7 +234,7 @@ export function createStoreSlices(
       state.plugins.value = [];
       state.running.value = [];
       state.presets.value = [];
-      state.dock.value = EMPTY_DOCK;
+      state.dock.value = emptyDockConfig();
       state.themes.value = [];
       state.themeBasePreview.value = null;
       return;

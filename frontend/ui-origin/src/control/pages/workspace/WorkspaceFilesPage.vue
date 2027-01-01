@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 打开方式：配置通用打开方式、目录打开方式、固定预览后缀与自定义后缀的预览开关和打开方式。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { FileOpenPreferences } from "@cogx/shared/types/FileOpenPreferences";
@@ -11,7 +12,6 @@ import { PhPlus, PhTrash } from "@phosphor-icons/vue";
 import { useControlStore } from "@src/control/context";
 import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { launcherOpensExtension, normalizeExtensionInput } from "@src/ui/file-open";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -26,7 +26,6 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { selectedWorkspace } = store;
-const notice = useToastNotice();
 
 const launchers = ref<LauncherView[]>([]);
 const pendingAction = ref<string | null>(null);
@@ -64,7 +63,7 @@ async function loadLaunchers(): Promise<void> {
     const result = await fetchLaunchers(api);
     launchers.value = result.items;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -81,7 +80,6 @@ async function savePreferences(next: FileOpenPreferences): Promise<boolean> {
     return false;
   }
   pendingAction.value = "save";
-  notice.value = null;
   try {
     await api.workspace.update({
       workspace_id: workspace.workspace_id,
@@ -90,7 +88,7 @@ async function savePreferences(next: FileOpenPreferences): Promise<boolean> {
     await store.refreshWorkspaces(workspace.workspace_id);
     return true;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
     return false;
   } finally {
     pendingAction.value = null;
@@ -142,7 +140,7 @@ async function addRules(): Promise<void> {
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
   if (tokens.length === 0) {
-    notice.value = t("workspaceFiles.invalidExtension");
+    setNotice(t("workspaceFiles.invalidExtension"));
     return;
   }
   const added: FileOpenRule[] = [];
@@ -165,9 +163,9 @@ async function addRules(): Promise<void> {
   }
   if (added.length === 0) {
     if (duplicate && !invalid) {
-      notice.value = t("workspaceFiles.duplicateExtension");
+      setNotice(t("workspaceFiles.duplicateExtension"));
     } else {
-      notice.value = t("workspaceFiles.invalidExtension");
+      setNotice(t("workspaceFiles.invalidExtension"));
     }
     return;
   }
@@ -178,7 +176,7 @@ async function addRules(): Promise<void> {
   if (saved) {
     newExtension.value = "";
     if (invalid) {
-      notice.value = t("workspaceFiles.invalidExtension");
+      setNotice(t("workspaceFiles.invalidExtension"));
     }
   }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // CogX 工坊首页：综合搜索与分类入口的丰富占位页，当前标记为开发中。
 
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   PhGlobe,
@@ -17,6 +18,8 @@ import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
+// 本地化标签串按 `|` 分隔，避免在模板里写死文案。
+const heroTags = computed(() => t("workshopHome.heroTags").split("|"));
 
 const categories = [
   { key: "local", icon: PhHardDrives, labelKey: "workshopNav.local" },
@@ -61,7 +64,7 @@ const featured = [
         />
         <div class="cogx-page-workshop-home__hero-tags flex flex-wrap gap-2">
           <span
-            v-for="tag in ['UI', '效率', '小工具', '主题', '游戏', '自动化']"
+            v-for="tag in heroTags"
             :key="tag"
             class="cogx-page-workshop-home__hero-tag rounded-full border border-border/60 bg-background/60 px-2.5 py-0.5 text-xs text-muted-foreground"
           >

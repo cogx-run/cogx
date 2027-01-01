@@ -197,20 +197,7 @@ impl CoreRuntime {
         let Some(runtime) = runtime else {
             return false;
         };
-        let tab = WorkspaceTabView {
-            tab_id: format!("plugin:{}", plugin_id.as_str()),
-            kind: WorkspaceTabKind::Plugin,
-            title: if title.is_empty() {
-                plugin_id.as_str().to_string()
-            } else {
-                title.to_string()
-            },
-            path: None,
-            plugin_id: Some(plugin_id.as_str().to_string()),
-            preset_id: None,
-            renderer: "builtin.plugin".to_string(),
-            editable: false,
-        };
+        let tab = plugin_tab_view(plugin_id, title);
         let (changed, view) = {
             let mut guard = lock_recover(&runtime.tabs);
             let changed = guard.open_tab(tab, activate);
@@ -237,20 +224,7 @@ impl CoreRuntime {
         let Some(runtime) = runtime else {
             return false;
         };
-        let tab = WorkspaceTabView {
-            tab_id: format!("preset:{}", preset_id.as_str()),
-            kind: WorkspaceTabKind::Preset,
-            title: if title.is_empty() {
-                preset_id.as_str().to_string()
-            } else {
-                title.to_string()
-            },
-            path: None,
-            plugin_id: None,
-            preset_id: Some(preset_id.as_str().to_string()),
-            renderer: "builtin.preset".to_string(),
-            editable: false,
-        };
+        let tab = preset_tab_view(preset_id, title);
         let (changed, view) = {
             let mut guard = lock_recover(&runtime.tabs);
             let changed = guard.open_tab(tab, activate);

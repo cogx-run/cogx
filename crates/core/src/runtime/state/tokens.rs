@@ -284,6 +284,28 @@ impl CoreRuntime {
         asset.meta.weblet.map(|weblet| weblet.url)
     }
 
+    /// 标记插件实例就绪（loading → ready）；返回启动时间与是否发生状态切换。
+    ///
+    /// 状态切换在 Core 线程内完成，适配层只消费结果，不直接接触令牌表锁。
+    pub fn mark_instance_ready(
+        &self,
+        domain: &str,
+    ) -> anyhow::Result<crate::identity::MarkReadyOutcome> {
+        let mut tokens = lock_recover(&self.tokens);
+        tokens.mark_ready(domain)
+    }
+
+    /// 记录启动阶段的页面首次就绪：返回实例启动时间与是否首次记录；实例不存在时报 NOT_FOUND。
+    pub fn mark_page_ready(&self, domain: &str) -> anyhow::Result<(i64, bool)> {
+        let mut tokens = lock_recover(&self.tokens);
+        let started_at = match tokens.lookup_by_domain(domain) {
+            Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
+            None => return Err(crate::CogxError::not_found("instance not found").into()),
+        };
+        let first = tokens.mark_page_ready(domain)?;
+        Ok((started_at, first))
+    }
+
     /// 读取运行中插件的内存授权快照；插件未运行返回 None，调用方回退磁盘。
     pub fn plugin_auth_snapshot(
         &self,

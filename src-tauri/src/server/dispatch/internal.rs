@@ -89,47 +89,26 @@ pub(super) async fn handle_open_plugin_settings(
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
 ) -> anyhow::Result<Value> {
-    let workspace_id = workspace_id.clone();
-    let plugin_id = plugin_id.clone();
-    {
-        let mut guard = cogx_core::lock_recover(&state.control_theme_context);
-        guard.update("workspace".to_string(), Some(workspace_id.clone()));
-    }
     let panel_data = json!({
         "workspace_id": workspace_id.as_str(),
         "plugin_id": plugin_id.as_str(),
         "panel": "plugins",
     });
-    state.logger().log_system(
-        "info",
-        Some(&workspace_id),
-        Some(&plugin_id),
-        "control.locate",
-        "OK",
-        Some(
-            format!(
-                "workspace={} plugin={} panel=plugins",
-                workspace_id.as_str(),
-                plugin_id.as_str()
-            )
-            .as_str(),
-        ),
+    let detail = format!(
+        "workspace={} plugin={} panel=plugins",
+        workspace_id.as_str(),
+        plugin_id.as_str()
     );
-    let port = state.port;
-    let theme_workspace = workspace_id.clone();
-    state
-        .core
-        .call(move |core| {
-            core.emit_settings_open(panel_data);
-            crate::server::theme::push_theme_links(
-                core,
-                port,
-                Some(&theme_workspace),
-                Some(cogx_core::CONTROL_WINDOW_LABEL),
-            );
-            core.request_window(WindowRequest::OpenControl);
-        })
-        .await?;
+    crate::host::window::open_control_located(
+        state,
+        "workspace",
+        Some(workspace_id),
+        Some(plugin_id),
+        panel_data,
+        detail,
+        None,
+    )
+    .await?;
     Ok(json!({ "ok": true }))
 }
 
@@ -159,7 +138,7 @@ pub(super) async fn handle_ready(
     let result = state
         .core
         .call(move |core| -> anyhow::Result<Value> {
-            let outcome = core.with_tokens_mut(|tokens| tokens.mark_ready(&domain))?;
+            let outcome = core.mark_instance_ready(&domain)?;
             if outcome.transitioned {
                 let elapsed = elapsed_ms_since(outcome.started_at);
                 core.logger().log_startup(
@@ -243,17 +222,7 @@ pub(super) async fn handle_page_ready(
     state
         .core
         .call(move |core| -> anyhow::Result<()> {
-            let (started_at, first_record) =
-                core.with_tokens_mut(|tokens| -> anyhow::Result<(i64, bool)> {
-                    let started_at = match tokens.lookup_by_domain(&domain) {
-                        Some(instance) => instance.started_at().unwrap_or_else(now_unix_ms),
-                        None => {
-                            return Err(CogxError::not_found("instance not found").into());
-                        }
-                    };
-                    let first = tokens.mark_page_ready(&domain)?;
-                    Ok((started_at, first))
-                })?;
+            let (started_at, first_record) = core.mark_page_ready(&domain)?;
             if !first_record {
                 return Ok(());
             }

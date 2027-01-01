@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // 全局管理 → 退出偏好：常驻托盘或关掉最后一个窗口后彻底退出。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ExitMode } from "@cogx/shared/types/ExitMode";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Item } from "@src/components/ui/item";
 import { Label } from "@src/components/ui/label";
@@ -19,7 +19,6 @@ const { api } = store.client;
 
 const exitMode = computed<ExitMode>(() => store.settings.value?.exit_mode ?? "keep_in_tray");
 const loading = computed(() => store.settings.value === null);
-const notice = useToastNotice();
 const busy = ref(false);
 
 async function save(next: ExitMode): Promise<void> {
@@ -31,7 +30,7 @@ async function save(next: ExitMode): Promise<void> {
     const result = await api.settings.update({ exit_mode: next });
     store.settings.value = result;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busy.value = false;
   }

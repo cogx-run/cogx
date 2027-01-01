@@ -105,7 +105,7 @@ async function loadUsage(workspaceId: string, force = false): Promise<void> {
     applyModels();
   } catch (error) {
     if (current === usageToken && selectedWorkspaceId.value === workspaceId) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     }
   }
 }
@@ -127,7 +127,7 @@ async function loadRelations(workspaceId: string, force = false): Promise<void> 
     applyModels();
   } catch (error) {
     if (current === relationsToken && selectedWorkspaceId.value === workspaceId) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     }
   }
 }
@@ -188,7 +188,7 @@ async function refresh(reset = true, clearList = false): Promise<void> {
     hasMore.value = result.has_more;
   } catch (error) {
     if (current === refreshToken) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     }
   } finally {
     if (current === refreshToken) {
@@ -208,7 +208,7 @@ function refreshWithUsage(): void {
   }
 }
 
-const { notice, busy, run } = usePageNotice(async () => {
+const { setNotice, busy, run } = usePageNotice(async () => {
   await refresh(true, false);
 });
 
@@ -436,7 +436,7 @@ watch(
       try {
         await api.view.open_detail(params);
       } catch (error) {
-        notice.value = errorMessage(error);
+        setNotice(errorMessage(error));
       }
     });
   },

@@ -256,6 +256,72 @@ host_events! {
     "trash.empty" => TrashEmpty(WorkspaceIdParams) -> TrashEmptyResult, Business, "清空回收站";
 }
 
+/// 需要写系统审计日志的宿主事件（状态变更类）；查询类事件不记。
+///
+/// 与《4.3.安全与权限模型》的「审计与限流」保持一致；新增状态变更事件时同步补充。
+pub const HOST_AUDIT_EVENTS: &[&str] = &[
+    "workspace.create",
+    "workspace.update",
+    "workspace.delete",
+    "workspace.move",
+    "workspace.relocate",
+    "workspace.reorder",
+    "file.create",
+    "data.cleanup",
+    "data.clear_site_data",
+    "system.set_autostart",
+    "launcher.unhide",
+    "launcher.add",
+    "launcher.update",
+    "launcher.delete",
+    "log.cleanup",
+    "cache.clean",
+    "settings.update",
+    "ui.select",
+    "theme.select",
+    "theme.save_schedule",
+    "theme.clone",
+    "theme.delete",
+    "source.register",
+    "source.scan",
+    "source.rename",
+    "source.remove",
+    "shortcut.update",
+    "shortcut.reset",
+    "plugin.update",
+    "plugin.save_config",
+    "plugin.run",
+    "plugin.close",
+    "plugin.restart",
+    "plugin.delete",
+    "plugin.clone",
+    "instance.set_window",
+    "import.commit",
+    "import.from_paths",
+    "backup.restore",
+    "backup.delete",
+    "backup.cleanup",
+    "preset.save",
+    "preset.delete",
+    "preset.run",
+    "preset.close",
+    "preset.reopen",
+    "dock.save",
+    "wallpaper.update",
+    "wallpaper.start",
+    "wallpaper.stop",
+    "permission.save",
+    "trash.delete",
+    "trash.restore",
+    "trash.purge",
+    "trash.empty",
+];
+
+/// 判断宿主事件是否属于需要写审计日志的状态变更范围。
+pub fn host_event_audited(name: &str) -> bool {
+    HOST_AUDIT_EVENTS.contains(&name)
+}
+
 /// 按事件名查声明。
 pub fn host_event(name: &str) -> Option<&'static HostEventSpec> {
     HOST_EVENTS.iter().find(|item| item.name == name)
@@ -273,11 +339,32 @@ pub fn is_host_event(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::EVENT_NAMES_FROM_ENUM;
+    use super::HOST_AUDIT_EVENTS;
     use super::HOST_EVENTS;
     use super::HostEventSurface;
     use super::HostRequest;
     use super::host_event;
+    use super::host_event_audited;
     use super::is_host_event;
+
+    // 覆盖：审计事件清单中的每个名字都必须是真实存在的宿主事件，且不允许重复。
+    #[test]
+    fn audit_event_list_matches_registry() {
+        let mut names: Vec<&str> = HOST_AUDIT_EVENTS.to_vec();
+        let total = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), total, "duplicate audit event names");
+        for name in HOST_AUDIT_EVENTS {
+            assert!(
+                host_event(name).is_some(),
+                "{name} missing from HOST_EVENTS"
+            );
+            assert!(host_event_audited(name));
+        }
+        assert!(!host_event_audited("workspace.list"));
+        assert!(!host_event_audited("window.minimize"));
+    }
 
     // 覆盖：事件表与枚举变体集合一致、事件名唯一、摘要与类型名非空、调用面分类正确、典型请求可解码。
     #[test]

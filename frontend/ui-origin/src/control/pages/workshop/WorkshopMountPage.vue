@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // CogX 工坊 → 本地源（挂载源）：选择或手动填写目录登记，展示已登记挂载源的完整信息与操作。
 
+import { setNotice } from "@src/control/toast";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { useMountSourceActions } from "@src/control/composables/useMountSourceActions";
 import { errorMessage } from "@cogx/ui-api";
@@ -28,7 +28,6 @@ const { mountSources: sources } = store;
 const actions = useMountSourceActions();
 
 const pathValue = useDraft("mount.pathValue", "");
-const notice = useToastNotice();
 const picking = ref(false);
 const registering = ref(false);
 const ready = ref(false);
@@ -44,10 +43,9 @@ async function pickDirectory(): Promise<void> {
     const selected = result.path;
     if (selected !== null && selected.length > 0) {
       pathValue.value = selected;
-      notice.value = null;
     }
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     picking.value = false;
   }
@@ -58,7 +56,7 @@ async function register(): Promise<void> {
     return;
   }
   if (pathValue.value.trim().length === 0) {
-    notice.value = t("workshopMount.noticeNoPath");
+    setNotice(t("workshopMount.noticeNoPath"));
     return;
   }
   registering.value = true;
@@ -68,7 +66,7 @@ async function register(): Promise<void> {
     await store.refreshMountSources();
     void store.refreshWorkspaces(store.selectedWorkspaceId.value);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     registering.value = false;
   }

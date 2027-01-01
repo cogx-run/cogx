@@ -1,4 +1,4 @@
-// 单写者执行器单元测试：验证任务串行、线程归属、入队顺序与延迟任务。
+// 单写者执行器单元测试：验证任务串行、线程归属与入队顺序。
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -88,56 +88,6 @@ fn preserves_enqueue_order() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：延迟任务到期后与普通任务走同一队列，期间入队的普通任务先执行。
-#[test]
-fn runs_delayed_job_after_enqueued_work() -> anyhow::Result<()> {
-    let (handle, root) = spawn_test_core("actor-delay")?;
-    handle.schedule_after(Duration::from_millis(30), move |core| {
-        let _ = core.set_language(UiLanguage::En);
-    })?;
-    let immediate = handle.call_blocking(|core| core.current_language())?;
-    assert_ne!(immediate, Some(UiLanguage::En));
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    loop {
-        let seen = handle.call_blocking(|core| core.current_language())?;
-        if seen == Some(UiLanguage::En) {
-            break;
-        }
-        if std::time::Instant::now() > deadline {
-            return Err(anyhow::anyhow!("delayed job did not run in time"));
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    drop(handle);
-    let _ = std::fs::remove_dir_all(&root);
-    Ok(())
-}
-
-// 覆盖：Core 线程内的延迟任务通过运行时弱引用回到同一队列，到期后在 Core 线程执行。
-#[test]
-fn schedules_delayed_job_from_inside_core() -> anyhow::Result<()> {
-    let (handle, root) = spawn_test_core("actor-self-schedule")?;
-    handle.call_blocking(move |core| {
-        core.schedule_after(Duration::from_millis(20), move |core| {
-            let _ = core.set_language(UiLanguage::ZhCn);
-        });
-    })?;
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    loop {
-        let seen = handle.call_blocking(|core| core.current_language())?;
-        if seen == Some(UiLanguage::ZhCn) {
-            break;
-        }
-        if std::time::Instant::now() > deadline {
-            return Err(anyhow::anyhow!("self-scheduled job did not run in time"));
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    drop(handle);
-    let _ = std::fs::remove_dir_all(&root);
-    Ok(())
-}
-
 // 覆盖：在 Core 线程内同步等待自身会被拒绝，避免自锁死。
 #[test]
 fn rejects_blocking_call_on_core_thread() -> anyhow::Result<()> {
@@ -171,19 +121,22 @@ fn rejects_when_queue_is_full_and_reports_rate_limited() -> anyhow::Result<()> {
     started_rx
         .recv()
         .map_err(|_| anyhow::anyhow!("blocking job did not start"))?;
-    let mut accepted = 0usize;
-    let mut last_error: Option<anyhow::Error> = None;
-    for _ in 0..(CORE_QUEUE_CAPACITY + 4) {
-        match handle.schedule_after(Duration::from_secs(60), |_| {}) {
-            Ok(()) => accepted += 1,
-            Err(error) => {
-                last_error = Some(error);
-                break;
-            }
-        }
+    let mut fillers = Vec::new();
+    for _ in 0..CORE_QUEUE_CAPACITY {
+        let handle = handle.clone();
+        fillers.push(std::thread::spawn(move || handle.call_blocking(|_| ())));
     }
-    assert_eq!(accepted, CORE_QUEUE_CAPACITY);
-    let error = last_error.ok_or_else(|| anyhow::anyhow!("queue should reject extra jobs"))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while handle.queue_depth() < CORE_QUEUE_CAPACITY {
+        if std::time::Instant::now() > deadline {
+            return Err(anyhow::anyhow!("queue did not fill in time"));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let error = handle
+        .call_blocking(|_| ())
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("queue should reject extra jobs"))?;
     let code = error.downcast_ref::<CogxError>().map(|item| item.code);
     assert_eq!(code, Some(ErrorCode::RateLimited));
     release_tx
@@ -192,6 +145,11 @@ fn rejects_when_queue_is_full_and_reports_rate_limited() -> anyhow::Result<()> {
     worker
         .join()
         .map_err(|_| anyhow::anyhow!("blocker thread panicked"))??;
+    for filler in fillers {
+        filler
+            .join()
+            .map_err(|_| anyhow::anyhow!("filler thread panicked"))??;
+    }
     drop(handle);
     let _ = std::fs::remove_dir_all(&root);
     Ok(())

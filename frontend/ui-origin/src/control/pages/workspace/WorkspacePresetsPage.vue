@@ -31,7 +31,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice, run } = usePageNotice();
+const { setNotice, run } = usePageNotice();
 
 // 在独立详情窗口新建或编辑分屏预设：新建时目标为空。
 function openPresetDetail(presetId: string, title: string): void {
@@ -42,7 +42,7 @@ function openPresetDetail(presetId: string, title: string): void {
   void api.view
     .open_detail({ workspace_id: workspaceId, kind: "preset", target_id: presetId, title })
     .catch((error: unknown) => {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     });
 }
 

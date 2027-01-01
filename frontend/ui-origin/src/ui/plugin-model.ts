@@ -120,7 +120,7 @@ export function buildPluginModel(
     authorized_workspace:
       permission !== null &&
       (permission.workspace.read.length > 0 || permission.workspace.write.length > 0),
-    quota_mb: permission?.quota_mb ?? 1024,
+    quota_mb: permission?.quota_mb ?? 0,
     running: runtime !== null,
     running_mode: runtime?.mode ?? null,
     running_preset_id: runtime?.preset_id ?? null,

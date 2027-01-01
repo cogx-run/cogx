@@ -14,9 +14,9 @@ import type { UiView } from "@cogx/shared/types/UiView";
 import type { HostClient, HostPushMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { createStoreSlices } from "@src/control/store-slices";
-import { EMPTY_DOCK } from "@src/control/store-types";
 import type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
 import { showToast } from "@src/control/toast";
+import { emptyDockConfig } from "@src/ui/dock-config";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
@@ -47,7 +47,7 @@ export function createControlStore(client: HostClient): ControlStore {
   const plugins = ref<PluginViewModel[]>([]);
   const running = ref<RunningPluginView[]>([]);
   const presets = ref<PresetView[]>([]);
-  const dock = ref<DockConfig>(EMPTY_DOCK);
+  const dock = ref<DockConfig>(emptyDockConfig());
   const themes = ref<ThemeView[]>([]);
   const themeBasePreview = ref<ThemePreviewView | null>(null);
   const globalThemes = ref<ThemeView[]>([]);

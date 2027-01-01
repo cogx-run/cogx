@@ -3,8 +3,8 @@
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createWsClient } from "@cogx/shared/protocol/ws-client";
+import type { HostEventMap } from "@cogx/shared/types/host_events";
 import { createHostError } from "./error";
-import type { HostMethodMap } from "./host-method-map";
 
 /// 宿主 WS 传输配置：令牌、WS 地址与默认请求超时。
 export interface HostTransportOptions {
@@ -25,10 +25,10 @@ export interface HostTransport {
   /// 停止重连、关闭连接并拒绝在途请求。
   dispose(): void;
   /// 发送一次请求并按方法映射推导入参与返回类型。
-  request<Method extends keyof HostMethodMap>(
+  request<Method extends keyof HostEventMap>(
     method: Method,
-    data?: HostMethodMap[Method]["data"],
-  ): Promise<HostMethodMap[Method]["result"]>;
+    data?: HostEventMap[Method]["data"],
+  ): Promise<HostEventMap[Method]["result"]>;
 
   /// 注册连接建立后的回调。
   addOnOpen(callback: () => void): () => void;
@@ -45,13 +45,13 @@ export function createHostTransport(options: HostTransportOptions): HostTranspor
     createError: (code, message) => createHostError(code, message),
   });
 
-  async function request<Method extends keyof HostMethodMap>(
+  async function request<Method extends keyof HostEventMap>(
     method: Method,
-    data?: HostMethodMap[Method]["data"],
-  ): Promise<HostMethodMap[Method]["result"]> {
+    data?: HostEventMap[Method]["data"],
+  ): Promise<HostEventMap[Method]["result"]> {
     const payload = (data as object | undefined) ?? {};
     const outcome = await client.request(method, payload as JsonValue);
-    return outcome.result as HostMethodMap[Method]["result"];
+    return outcome.result as HostEventMap[Method]["result"];
   }
 
   return {

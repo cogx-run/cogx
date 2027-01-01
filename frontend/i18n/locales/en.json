@@ -1130,6 +1130,7 @@
     "heroTitle": "Discover plugins for you",
     "heroDesc": "Search, browse, and one-click install plugins from local, GitHub, Steam, and custom sources here in the future.",
     "searchPlaceholder": "Search plugins, themes, and tools (coming soon)",
+    "heroTags": "UI|Productivity|Tools|Themes|Games|Automation",
     "categoriesTitle": "Categories",
     "comingSoon": "In development",
     "featuredTitle": "Featured & Popular",

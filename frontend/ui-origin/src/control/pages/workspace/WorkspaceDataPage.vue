@@ -55,7 +55,7 @@ const usageRows = computed<UsageRow[]>(() => {
       usage,
       title: model?.title ?? pluginShortName(usage.plugin_id),
       iconUrl: model !== undefined ? pluginIconUrl(model) : null,
-      quotaBytes: (model?.quota_mb ?? 1024) * 1024 * 1024,
+      quotaBytes: (model?.quota_mb ?? 0) * 1024 * 1024,
     });
   }
   return rows;
@@ -154,13 +154,13 @@ async function refresh(recordUsage = false): Promise<void> {
       collected_at: residuals.collected_at,
     };
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { setNotice, run } = usePageNotice(refresh);
 
 // 详情查看：打开该插件的独立详情窗口，数据清理操作在详情窗口内完成。
 function openPluginDetail(row: UsageRow): void {
@@ -176,7 +176,7 @@ function openPluginDetail(row: UsageRow): void {
       title: row.title,
     })
     .catch((error: unknown) => {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     });
 }
 
@@ -195,7 +195,7 @@ function clearSiteData(pluginId: string): void {
         plugin_id: pluginId,
       });
       if (!result.cleared) {
-        notice.value = t("workspaceData.clearSiteDataUnavailable", { title: pluginId });
+        setNotice(t("workspaceData.clearSiteDataUnavailable", { title: pluginId }));
       }
     },
   );

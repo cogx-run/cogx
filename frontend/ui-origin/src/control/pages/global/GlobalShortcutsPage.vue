@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // 全局管理 → 界面 → 快捷键管理：编辑全局与应用内快捷键绑定行，通过录制弹窗捕获组合键并保存生效。
+import { setNotice } from "@src/control/toast";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
@@ -8,7 +9,6 @@ import type { ShortcutListResult } from "@cogx/shared/types/ShortcutListResult";
 import { errorMessage } from "@cogx/ui-api";
 import { formatAccelerator } from "@cogx/shared/accelerator";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -25,7 +25,6 @@ interface RecordingTarget {
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const notice = useToastNotice();
 
 const result = ref<ShortcutListResult | null>(null);
 const draftGlobal = ref<ShortcutBinding[]>([]);
@@ -96,7 +95,7 @@ async function load(): Promise<void> {
   try {
     apply(await api.shortcut.list());
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -193,16 +192,15 @@ async function save(): Promise<void> {
     return;
   }
   saving.value = true;
-  notice.value = null;
   try {
     const next = await api.shortcut.update({
       global: draftGlobal.value,
       in_app: draftInApp.value,
     });
     apply(next);
-    notice.value = t("shortcuts.saved");
+    setNotice(t("shortcuts.saved"));
   } catch (error) {
-    notice.value = `${t("shortcuts.saveFailed")}: ${errorMessage(error)}`;
+    setNotice(`${t("shortcuts.saveFailed")}: ${errorMessage(error)}`);
   } finally {
     saving.value = false;
   }
@@ -213,12 +211,11 @@ async function reset(): Promise<void> {
     return;
   }
   saving.value = true;
-  notice.value = null;
   try {
     apply(await api.shortcut.reset());
-    notice.value = t("shortcuts.resetDone");
+    setNotice(t("shortcuts.resetDone"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     saving.value = false;
   }

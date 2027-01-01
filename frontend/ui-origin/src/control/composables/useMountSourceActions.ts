@@ -1,17 +1,16 @@
 // 挂载源列表页与详情页共用操作：重新扫描、打开目录，以及先终止运行插件再移除的完整流程。
 
+import { setNotice } from "@src/control/toast";
 import { ref } from "vue";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 
 /// 挂载源操作状态与动作。
 export function useMountSourceActions() {
   const store = useControlStore();
   const { api } = store.client;
-  const notice = useToastNotice();
   const rescanningId = ref<string | null>(null);
   const openingId = ref<string | null>(null);
   const removing = ref(false);
@@ -30,7 +29,7 @@ export function useMountSourceActions() {
       await store.refreshMountSources();
       void store.refreshWorkspaces(store.selectedWorkspaceId.value);
     } catch (error) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     } finally {
       rescanningId.value = null;
     }
@@ -44,7 +43,7 @@ export function useMountSourceActions() {
     try {
       await api.source.reveal({ source_id: source.source_id });
     } catch (error) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     } finally {
       openingId.value = null;
     }
@@ -69,7 +68,7 @@ export function useMountSourceActions() {
       }
       pendingRunning.value = found;
     } catch (error) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     } finally {
       loadingRunning.value = false;
     }
@@ -101,7 +100,7 @@ export function useMountSourceActions() {
       await loadRunningForSource(source);
       await store.refreshPlugins();
     } catch (error) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     } finally {
       terminatingAll.value = false;
     }
@@ -121,7 +120,7 @@ export function useMountSourceActions() {
       void store.refreshWorkspaces(store.selectedWorkspaceId.value);
       return true;
     } catch (error) {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
       return false;
     } finally {
       removing.value = false;

@@ -38,6 +38,13 @@ export function dismissToast(id: number): void {
   toasts.value = toasts.value.filter((item) => item.id !== id);
 }
 
+// 显示一条普通提示：空值或空白直接忽略，其余走全局轻提示；替代旧的只写 notice ref。
+export function setNotice(message: string | null): void {
+  if (message !== null && message.length > 0) {
+    showToast(message, "info");
+  }
+}
+
 // 显示一条轻提示：每次调用都追加独立一条，已有提示内容保持不变，到时间各自消失。
 export function showToast(
   message: string,

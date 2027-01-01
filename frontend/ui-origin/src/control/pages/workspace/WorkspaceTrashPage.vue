@@ -63,7 +63,7 @@ async function load(reset: boolean): Promise<void> {
     warnBytes.value = result.warn_bytes;
     hasMore.value = result.has_more;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -73,7 +73,7 @@ async function refresh(): Promise<void> {
   await load(true);
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { setNotice, run } = usePageNotice(refresh);
 
 function restore(entry: TrashEntryView): void {
   const workspaceId = selectedWorkspaceId.value;

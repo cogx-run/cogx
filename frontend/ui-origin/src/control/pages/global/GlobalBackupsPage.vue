@@ -70,7 +70,7 @@ async function load(targetPage: number): Promise<void> {
     total.value = result.total;
     hasMore.value = result.has_more;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -80,7 +80,7 @@ async function refresh(): Promise<void> {
   await load(page.value);
 }
 
-const { notice, run } = usePageNotice(refresh);
+const { setNotice, run } = usePageNotice(refresh);
 
 function previousPage(): void {
   if (page.value <= 1 || loading.value) {
@@ -108,10 +108,12 @@ async function confirmRestore(): Promise<void> {
   }
   await run(async () => {
     await api.backup.restore({ ...targetParams(backup), name: backup.name });
-    notice.value = t("globalBackups.restored", {
-      target: backup.target_id,
-      version: backup.version,
-    });
+    setNotice(
+      t("globalBackups.restored", {
+        target: backup.target_id,
+        version: backup.version,
+      }),
+    );
   });
 }
 
@@ -122,10 +124,10 @@ async function deleteBackup(backup: BackupView): Promise<void> {
   deletingName.value = backup.name;
   try {
     await api.backup.delete({ ...targetParams(backup), name: backup.name });
-    notice.value = t("globalBackups.deleted");
+    setNotice(t("globalBackups.deleted"));
     await refresh();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     deletingName.value = null;
   }

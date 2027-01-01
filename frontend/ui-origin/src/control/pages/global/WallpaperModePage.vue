@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 全局管理 → 壁纸模式：按显示器序号卡片罗列槽位，两个并列下拉框选择工作区与目标并独立启停。
 
+import { setNotice } from "@src/control/toast";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { WallpaperListResult } from "@cogx/shared/types/WallpaperListResult";
@@ -8,7 +9,6 @@ import type { WallpaperSlotTarget } from "@cogx/shared/types/WallpaperSlotTarget
 import type { WallpaperSlotView } from "@cogx/shared/types/WallpaperSlotView";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import WallpaperTargetPicker from "@src/control/components/WallpaperTargetPicker.vue";
@@ -19,7 +19,6 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
-const notice = useToastNotice();
 
 const slots = ref<WallpaperSlotView[]>([]);
 const loading = ref(true);
@@ -35,7 +34,7 @@ async function loadSlots(): Promise<void> {
     const result = await api.wallpaper.list();
     applyResult(result);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -49,13 +48,12 @@ async function runAction(
     return;
   }
   busyKey.value = key;
-  notice.value = null;
   try {
     const result = await operation();
     applyResult(result);
     await store.refreshPlugins();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busyKey.value = null;
   }

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // 主题定时切换编辑器：只负责编辑时间表并交给宿主保存，不在前端计时或做存储。
 
+import { setNotice } from "@src/control/toast";
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeScheduleRule } from "@cogx/shared/types/ThemeScheduleRule";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
 import { Item } from "@src/components/ui/item";
@@ -31,7 +31,6 @@ const { t } = useI18n();
 const NO_THEME_VALUE = "__none__";
 const enabled = ref(false);
 const rules = ref<ThemeScheduleRule[]>([]);
-const notice = useToastNotice();
 const busy = ref(false);
 
 function copyFromProps(): void {
@@ -52,14 +51,13 @@ async function save(): Promise<void> {
     return;
   }
   busy.value = true;
-  notice.value = null;
   try {
     await props.submit({
       enabled: enabled.value,
       rules: rules.value.map((rule) => ({ ...rule })),
     });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busy.value = false;
   }

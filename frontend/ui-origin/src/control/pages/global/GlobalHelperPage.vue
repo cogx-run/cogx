@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 全局管理 → AI助手：介绍外置 AI 助手用法，复制合并提示词，并只读预览内置 Markdown 文档。
 
+import { setNotice } from "@src/control/toast";
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { HelperDocView } from "@cogx/shared/types/HelperDocView";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -14,7 +14,6 @@ import { PhCaretDown } from "@phosphor-icons/vue";
 
 const { t } = useI18n();
 const store = useControlStore();
-const notice = useToastNotice();
 const docs = ref<HelperDocView[]>([]);
 const expandedFiles = ref<string[]>([]);
 const loading = ref(true);
@@ -44,12 +43,14 @@ async function copyPrompt(): Promise<void> {
   copying.value = true;
   try {
     const result = await store.client.api.helper.copy_prompt();
-    notice.value = t("aiHelper.copied", {
-      count: result.doc_count,
-      chars: result.chars,
-    });
+    setNotice(
+      t("aiHelper.copied", {
+        count: result.doc_count,
+        chars: result.chars,
+      }),
+    );
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     copying.value = false;
   }
@@ -63,9 +64,9 @@ async function downloadTypes(): Promise<void> {
   downloading.value = true;
   try {
     const result = await store.client.api.helper.download_types();
-    notice.value = t("aiHelper.downloaded", { path: result.path });
+    setNotice(t("aiHelper.downloaded", { path: result.path }));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     downloading.value = false;
   }

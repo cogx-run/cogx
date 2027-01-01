@@ -8,9 +8,8 @@ import type { LogFilter } from "@cogx/shared/types/LogFilter";
 import type { LogFilterOptionsResult } from "@cogx/shared/types/LogFilterOptionsResult";
 import { useControlStore } from "@src/control/context";
 import { useActivePage } from "@src/control/composables/useActivePage";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useDraft } from "@src/control/composables/useDraft";
-import { showToast } from "@src/control/toast";
+import { showToast, setNotice } from "@src/control/toast";
 import { errorMessage } from "@cogx/ui-api";
 import { basename, formatBytes } from "@src/ui/format";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
@@ -65,7 +64,6 @@ const disabling = ref(false);
 const exportedOnce = ref(false);
 const expandedRaw = ref<{ [key: string]: boolean }>({});
 const showFullPath = ref(false);
-const notice = useToastNotice();
 const pendingConfirm = ref<{ kind: "disable"; workspaceId: string; pluginId: string } | null>(null);
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)));
@@ -168,7 +166,7 @@ async function loadLogs(targetPage = page.value): Promise<void> {
     hasMore.value = result.has_more;
     expandedRaw.value = {};
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -178,7 +176,7 @@ async function refreshOptions(): Promise<void> {
   try {
     options.value = await api.log.filters();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -197,7 +195,7 @@ async function openLogDir(): Promise<void> {
   try {
     await api.log.reveal({ target: "root" });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -205,7 +203,7 @@ async function openExportDir(): Promise<void> {
   try {
     await api.log.reveal({ target: "exports" });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -233,7 +231,7 @@ async function exportLogs(): Promise<void> {
       },
     );
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     exporting.value = false;
   }
@@ -245,7 +243,6 @@ async function cleanupLogs(): Promise<void> {
     return;
   }
   cleaning.value = true;
-  notice.value = null;
   try {
     const result = await api.log.cleanup({ filter: buildFilter() });
     showToast(
@@ -259,7 +256,7 @@ async function cleanupLogs(): Promise<void> {
     await loadLogs(1);
     await refreshOptions();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     cleaning.value = false;
   }
@@ -307,7 +304,7 @@ async function disablePlugin(targetWorkspaceId: string, targetPluginId: string):
       enabled: false,
     });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     disabling.value = false;
   }

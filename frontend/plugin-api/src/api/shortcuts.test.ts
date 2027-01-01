@@ -35,10 +35,11 @@ describe("shortcuts runtime", () => {
     runtime.dispose();
   });
 
-  // 覆盖：非法 id 或处理器抛 INVALID_ARGUMENT；多个处理器按注册顺序调用，取消订阅只移除自身。
+  // 覆盖：非法 id、未声明的 id 或处理器抛 INVALID_ARGUMENT；多个处理器按注册顺序调用，取消订阅只移除自身。
   test("validates arguments and supports multiple handlers", () => {
     const runtime = createShortcutsRuntime(shortcutsMeta());
     expect(() => runtime.on("", () => {})).toThrow();
+    expect(() => runtime.on("undeclared", () => {})).toThrow();
     expect(() => runtime.on("toggle", null as never)).toThrow();
     const order: string[] = [];
     const offFirst = runtime.on("toggle", () => {

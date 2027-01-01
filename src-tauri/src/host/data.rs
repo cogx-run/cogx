@@ -100,17 +100,6 @@ pub(super) async fn handle_data_report(
             );
         }
     }
-    {
-        let cache_workspace = workspace_id.clone();
-        let cache_report = report.clone();
-        state
-            .core
-            .call(move |core| {
-                core.workspace()
-                    .cache_data_report(&cache_workspace, cache_report)
-            })
-            .await?;
-    }
     result_value(report)
 }
 

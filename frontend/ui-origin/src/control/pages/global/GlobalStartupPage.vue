@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // 全局管理 → 启动偏好：随 CogX 启动条目、启动控制中心开关与随系统登录自启。
 
+import { setNotice } from "@src/control/toast";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { StartupEntry } from "@cogx/shared/types/StartupEntry";
 import type { StartupPreferences } from "@cogx/shared/types/StartupPreferences";
 import { errorMessage } from "@cogx/ui-api";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import { Checkbox } from "@src/components/ui/checkbox";
 import { Label } from "@src/components/ui/label";
@@ -20,7 +20,6 @@ const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 const { workspaces } = store;
-const notice = useToastNotice();
 const pending = ref(false);
 const autostart = ref(false);
 const togglingAutostart = ref(false);
@@ -40,7 +39,7 @@ async function saveStartup(next: StartupPreferences): Promise<void> {
     const result = await api.settings.update({ startup: next });
     store.settings.value = result;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     pending.value = false;
   }
@@ -52,7 +51,7 @@ function setOpenControl(next: boolean): void {
 
 function addEntry(): void {
   if (workspaces.value.length === 0) {
-    notice.value = t("globalStartup.noWorkspace");
+    setNotice(t("globalStartup.noWorkspace"));
     return;
   }
   const firstWorkspace = workspaces.value[0];
@@ -84,7 +83,7 @@ async function loadAutostart(): Promise<void> {
     const result = await api.system.get_autostart();
     autostart.value = result.enabled;
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -93,15 +92,14 @@ async function toggleAutostart(next: boolean): Promise<void> {
     return;
   }
   togglingAutostart.value = true;
-  notice.value = null;
   try {
     const result = await api.system.set_autostart({ enabled: next });
     autostart.value = result.enabled;
-    notice.value = result.enabled
-      ? t("globalStartup.autostartOnNotice")
-      : t("globalStartup.autostartOffNotice");
+    setNotice(
+      result.enabled ? t("globalStartup.autostartOnNotice") : t("globalStartup.autostartOffNotice"),
+    );
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     togglingAutostart.value = false;
   }

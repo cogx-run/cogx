@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // 全局管理 → 系统接入：开发者工具栏开关与文件关联、右键菜单、CLI、DeepLink 占位。
 
+import { setNotice } from "@src/control/toast";
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useEnsureSettings } from "@src/control/composables/useEnsureSettings";
 import { errorMessage } from "@cogx/ui-api";
 import { Badge } from "@src/components/ui/badge";
@@ -16,7 +16,6 @@ import SettingRow from "@src/components/common/SettingRow.vue";
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const notice = useToastNotice();
 const { loading, load } = useEnsureSettings();
 const togglingDeveloper = ref(false);
 const developerMode = computed(() => store.settings.value?.developer_mode ?? false);
@@ -41,15 +40,14 @@ async function toggleDeveloperMode(next: boolean): Promise<void> {
     return;
   }
   togglingDeveloper.value = true;
-  notice.value = null;
   try {
     const result = await api.settings.update({ developer_mode: next });
     store.settings.value = result;
-    notice.value = next
-      ? t("globalSystem.developerModeOnNotice")
-      : t("globalSystem.developerModeOffNotice");
+    setNotice(
+      next ? t("globalSystem.developerModeOnNotice") : t("globalSystem.developerModeOffNotice"),
+    );
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     togglingDeveloper.value = false;
   }

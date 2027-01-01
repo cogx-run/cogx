@@ -73,7 +73,8 @@ pub use host::{
     PluginView, WorkspaceView,
 };
 pub use host_api::events::{
-    HOST_EVENTS, HostEventSpec, HostEventSurface, HostRequest, NoParams, host_event, is_host_event,
+    HOST_AUDIT_EVENTS, HOST_EVENTS, HostEventSpec, HostEventSurface, HostRequest, NoParams,
+    host_event, host_event_audited, is_host_event,
 };
 pub use host_api::results::PluginCategoryCounts;
 pub use host_api::{

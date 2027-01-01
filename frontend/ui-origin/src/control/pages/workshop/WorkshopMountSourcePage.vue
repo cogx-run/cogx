@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // CogX 工坊 → 单个挂载源：只读展示源信息、插件/主题/UI 摘要，并提供改名、重扫、打开目录与移除。
 
+import { setNotice } from "@src/control/toast";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useMountSourceActions } from "@src/control/composables/useMountSourceActions";
 import { errorMessage } from "@cogx/ui-api";
 import { formatTime } from "@src/ui/format";
@@ -22,7 +22,6 @@ const props = defineProps<{ sourceId: string }>();
 const { t } = useI18n();
 const store = useControlStore();
 const { mountSources } = store;
-const notice = useToastNotice();
 const actions = useMountSourceActions();
 const search = ref("");
 const titleDraft = ref("");
@@ -71,9 +70,9 @@ async function saveName(): Promise<void> {
       title: trimmedDraft.value,
     });
     await store.refreshMountSources();
-    notice.value = t("workshopMountSource.renameSaved");
+    setNotice(t("workshopMountSource.renameSaved"));
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     savingName.value = false;
   }

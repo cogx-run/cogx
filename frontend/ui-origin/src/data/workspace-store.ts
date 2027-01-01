@@ -9,6 +9,7 @@ import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createSliceRunner } from "@src/data/slice-runner";
+import { emptyDockConfig } from "@src/ui/dock-config";
 import { fetchLaunchers } from "@src/ui/launcher-data";
 import { loadPluginModels } from "@src/ui/plugin-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -39,21 +40,6 @@ export interface WorkspaceStore {
   refreshDock(): Promise<void>;
   /// 解除推送订阅与定时器。
   dispose(): void;
-}
-
-/// 默认插件坞配置：未从宿主拿到前用于占位。
-export function emptyDockConfig(detached = false): DockConfig {
-  return {
-    detached,
-    edge: "left",
-    items: [],
-    hidden: [],
-    transparent: true,
-    titlebar: false,
-    categories: [],
-    category_order: ["plugin", "weblet", "preset", "launcher"],
-    assignments: [],
-  };
 }
 
 type SliceKey = "plugins" | "presets" | "launchers" | "dock";

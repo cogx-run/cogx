@@ -90,16 +90,3 @@ export interface ControlStore {
   addWorkspace(): void;
   dispose(): void;
 }
-
-/// 默认空程序坞配置：无选中工作区或尚未加载时使用。
-export const EMPTY_DOCK: DockConfig = {
-  detached: false,
-  edge: "left",
-  items: [],
-  hidden: [],
-  transparent: true,
-  titlebar: false,
-  categories: [],
-  category_order: ["plugin", "weblet", "preset", "launcher"],
-  assignments: [],
-};

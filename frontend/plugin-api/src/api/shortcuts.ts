@@ -18,6 +18,7 @@ export function createShortcutsRuntime(
   metaShortcuts: readonly PluginShortcutMeta[],
 ): ShortcutsRuntime {
   const handlers = new Map<string, Set<ShortcutHandler>>();
+  const declaredIds = new Set(metaShortcuts.map((item) => item.id));
   const localShortcuts = metaShortcuts.filter(
     (item) =>
       item.scope !== "global" && typeof item.default === "string" && item.default.length > 0,
@@ -27,6 +28,12 @@ export function createShortcutsRuntime(
   function on(id: unknown, handler: unknown): () => void {
     if (typeof id !== "string" || id.length === 0) {
       throw createApiError("INVALID_ARGUMENT", "shortcut id must be a non-empty string");
+    }
+    if (!declaredIds.has(id)) {
+      throw createApiError(
+        "INVALID_ARGUMENT",
+        `shortcut id is not declared in meta.shortcuts: ${id}`,
+      );
     }
     if (typeof handler !== "function") {
       throw createApiError("INVALID_ARGUMENT", "shortcut handler must be a function");

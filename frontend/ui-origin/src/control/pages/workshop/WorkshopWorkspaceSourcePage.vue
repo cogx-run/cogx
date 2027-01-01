@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // CogX 工坊 → 工作区私有源：只读插件卡片列表，提供启动、终止、打开工作区主窗与独立打开 Dock 栏。
 
+import { setNotice } from "@src/control/toast";
 import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { loadPluginModelsBundle } from "@src/ui/plugin-model";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -21,7 +21,6 @@ const props = defineProps<{ workspaceId: string }>();
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
-const notice = useToastNotice();
 const plugins = ref<PluginViewModel[]>([]);
 const search = ref("");
 const loading = ref(true);
@@ -47,7 +46,7 @@ async function refresh(): Promise<void> {
     plugins.value = bundle.models;
     await runSearch(search.value.trim());
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     loading.value = false;
   }
@@ -74,7 +73,7 @@ watch(search, (value) => {
   searchTimer = setTimeout(() => {
     searchTimer = null;
     void runSearch(value.trim()).catch((error: unknown) => {
-      notice.value = errorMessage(error);
+      setNotice(errorMessage(error));
     });
   }, 180);
 });
@@ -93,7 +92,7 @@ async function launch(plugin: PluginViewModel): Promise<void> {
     });
     await refresh();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busyId.value = null;
   }
@@ -108,7 +107,7 @@ async function terminate(plugin: PluginViewModel): Promise<void> {
     await api.plugin.close({ workspace_id: props.workspaceId, plugin_id: plugin.plugin_id });
     await refresh();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busyId.value = null;
   }
@@ -118,7 +117,7 @@ async function openMainWindow(): Promise<void> {
   try {
     await api.workspace.open({ workspace_id: props.workspaceId });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 
@@ -131,7 +130,7 @@ async function openDockWindow(): Promise<void> {
       dock: { ...result, detached: true },
     });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 

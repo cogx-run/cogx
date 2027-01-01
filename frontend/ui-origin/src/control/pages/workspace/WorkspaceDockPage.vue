@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 工作区 → 插件坞：形态设置、分类标签（默认分类固定 + 自定义分类增删与拖拽排序）与条目卡片筛选/拖拽排序/分类与隐藏设置。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { DockCategory } from "@cogx/shared/types/DockCategory";
@@ -12,7 +13,6 @@ import { useControlStore } from "@src/control/context";
 import { fetchLaunchers } from "@src/ui/launcher-data";
 import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import {
   DEFAULT_DOCK_CATEGORY_IDS,
   buildAllDockEntries,
@@ -77,7 +77,6 @@ const pendingDeleteCategory = ref<DockCategory | null>(null);
 const draggedCategoryId = ref<string | null>(null);
 const draggedEntryKey = ref<string | null>(null);
 const hiddenDialogOpen = ref(false);
-const toast = useToastNotice();
 
 const { busy, run } = usePageNotice();
 
@@ -214,7 +213,7 @@ async function loadLaunchers(): Promise<void> {
     const result = await fetchLaunchers(api, { autoScan: true });
     launchers.value = result.items;
   } catch (error) {
-    toast.value = errorMessage(error);
+    setNotice(errorMessage(error));
   }
 }
 

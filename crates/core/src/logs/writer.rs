@@ -141,7 +141,9 @@ impl JsonlLogger {
         {
             Ok(handle) => Some(handle),
             Err(error) => {
-                eprintln!("[cogx] failed to spawn log writer thread: {error}");
+                eprintln!(
+                    "[cogx][log] failed to spawn log writer thread; all logs will be dropped for this run: {error}"
+                );
                 None
             }
         };

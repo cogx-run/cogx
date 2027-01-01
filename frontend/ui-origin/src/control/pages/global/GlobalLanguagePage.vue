@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // 全局管理 → 界面语言：以卡片展示具体语言选项，切换后立即同步窗口、托盘与插件。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { UiLanguage } from "@cogx/shared/types/UiLanguage";
 import { errorMessage } from "@cogx/ui-api";
 import { switchLanguage } from "@src/i18n/host-language";
 import { useControlStore } from "@src/control/context";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, currentLanguage } from "@src/i18n";
 import { Card, CardContent } from "@src/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@src/components/ui/radio-group";
@@ -16,7 +16,6 @@ import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
-const notice = useToastNotice();
 const switching = ref(false);
 
 const current = computed<UiLanguage>(() => currentLanguage.value);
@@ -27,11 +26,10 @@ async function choose(language: UiLanguage): Promise<void> {
     return;
   }
   switching.value = true;
-  notice.value = null;
   try {
     await switchLanguage(store.client, language);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     switching.value = false;
   }

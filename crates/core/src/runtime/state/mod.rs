@@ -49,7 +49,6 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use crate::runtime::actor::CoreHandle;
 use crate::runtime::actor::WeakCoreHandle;
@@ -229,27 +228,10 @@ impl CoreRuntime {
         guard.as_ref().and_then(|weak| weak.upgrade())
     }
 
-    /// 安排一项延迟任务进入 Core 线程队列；未接入 Core 线程时忽略。
-    pub fn schedule_after<F>(&self, delay: Duration, job: F)
-    where
-        F: FnOnce(&mut CoreRuntime) + Send + 'static,
-    {
-        let Some(handle) = self.self_handle() else {
-            return;
-        };
-        let _ = handle.schedule_after(delay, job);
-    }
-
     /// 只读访问内存令牌表：统一处理锁中毒，Web 服务层不直接接触互斥锁。
     pub fn with_tokens<R>(&self, f: impl FnOnce(&TokenTable) -> R) -> R {
         let guard = crate::lock_recover(&self.tokens);
         f(&guard)
-    }
-
-    /// 可变访问内存令牌表：供连接登记、就绪切换与令牌状态更新使用。
-    pub fn with_tokens_mut<R>(&self, f: impl FnOnce(&mut TokenTable) -> R) -> R {
-        let mut guard = crate::lock_recover(&self.tokens);
-        f(&mut guard)
     }
 
     /// 页面连接服务。

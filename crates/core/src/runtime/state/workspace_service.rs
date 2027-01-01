@@ -1,4 +1,4 @@
-//! 工作区状态服务：统一持有工作区登记表、已打开运行时与数据统计缓存。
+//! 工作区状态服务：统一持有工作区登记表与已打开运行时。
 //!
 //! 锁的创建、获取与中毒恢复都收口在这里；业务层通过方法或访问器取得的守卫读写，不直接接触 Mutex / RwLock。
 
@@ -11,7 +11,6 @@ use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
 
 use crate::WorkspaceRegistry;
-use crate::contract::WorkspaceDataView;
 use crate::contract::WorkspaceId;
 
 use crate::lock_recover;
@@ -34,8 +33,6 @@ pub struct WorkspaceService {
     registry: Mutex<WorkspaceRegistry>,
     /// 已打开工作区的运行时；键为工作区短 ID。
     runtimes: RwLock<HashMap<WorkspaceId, Arc<WorkspaceRuntime>>>,
-    /// 数据管理磁盘统计缓存；按工作区保存最近一次异步统计结果。
-    data_cache: RwLock<HashMap<WorkspaceId, WorkspaceDataView>>,
     /// 主窗未就绪阶段：Deferred 仅加载运行时，Opening 正在等待窗口层创建或聚焦主窗。
     window_phases: Mutex<HashMap<WorkspaceId, WorkspaceWindowPhase>>,
 }
@@ -46,7 +43,6 @@ impl WorkspaceService {
         Self {
             registry: Mutex::new(registry),
             runtimes: RwLock::new(HashMap::new()),
-            data_cache: RwLock::new(HashMap::new()),
             window_phases: Mutex::new(HashMap::new()),
         }
     }
@@ -66,12 +62,6 @@ impl WorkspaceService {
         &self,
     ) -> RwLockWriteGuard<'_, HashMap<WorkspaceId, Arc<WorkspaceRuntime>>> {
         write_recover(&self.runtimes)
-    }
-
-    /// 缓存指定工作区最近一次数据统计结果，供后续查询直接复用。
-    pub fn cache_data_report(&self, workspace_id: &WorkspaceId, report: WorkspaceDataView) {
-        let mut cache = write_recover(&self.data_cache);
-        cache.insert(workspace_id.clone(), report);
     }
 
     /// 标记工作区仅加载了运行时、主窗尚未打开；已处于 Opening 时不降级。

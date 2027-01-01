@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 工作区 → 主题管理：给当前工作区选择主题，克隆全局/内置主题为私有主题，删除私有主题。
 
+import { setNotice } from "@src/control/toast";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ThemeScheduleConfig } from "@cogx/shared/types/ThemeScheduleConfig";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import { errorMessage } from "@cogx/ui-api";
-import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { useControlStore } from "@src/control/context";
 import { isThemeCompatible } from "@src/ui/theme-model";
 import { Button } from "@src/components/ui/button";
@@ -29,7 +29,6 @@ const {
 } = store;
 
 const activeUi = computed(() => settings.value?.ui ?? "");
-const notice = useToastNotice();
 const busy = ref(false);
 const readingId = ref<string | null>(null);
 const pendingDelete = ref<ThemeView | null>(null);
@@ -45,7 +44,6 @@ function isCompatible(theme: ThemeView): boolean {
 }
 
 async function refresh(): Promise<void> {
-  notice.value = null;
   await Promise.all([store.refreshThemes(), store.refreshSettings()]);
 }
 
@@ -61,12 +59,11 @@ async function chooseTheme(themeId: string): Promise<void> {
     }
   }
   busy.value = true;
-  notice.value = null;
   try {
     await api.theme.select({ workspace_id: workspaceId, theme: themeId });
     await store.refreshWorkspaces(workspaceId);
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busy.value = false;
   }
@@ -78,12 +75,11 @@ async function cloneTheme(theme: ThemeView): Promise<void> {
     return;
   }
   busy.value = true;
-  notice.value = null;
   try {
     await api.theme.clone({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await refresh();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busy.value = false;
   }
@@ -104,13 +100,12 @@ async function confirmDelete(): Promise<void> {
     return;
   }
   busy.value = true;
-  notice.value = null;
   try {
     await api.theme.delete({ workspace_id: workspaceId, theme_id: theme.theme_id });
     await store.refreshWorkspaces(workspaceId);
     await refresh();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     busy.value = false;
   }
@@ -123,7 +118,6 @@ async function showReadme(themeId: string, title: string): Promise<void> {
     return;
   }
   readingId.value = themeId;
-  notice.value = null;
   try {
     await api.view.open_detail({
       workspace_id: workspaceId,
@@ -132,7 +126,7 @@ async function showReadme(themeId: string, title: string): Promise<void> {
       title,
     });
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
   } finally {
     readingId.value = null;
   }

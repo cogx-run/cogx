@@ -39,7 +39,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-const { notice } = usePageNotice();
+const { setNotice } = usePageNotice();
 
 function replaceItem(plugin: RunningPluginView): void {
   const next = running.value.slice();
@@ -110,7 +110,7 @@ async function pushAppearance(
           }
         }
       } catch (error) {
-        notice.value = errorMessage(error);
+        setNotice(errorMessage(error));
         pendingPatches.delete(plugin.plugin_id);
         await refresh();
         break;
@@ -159,7 +159,7 @@ async function runPluginAction(
   try {
     await operation();
   } catch (error) {
-    notice.value = errorMessage(error);
+    setNotice(errorMessage(error));
     await refresh();
   } finally {
     pendingPluginId.value = null;
