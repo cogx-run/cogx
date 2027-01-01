@@ -196,6 +196,28 @@ describe("宿主 UI 样式守卫", () => {
     }
   });
 
+  test("Checkbox 只使用 model-value 受控绑定", () => {
+    const files: string[] = [];
+    collectSourceFiles(SRC_ROOT, files);
+    const failures: string[] = [];
+    for (const file of files) {
+      if (!file.endsWith(".vue")) {
+        continue;
+      }
+      const text = readFileSync(file, "utf8");
+      for (const match of text.matchAll(/<Checkbox\b[\s\S]*?\/?>/g)) {
+        const tag = match[0];
+        // Reka UI 的 CheckboxRoot 只认 modelValue / update:modelValue，checked 与 update:checked 会被静默忽略。
+        if (/[\s:@](?:checked|update:checked)=/.test(tag)) {
+          failures.push(
+            `${file}: Checkbox 不支持 checked，请改用 :model-value / @update:model-value`,
+          );
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
   test("宿主 UI 不使用 dark: 变体", () => {
     const files: string[] = [];
     collectSourceFiles(SRC_ROOT, files, true);

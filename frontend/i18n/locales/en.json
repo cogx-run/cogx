@@ -957,9 +957,6 @@
     "bootFailed": "CogX split preset failed to start: {message}"
   },
   "dockUi": {
-    "more": "More",
-    "allPlugins": "All entries",
-    "close": "Close",
     "windowTitle": "Plugin Dock · {name}",
     "pin": "Pin on Top",
     "unpin": "Unpin",
@@ -972,7 +969,7 @@
     "tagInPreset": "Preset: {name}",
     "tagModeWallpaper": "Wallpaper",
     "discover": "Discover plugins",
-    "collapsed": "Collapsed",
+    "categoryTabs": "Dock categories",
     "categoryPlugin": "Plugins",
     "categoryWeblet": "Weblet",
     "categoryPreset": "Split Presets",

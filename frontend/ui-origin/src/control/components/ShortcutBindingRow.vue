@@ -62,9 +62,11 @@ function onEnabledChange(enabled: boolean): void {
         </span>
       </Button>
       <span class="cogx-shortcut-row__enabled inline-flex shrink-0 items-center gap-1.5 text-xs">
-        <span @click.stop>
-          <Checkbox :checked="binding.enabled" @update:checked="onEnabledChange($event === true)" />
-        </span>
+        <Checkbox
+          :model-value="binding.enabled"
+          :aria-label="t('shortcuts.enabled')"
+          @update:model-value="onEnabledChange($event === true)"
+        />
         <span
           class="cursor-pointer text-muted-foreground select-none"
           @click="onEnabledChange(!binding.enabled)"

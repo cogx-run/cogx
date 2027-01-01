@@ -70,7 +70,7 @@ impl DockStore {
     }
 }
 
-// 统一清洗整份配置：排序项、隐藏项、分类、顺序、归属与折叠集合。
+// 统一清洗整份配置：排序项、隐藏项、分类、顺序与归属。
 fn sanitize_config(mut config: DockConfig) -> DockConfig {
     config.items = sanitize_items(config.items);
     config.hidden = sanitize_items(config.hidden);
@@ -82,7 +82,6 @@ fn sanitize_config(mut config: DockConfig) -> DockConfig {
         .collect();
     config.category_order = sanitize_category_order(config.category_order, &custom_ids);
     config.assignments = sanitize_assignments(config.assignments, &custom_ids);
-    config.collapsed = sanitize_collapsed(config.collapsed, &custom_ids);
     config
 }
 
@@ -203,20 +202,6 @@ fn sanitize_assignments(
             continue;
         }
         result.push(assignment);
-    }
-    result
-}
-
-// 折叠集合清洗：只保留默认分类与自定义分类标识并去重。
-fn sanitize_collapsed(collapsed: Vec<String>, custom_ids: &[String]) -> Vec<String> {
-    let mut result: Vec<String> = Vec::new();
-    for id in collapsed {
-        let known = DOCK_DEFAULT_CATEGORY_IDS.contains(&id.as_str())
-            || custom_ids.iter().any(|custom| custom == &id);
-        if !known || result.contains(&id) {
-            continue;
-        }
-        result.push(id);
     }
     result
 }

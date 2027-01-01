@@ -9,7 +9,6 @@ import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
-import { withDockCategoryCollapsed } from "@src/ui/dock-model";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import {
   closeWorkspacePlugin,
@@ -230,20 +229,6 @@ async function selectLauncher(launcher: LauncherView): Promise<void> {
   }
 }
 
-// 切换分类折叠状态并落盘，与主窗插件坞保持同步。
-async function toggleCategory(categoryId: string, collapsed: boolean): Promise<void> {
-  const next = withDockCategoryCollapsed(dock.value, categoryId, collapsed);
-  try {
-    const result = await props.client.api.dock.save({
-      workspace_id: props.workspaceId,
-      dock: next,
-    });
-    dock.value = result;
-  } catch (error) {
-    notice.value = errorMessage(error);
-  }
-}
-
 async function saveOrder(items: DockItem[]): Promise<void> {
   if (reordering.value) {
     return;
@@ -357,7 +342,6 @@ onBeforeUnmount(() => {
           @select-plugin="selectPlugin"
           @select-preset="selectPreset"
           @select-launcher="selectLauncher"
-          @toggle-category="toggleCategory"
           @reorder="saveOrder"
           @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"

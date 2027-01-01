@@ -3,6 +3,7 @@
 use cogx_core::MonitorRect;
 use cogx_core::contract::MainWindowState;
 
+use super::centered_window_position;
 use super::logical_monitor_rect;
 use super::physical_to_logical;
 use super::restore_main_window_state;
@@ -44,6 +45,26 @@ fn converts_physical_geometry_to_logical() {
             width: 1920.0,
             height: 1080.0,
         })
+    );
+}
+
+// 覆盖：窗口在负坐标或正坐标工作区内居中；超大窗口收回工作区左上角，不产生负偏移。
+#[test]
+fn centers_window_in_work_area() {
+    // 1920×1080 主屏、任务栏 40px，窗口 1000×700：左右各留 460，上下按 1040 高度居中。
+    assert_eq!(
+        centered_window_position((0, 0), (1920, 1040), (1000, 700)),
+        (460, 170)
+    );
+    // 主屏位于副屏右侧时工作区原点为负，居中坐标仍需保持在工作区内。
+    assert_eq!(
+        centered_window_position((-1920, 0), (1920, 1040), (1000, 700)),
+        (-1460, 170)
+    );
+    // 窗口比工作区大时贴工作区左上角。
+    assert_eq!(
+        centered_window_position((0, 0), (800, 600), (1000, 700)),
+        (0, 0)
     );
 }
 

@@ -1,4 +1,4 @@
-// 插件坞交互组合式函数：条目构建与分组、分类折叠、选择与拖拽排序，主窗侧栏与独立窗口共用。
+// 插件坞交互组合式函数：条目构建、非空分类标签切换、条目选择与拖拽排序，主窗侧栏与独立窗口共用。
 
 import { computed, ref } from "vue";
 import type { ComputedRef, Ref } from "vue";
@@ -12,8 +12,8 @@ import {
   buildDockEntries,
   buildDockItemsAfterReorder,
   groupDockEntries,
-  isDockCategoryCollapsed,
   reorderDockEntries,
+  resolveActiveDockGroup,
   sameDockCategory,
 } from "@src/ui/dock-model";
 import type { DockEntry, DockGroup } from "@src/ui/dock-model";
@@ -27,7 +27,6 @@ export interface DockInteractionOptions {
   selectPlugin: (plugin: PluginViewModel) => void;
   selectPreset: (preset: PresetView) => void;
   selectLauncher: (launcher: LauncherView) => void;
-  toggleCategory: (categoryId: string, collapsed: boolean) => void;
   reorder: (items: DockItem[]) => void;
   beforeSelect?: () => void;
 }
@@ -36,17 +35,20 @@ export interface DockInteractionOptions {
 export interface DockInteractions {
   entries: ComputedRef<DockEntry[]>;
   groups: ComputedRef<DockGroup[]>;
+  activeGroup: ComputedRef<DockGroup | null>;
+  activeEntries: ComputedRef<DockEntry[]>;
   categoryLabel: (categoryId: string) => string;
-  isCategoryCollapsed: (categoryId: string) => boolean;
-  toggleCategory: (categoryId: string) => void;
+  isActiveCategory: (categoryId: string) => boolean;
+  selectCategory: (categoryId: string) => void;
   selectEntry: (entry: DockEntry) => void;
   onDragStart: (entry: DockEntry, event: DragEvent) => void;
   onDrop: (entry: DockEntry, event: DragEvent) => void;
 }
 
-/// 创建插件坞交互：拖拽状态保存在闭包内，条目与分组随传入数据响应式更新。
+/// 创建插件坞交互：分类标签选中状态只保存在当前组件实例内，分类为空或消失时自动回退到首个非空分类。
 export function useDockInteractions(options: DockInteractionOptions): DockInteractions {
   const draggedKey: Ref<string | null> = ref(null);
+  const activeCategoryId: Ref<string | null> = ref(null);
   const entries = computed(() =>
     buildDockEntries(
       options.plugins(),
@@ -57,17 +59,19 @@ export function useDockInteractions(options: DockInteractionOptions): DockIntera
     ),
   );
   const groups = computed(() => groupDockEntries(entries.value, options.dock()));
+  const activeGroup = computed(() => resolveActiveDockGroup(groups.value, activeCategoryId.value));
+  const activeEntries = computed(() => activeGroup.value?.entries ?? []);
 
   function categoryLabel(categoryId: string): string {
     return dockCategoryLabel(options.dock(), categoryId);
   }
 
-  function isCategoryCollapsed(categoryId: string): boolean {
-    return isDockCategoryCollapsed(options.dock(), categoryId);
+  function isActiveCategory(categoryId: string): boolean {
+    return activeGroup.value?.categoryId === categoryId;
   }
 
-  function toggleCategory(categoryId: string): void {
-    options.toggleCategory(categoryId, !isCategoryCollapsed(categoryId));
+  function selectCategory(categoryId: string): void {
+    activeCategoryId.value = categoryId;
   }
 
   function selectEntry(entry: DockEntry): void {
@@ -118,9 +122,11 @@ export function useDockInteractions(options: DockInteractionOptions): DockIntera
   return {
     entries,
     groups,
+    activeGroup,
+    activeEntries,
     categoryLabel,
-    isCategoryCollapsed,
-    toggleCategory,
+    isActiveCategory,
+    selectCategory,
     selectEntry,
     onDragStart,
     onDrop,

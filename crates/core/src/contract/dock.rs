@@ -93,8 +93,6 @@ pub struct DockConfig {
     pub category_order: Vec<String>,
     /// 条目的自定义分类归属（单选独占）：命中时条目只属于该自定义分类，否则按类型归入默认分类。
     pub assignments: Vec<DockItemCategory>,
-    /// 插件坞中已折叠的分类标签标识。
-    pub collapsed: Vec<String>,
 }
 
 impl Default for DockConfig {
@@ -109,7 +107,6 @@ impl Default for DockConfig {
             categories: Vec::new(),
             category_order: default_dock_category_order(),
             assignments: Vec::new(),
-            collapsed: Vec::new(),
         }
     }
 }

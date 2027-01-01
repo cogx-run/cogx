@@ -227,7 +227,7 @@ export function sameDockCategory(config: DockConfig, left: DockEntry, right: Doc
   return dockEntryEffectiveCategory(config, left) === dockEntryEffectiveCategory(config, right);
 }
 
-/// 插件坞分组：按分类标签顺序分组，空分类不输出；隐藏条目不出现在插件坞。
+/// 分类标签去重排序后的条目分组：只含非空分类，按 category_order 排列，隐藏条目不出现在任何分组。
 export function groupDockEntries(entries: DockEntry[], config: DockConfig): DockGroup[] {
   const visible = entries.filter((entry) => !isDockEntryHidden(config, entry));
   const groups: DockGroup[] = [];
@@ -243,24 +243,16 @@ export function groupDockEntries(entries: DockEntry[], config: DockConfig): Dock
   return groups;
 }
 
-/// 分类是否处于折叠状态。
-export function isDockCategoryCollapsed(config: DockConfig, categoryId: string): boolean {
-  return config.collapsed.includes(categoryId);
-}
-
-/// 切换分类折叠状态，返回新的插件坞配置。
-export function withDockCategoryCollapsed(
-  config: DockConfig,
-  categoryId: string,
-  collapsed: boolean,
-): DockConfig {
-  const next = new Set(config.collapsed);
-  if (collapsed) {
-    next.add(categoryId);
-  } else {
-    next.delete(categoryId);
+/// 解析当前激活的分类分组：选中分类仍在非空分组中则保持，否则回退到第一个非空分组；没有分组返回 null。
+export function resolveActiveDockGroup(
+  groups: DockGroup[],
+  activeCategoryId: string | null,
+): DockGroup | null {
+  const found = groups.find((group) => group.categoryId === activeCategoryId);
+  if (found !== undefined) {
+    return found;
   }
-  return { ...config, collapsed: Array.from(next) };
+  return groups[0] ?? null;
 }
 
 /// 设置条目的分类归属（单选独占）：null 清除自定义归属回到默认分类，否则移入指定的自定义分类。
@@ -301,14 +293,13 @@ export function withDockCategoryAdded(config: DockConfig, category: DockCategory
   };
 }
 
-/// 删除自定义分类：同步清理该分类的归属、顺序与折叠状态。
+/// 删除自定义分类：同步清理该分类的归属与顺序。
 export function withDockCategoryRemoved(config: DockConfig, categoryId: string): DockConfig {
   return {
     ...config,
     categories: config.categories.filter((category) => category.category_id !== categoryId),
     category_order: config.category_order.filter((id) => id !== categoryId),
     assignments: config.assignments.filter((assignment) => assignment.category_id !== categoryId),
-    collapsed: config.collapsed.filter((id) => id !== categoryId),
   };
 }
 

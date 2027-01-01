@@ -20,7 +20,6 @@ import {
 } from "@phosphor-icons/vue";
 import { createWorkspaceStore } from "@src/data/workspace-store";
 import { t } from "@src/i18n";
-import { withDockCategoryCollapsed } from "@src/ui/dock-model";
 import { findPluginById, findPresetById } from "@src/ui/lookup";
 import { pushPresetFocusId } from "@src/pages/workspace/active-view";
 import {
@@ -194,20 +193,6 @@ async function handleSelectLauncher(launcher: LauncherView): Promise<void> {
   notice.value = null;
   try {
     await props.client.api.launcher.launch({ launcher_id: launcher.launcher_id });
-  } catch (error) {
-    reportError(error);
-  }
-}
-
-// 切换插件坞分类折叠状态并落盘，折叠状态在窗口间同步。
-async function handleToggleCategory(categoryId: string, collapsed: boolean): Promise<void> {
-  const next = withDockCategoryCollapsed(dockConfig.value, categoryId, collapsed);
-  try {
-    const result = await props.client.api.dock.save({
-      workspace_id: props.workspaceId,
-      dock: next,
-    });
-    dockConfig.value = result;
   } catch (error) {
     reportError(error);
   }
@@ -656,7 +641,6 @@ onBeforeUnmount(() => {
           @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
           @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
           @select-launcher="handleSelectLauncher"
-          @toggle-category="handleToggleCategory"
           @reorder="saveDockItems"
           @open-plugin-detail="handleOpenPluginDetail"
           @run-plugin-mode="handleRunPluginMode"
@@ -703,11 +687,9 @@ onBeforeUnmount(() => {
               :active-plugin-id="activePluginId"
               :active-preset-id="activePresetId"
               :ready="ready"
-              layout="grid"
               @select-plugin="(plugin: PluginViewModel) => chooseDockPlugin(plugin, closeOverlay)"
               @select-preset="(preset: PresetView) => chooseDockPreset(preset, closeOverlay)"
               @select-launcher="handleSelectLauncher"
-              @toggle-category="handleToggleCategory"
               @reorder="saveDockItems"
               @open-plugin-detail="handleOpenPluginDetail"
               @run-plugin-mode="handleRunPluginMode"

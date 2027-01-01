@@ -957,9 +957,6 @@
     "bootFailed": "CogX 分屏预设启动失败：{message}"
   },
   "dockUi": {
-    "more": "更多",
-    "allPlugins": "全部入口",
-    "close": "关闭",
     "windowTitle": "插件坞 · {name}",
     "pin": "置顶",
     "unpin": "取消置顶",
@@ -972,7 +969,7 @@
     "tagInPreset": "预设：{name}",
     "tagModeWallpaper": "壁纸模式",
     "discover": "发现插件",
-    "collapsed": "已收起",
+    "categoryTabs": "插件坞分类",
     "categoryPlugin": "插件",
     "categoryWeblet": "Weblet",
     "categoryPreset": "分屏预设",

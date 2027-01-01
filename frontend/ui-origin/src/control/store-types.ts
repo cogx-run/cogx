@@ -102,5 +102,4 @@ export const EMPTY_DOCK: DockConfig = {
   categories: [],
   category_order: ["plugin", "weblet", "preset", "launcher"],
   assignments: [],
-  collapsed: [],
 };

@@ -152,8 +152,8 @@ onBeforeUnmount(() => {
         >
           <span class="mt-0.5" @click.stop>
             <Checkbox
-              :checked="modelValue.includes(event.id)"
-              @update:checked="toggle(event.id, $event === true)"
+              :model-value="modelValue.includes(event.id)"
+              @update:model-value="toggle(event.id, $event === true)"
             />
           </span>
           <span class="min-w-0 flex-1">
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
           @click="toggle(id, false)"
         >
           <span class="mt-0.5" @click.stop>
-            <Checkbox :checked="true" @update:checked="toggle(id, false)" />
+            <Checkbox :model-value="true" @update:model-value="toggle(id, $event === true)" />
           </span>
           <span class="min-w-0 flex-1 truncate text-muted-foreground">
             {{ t("shortcuts.unavailableEvent", { id: unavailableLabel(id) }) }}

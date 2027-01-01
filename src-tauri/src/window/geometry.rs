@@ -53,6 +53,23 @@ pub(super) fn logical_monitor_rect(
     })
 }
 
+/// 计算窗口在指定工作区内的居中物理坐标（窗口中心与工作区中心重合）。
+///
+/// 窗口比工作区大时结果会小于工作区原点，此时收回工作区左上角，避免出现负偏移。
+pub(super) fn centered_window_position(
+    area_position: (i32, i32),
+    area_size: (u32, u32),
+    window_size: (u32, u32),
+) -> (i32, i32) {
+    let area_x = i64::from(area_position.0);
+    let area_y = i64::from(area_position.1);
+    let centered_x = area_x + (i64::from(area_size.0) - i64::from(window_size.0)) / 2;
+    let centered_y = area_y + (i64::from(area_size.1) - i64::from(window_size.1)) / 2;
+    let x = i32::try_from(centered_x.max(area_x)).unwrap_or(i32::MAX);
+    let y = i32::try_from(centered_y.max(area_y)).unwrap_or(i32::MAX);
+    (x, y)
+}
+
 /// 恢复前校验主窗状态：数值非法或完全不与任何显示器相交时返回 None（使用默认尺寸居中）。
 pub(super) fn restore_main_window_state(
     state: &MainWindowState,

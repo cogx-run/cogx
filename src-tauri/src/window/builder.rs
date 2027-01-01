@@ -2,6 +2,9 @@
 
 use cogx_core::contract::MainWindowState;
 use tauri::AppHandle;
+use tauri::PhysicalPosition;
+use tauri::Position;
+use tauri::WebviewWindow;
 
 /// 独立 Dock 窗口外观参数：系统标题栏与透明背景。
 #[derive(Debug, Clone, Copy)]
@@ -76,10 +79,17 @@ pub(crate) fn build_host_window(
                 .position(state.x, state.y);
         }
         None => {
-            builder = builder.inner_size(options.width, options.height);
+            // 居中窗先隐藏创建，定位完成后再显示，避免先在系统默认位置闪一下。
+            builder = builder
+                .inner_size(options.width, options.height)
+                .visible(false);
         }
     }
     let window = builder.build()?;
+    if options.placement.is_none() {
+        center_on_primary_monitor(app, &window);
+        let _ = window.show();
+    }
     if options.dock.is_none() {
         crate::platform::window::apply_host_window_corners(&window);
     }
@@ -90,4 +100,21 @@ pub(crate) fn build_host_window(
     }
     let _ = window.set_focus();
     Ok(window)
+}
+
+// 无恢复状态时把窗口居中到主显示器工作区：不指定坐标时系统会按自身规则落点，多屏下会漂到副屏。
+fn center_on_primary_monitor(app: &AppHandle, window: &WebviewWindow) {
+    let Ok(Some(monitor)) = app.primary_monitor() else {
+        return;
+    };
+    let Ok(size) = window.outer_size() else {
+        return;
+    };
+    let area = monitor.work_area();
+    let (x, y) = super::geometry::centered_window_position(
+        (area.position.x, area.position.y),
+        (area.size.width, area.size.height),
+        (size.width, size.height),
+    );
+    let _ = window.set_position(Position::Physical(PhysicalPosition::new(x, y)));
 }

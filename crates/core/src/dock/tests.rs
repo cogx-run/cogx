@@ -60,7 +60,7 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
     assert_eq!(store.config().items[0].id, "local.demo");
     assert_eq!(store.config().items[1].id, "p-00");
     assert_eq!(store.config().items[2].kind, DockItemKind::Launcher);
-    // 旧配置缺少分类字段时补齐默认分类顺序，旧数据里的 hidden 分类标识被丢弃。
+    // 旧配置缺少分类字段时补齐默认分类顺序，旧数据里的 hidden 分类标识与 collapsed 字段被忽略。
     assert_eq!(
         store.config().category_order,
         vec![
@@ -70,7 +70,6 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
             "launcher".to_string(),
         ]
     );
-    assert_eq!(store.config().collapsed, vec!["preset".to_string()]);
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
@@ -141,12 +140,6 @@ fn saves_sanitized_config_and_round_trips() -> anyhow::Result<()> {
                 category_id: "custom.missing".to_string(),
             },
         ],
-        collapsed: vec![
-            "preset".to_string(),
-            "custom.game".to_string(),
-            "custom.missing".to_string(),
-            "preset".to_string(),
-        ],
     })?;
     assert_eq!(saved.items.len(), 3);
     assert_eq!(saved.hidden.len(), 1);
@@ -170,10 +163,6 @@ fn saves_sanitized_config_and_round_trips() -> anyhow::Result<()> {
     );
     assert_eq!(saved.assignments.len(), 1);
     assert_eq!(saved.assignments[0].category_id, "custom.game");
-    assert_eq!(
-        saved.collapsed,
-        vec!["preset".to_string(), "custom.game".to_string()]
-    );
     let reloaded = DockStore::load(path);
     assert_eq!(reloaded.config(), &saved);
     assert_eq!(serde_json::to_string(&DockEdge::Bottom)?, "\"bottom\"");

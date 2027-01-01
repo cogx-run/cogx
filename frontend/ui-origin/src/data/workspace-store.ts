@@ -53,7 +53,6 @@ export function emptyDockConfig(detached = false): DockConfig {
     categories: [],
     category_order: ["plugin", "weblet", "preset", "launcher"],
     assignments: [],
-    collapsed: [],
   };
 }
 

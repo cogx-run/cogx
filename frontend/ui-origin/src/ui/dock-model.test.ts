@@ -14,9 +14,9 @@ import {
   groupDockEntries,
   reorderCategoryOrder,
   reorderDockEntries,
+  resolveActiveDockGroup,
   sameDockCategory,
   withDockCategoryAdded,
-  withDockCategoryCollapsed,
   withDockCategoryRemoved,
   withDockEntryCategory,
   withDockEntryHidden,
@@ -34,7 +34,6 @@ function makeDock(overrides: Partial<DockConfig> = {}): DockConfig {
     categories: [],
     category_order: ["plugin", "weblet", "preset", "launcher"],
     assignments: [],
-    collapsed: [],
     ...overrides,
   };
 }
@@ -201,8 +200,8 @@ describe("dock-model", () => {
     expect(filterDockEntriesByCategory(entries, "hidden", config)).toEqual([]);
   });
 
-  // 覆盖：分类归属单选独占且可清除回默认分类，隐藏为独立开关；折叠状态写入配置。
-  test("withDockEntryCategory, withDockEntryHidden and withDockCategoryCollapsed update config", () => {
+  // 覆盖：分类归属单选独占且可清除回默认分类，隐藏为独立开关，删除分类同步清理归属与顺序。
+  test("withDockEntryCategory, withDockEntryHidden and withDockCategoryRemoved update config", () => {
     const entries = buildAllDockEntries([makePlugin("local.a", { title: "A" })], [], [], []);
     const entry = entries[0]!;
     let config = withDockCategoryAdded(makeDock(), {
@@ -227,13 +226,26 @@ describe("dock-model", () => {
     expect(dockEntryEffectiveCategory(config, entry)).toBe("plugin");
     config = withDockEntryHidden(config, entry, false);
     expect(config.hidden).toHaveLength(0);
-    config = withDockCategoryCollapsed(config, "plugin", true);
-    expect(config.collapsed).toEqual(["plugin"]);
-    config = withDockCategoryCollapsed(config, "plugin", false);
-    expect(config.collapsed).toEqual([]);
     config = withDockCategoryRemoved(config, "custom.work");
     expect(config.categories).toHaveLength(0);
     expect(dockCategoryOrder(config)).toEqual(["plugin", "weblet", "preset", "launcher"]);
+  });
+
+  // 覆盖：激活分类仍存在时保持选中，分类消失或未选择时回退到第一个非空分类，没有分组返回 null。
+  test("resolveActiveDockGroup keeps selection and falls back to first non-empty group", () => {
+    const plugins = [
+      makePlugin("local.a", { title: "A" }),
+      makePlugin("local.web", { title: "W", is_weblet: true }),
+    ];
+    const config = makeDock({ category_order: ["plugin", "weblet", "preset", "launcher"] });
+    const entries = buildDockEntries(plugins, [], [], []);
+    const groups = groupDockEntries(entries, config);
+    expect(groups.map((group) => group.categoryId)).toEqual(["plugin", "weblet"]);
+    expect(resolveActiveDockGroup(groups, "weblet")?.categoryId).toBe("weblet");
+    expect(resolveActiveDockGroup(groups, null)?.categoryId).toBe("plugin");
+    // 选中分类下条目被隐藏后该分类不再非空，回退到第一个非空分类。
+    expect(resolveActiveDockGroup(groups, "preset")?.categoryId).toBe("plugin");
+    expect(resolveActiveDockGroup([], "plugin")).toBeNull();
   });
 
   // 覆盖：分类标签拖拽排序与非法输入处理。

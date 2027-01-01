@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// 独立插件坞窗口专属玻璃卡片网格：按分类标签分组折叠，大图标、名称与状态标签，支持拖拽排序与右键启动/关闭。
+// 独立插件坞窗口玻璃卡片网格：顶部分类标签横向排列，点击切换下方卡片列表，支持拖拽排序与右键启动/关闭。
 
-import { PhCaretDown } from "@phosphor-icons/vue";
 import type { DockConfig } from "@cogx/shared/types/DockConfig";
 import type { DockItem } from "@cogx/shared/types/DockItem";
 import type { LauncherView } from "@cogx/shared/types/LauncherView";
@@ -29,7 +28,6 @@ const emit = defineEmits<{
   "select-preset": [preset: PresetView];
   "select-launcher": [launcher: LauncherView];
   reorder: [items: DockItem[]];
-  "toggle-category": [categoryId: string, collapsed: boolean];
   "open-plugin-detail": [plugin: PluginViewModel];
   "run-plugin-mode": [plugin: PluginViewModel, mode: "dock" | "solo" | "wallpaper"];
   "stop-plugin": [plugin: PluginViewModel];
@@ -39,13 +37,14 @@ const emit = defineEmits<{
   discover: [];
 }>();
 
-// 分类分组、折叠与拖拽排序复用插件坞公共交互。
+// 非空分类标签、当前选中分类与拖拽排序复用插件坞公共交互。
 const {
   entries,
   groups,
+  activeEntries,
   categoryLabel,
-  isCategoryCollapsed,
-  toggleCategory,
+  isActiveCategory,
+  selectCategory,
   selectEntry,
   onDragStart,
   onDrop,
@@ -57,7 +56,6 @@ const {
   selectPlugin: (plugin) => emit("select-plugin", plugin),
   selectPreset: (preset) => emit("select-preset", preset),
   selectLauncher: (launcher) => emit("select-launcher", launcher),
-  toggleCategory: (categoryId, collapsed) => emit("toggle-category", categoryId, collapsed),
   reorder: (items) => emit("reorder", items),
 });
 
@@ -77,93 +75,81 @@ function presetNameFor(entry: DockEntry): string | null {
 
 <template>
   <div
-    class="cogx-dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto px-3 py-3"
+    class="cogx-dock-window-grid h-full w-full overflow-x-hidden overflow-y-auto"
     data-cogx-dock-grid
   >
     <div
-      v-for="group in groups"
-      :key="group.categoryId"
-      class="cogx-dock-window-grid__group"
-      :class="{ 'cogx-dock-window-grid__group--collapsed': isCategoryCollapsed(group.categoryId) }"
-      :data-dock-category="group.categoryId"
+      v-if="groups.length > 0"
+      class="cogx-dock-window-grid__tabs"
+      role="tablist"
+      :aria-label="t('dockUi.categoryTabs')"
     >
       <button
+        v-for="group in groups"
+        :key="group.categoryId"
         type="button"
-        class="cogx-dock-window-grid__group-header"
-        :aria-expanded="!isCategoryCollapsed(group.categoryId)"
+        role="tab"
+        class="cogx-dock-window-grid__tab"
+        :class="{ 'cogx-dock-window-grid__tab--active': isActiveCategory(group.categoryId) }"
+        :aria-selected="isActiveCategory(group.categoryId)"
         :title="categoryLabel(group.categoryId)"
-        @click="toggleCategory(group.categoryId)"
+        :data-dock-category="group.categoryId"
+        @click="selectCategory(group.categoryId)"
       >
-        <span class="cogx-dock-window-grid__group-toggle" aria-hidden="true">
-          <PhCaretDown
-            class="cogx-dock-window-grid__group-caret size-3.5 shrink-0 transition-transform"
-            :class="{ '-rotate-90': isCategoryCollapsed(group.categoryId) }"
-          />
-        </span>
-        <span class="cogx-dock-window-grid__group-title truncate">{{
+        <span class="cogx-dock-window-grid__tab-label truncate">{{
           categoryLabel(group.categoryId)
         }}</span>
-        <span
-          v-if="isCategoryCollapsed(group.categoryId)"
-          class="cogx-dock-window-grid__group-state"
-        >
-          {{ t("dockUi.collapsed") }}
-        </span>
-        <span class="cogx-dock-window-grid__group-count">{{ group.entries.length }}</span>
       </button>
-      <div
-        v-show="!isCategoryCollapsed(group.categoryId)"
-        class="cogx-dock-window-grid__group-entries"
-      >
-        <template v-for="entry in group.entries" :key="`${group.categoryId}:${entry.key}`">
-          <ContextMenu v-if="entry.kind === 'plugin'">
-            <ContextMenuTrigger as-child>
-              <DockCard
-                :entry="entry"
-                :active="false"
-                :running="entry.plugin.running"
-                :preset-name="presetNameFor(entry)"
-                @select="selectEntry(entry)"
-                @drag-start="onDragStart(entry, $event)"
-                @drop="onDrop(entry, $event)"
-              />
-            </ContextMenuTrigger>
-            <DockContextMenu
-              :plugin="entry.plugin"
-              @detail="emit('open-plugin-detail', entry.plugin)"
-              @run-mode="(mode) => emit('run-plugin-mode', entry.plugin, mode)"
-              @stop-plugin="emit('stop-plugin', entry.plugin)"
+    </div>
+    <div v-if="activeEntries.length > 0" class="cogx-dock-window-grid__entries" role="tabpanel">
+      <template v-for="entry in activeEntries" :key="entry.key">
+        <ContextMenu v-if="entry.kind === 'plugin'">
+          <ContextMenuTrigger as-child>
+            <DockCard
+              :entry="entry"
+              :active="false"
+              :running="entry.plugin.running"
+              :preset-name="presetNameFor(entry)"
+              @select="selectEntry(entry)"
+              @drag-start="onDragStart(entry, $event)"
+              @drop="onDrop(entry, $event)"
             />
-          </ContextMenu>
-          <ContextMenu v-else-if="entry.kind === 'preset'">
-            <ContextMenuTrigger as-child>
-              <DockCard
-                :entry="entry"
-                :active="false"
-                :running="entry.preset.running"
-                @select="selectEntry(entry)"
-                @drag-start="onDragStart(entry, $event)"
-                @drop="onDrop(entry, $event)"
-              />
-            </ContextMenuTrigger>
-            <DockPresetContextMenu
-              :preset="entry.preset"
-              @detail="emit('open-preset-detail', entry.preset)"
-              @run-mode="(mode) => emit('run-preset-mode', entry.preset, mode)"
-              @stop-preset="emit('stop-preset', entry.preset)"
-            />
-          </ContextMenu>
-          <DockCard
-            v-else
-            :entry="entry"
-            :active="false"
-            :running="false"
-            @select="selectEntry(entry)"
-            @drag-start="onDragStart(entry, $event)"
-            @drop="onDrop(entry, $event)"
+          </ContextMenuTrigger>
+          <DockContextMenu
+            :plugin="entry.plugin"
+            @detail="emit('open-plugin-detail', entry.plugin)"
+            @run-mode="(mode) => emit('run-plugin-mode', entry.plugin, mode)"
+            @stop-plugin="emit('stop-plugin', entry.plugin)"
           />
-        </template>
-      </div>
+        </ContextMenu>
+        <ContextMenu v-else-if="entry.kind === 'preset'">
+          <ContextMenuTrigger as-child>
+            <DockCard
+              :entry="entry"
+              :active="false"
+              :running="entry.preset.running"
+              @select="selectEntry(entry)"
+              @drag-start="onDragStart(entry, $event)"
+              @drop="onDrop(entry, $event)"
+            />
+          </ContextMenuTrigger>
+          <DockPresetContextMenu
+            :preset="entry.preset"
+            @detail="emit('open-preset-detail', entry.preset)"
+            @run-mode="(mode) => emit('run-preset-mode', entry.preset, mode)"
+            @stop-preset="emit('stop-preset', entry.preset)"
+          />
+        </ContextMenu>
+        <DockCard
+          v-else
+          :entry="entry"
+          :active="false"
+          :running="false"
+          @select="selectEntry(entry)"
+          @drag-start="onDragStart(entry, $event)"
+          @drop="onDrop(entry, $event)"
+        />
+      </template>
     </div>
     <Button
       v-if="props.ready !== false && entries.length === 0"
