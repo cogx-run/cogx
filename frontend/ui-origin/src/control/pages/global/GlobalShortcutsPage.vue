@@ -1,18 +1,19 @@
 <script setup lang="ts">
-// 全局管理 → 界面 → 快捷键管理：编辑全局与应用内快捷键绑定行，录制组合键并保存生效。
+// 全局管理 → 界面 → 快捷键管理：编辑全局与应用内快捷键绑定行，通过录制弹窗捕获组合键并保存生效。
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
 import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
 import type { ShortcutListResult } from "@cogx/shared/types/ShortcutListResult";
 import { errorMessage } from "@cogx/ui-api";
-import { acceleratorFromEvent, formatAccelerator, isMacPlatform } from "@cogx/shared/accelerator";
+import { formatAccelerator } from "@cogx/shared/accelerator";
 import { useControlStore } from "@src/control/context";
 import { useToastNotice } from "@src/control/composables/useToastNotice";
 import { Button } from "@src/components/ui/button";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 import ShortcutBindingRow from "@src/control/components/ShortcutBindingRow.vue";
+import ShortcutRecordDialog from "@src/control/components/ShortcutRecordDialog.vue";
 
 type ScopeKey = "global" | "in_app";
 
@@ -31,6 +32,7 @@ const draftGlobal = ref<ShortcutBinding[]>([]);
 const draftInApp = ref<ShortcutBinding[]>([]);
 const loading = ref(true);
 const saving = ref(false);
+// 当前正在通过录制弹窗编辑的绑定行；null 表示弹窗关闭。
 const recording = ref<RecordingTarget | null>(null);
 
 const globalEvents = computed<ShortcutEventView[]>(
@@ -47,6 +49,39 @@ const conflictByAccelerator = computed(() => {
     map.set(conflict.accelerator, conflict.reason);
   }
   return map;
+});
+
+// 当前录制弹窗对应的绑定行；弹窗关闭或行已删除时为 null。
+const recordingRow = computed<ShortcutBinding | null>(() => {
+  const target = recording.value;
+  if (target === null) {
+    return null;
+  }
+  return rowsOf(target.scope)[target.index] ?? null;
+});
+
+// 录制作用域文案：展示在弹窗顶部说明正在编辑全局还是应用内快捷键。
+const recordingScopeLabel = computed(() =>
+  recording.value?.scope === "in_app" ? t("shortcuts.inAppTitle") : t("shortcuts.globalTitle"),
+);
+
+// 录制行已选事件的标题列表，供弹窗展示上下文。
+const recordingEventLabels = computed<string[]>(() => {
+  const row = recordingRow.value;
+  if (row === null || recording.value === null) {
+    return [];
+  }
+  const events = eventsOf(recording.value.scope);
+  const labels: string[] = [];
+  for (const id of row.events) {
+    const found = events.find((event) => event.id === id);
+    if (found === undefined) {
+      labels.push(t("shortcuts.unavailableEvent", { id }));
+    } else {
+      labels.push(eventLabel(found));
+    }
+  }
+  return labels;
 });
 
 // 把宿主返回结果同步到页面草稿。
@@ -70,6 +105,19 @@ async function load(): Promise<void> {
 // 当前作用域的草稿行数组。
 function rowsOf(scope: ScopeKey): ShortcutBinding[] {
   return scope === "global" ? draftGlobal.value : draftInApp.value;
+}
+
+// 当前作用域可选事件目录。
+function eventsOf(scope: ScopeKey): ShortcutEventView[] {
+  return scope === "global" ? globalEvents.value : inAppEvents.value;
+}
+
+// 事件标题：宿主与工作区事件按 id 查字典，插件事件直接用声明标题。
+function eventLabel(event: ShortcutEventView): string {
+  if (event.plugin_id !== null) {
+    return event.title;
+  }
+  return t(`shortcuts.events.${event.id.replaceAll(".", "_")}`, event.title);
 }
 
 function addRow(scope: ScopeKey): void {
@@ -96,7 +144,7 @@ function recommendedText(scope: ScopeKey, row: ShortcutBinding): string | null {
 
 // 事件推荐值：取当前作用域目录中该行第一个带推荐键事件的原始推荐键。
 function recommendedFor(scope: ScopeKey, row: ShortcutBinding): string | null {
-  const events = scope === "global" ? globalEvents.value : inAppEvents.value;
+  const events = eventsOf(scope);
   for (const id of row.events) {
     const found = events.find((event) => event.id === id);
     if (found?.recommended != null) {
@@ -106,45 +154,37 @@ function recommendedFor(scope: ScopeKey, row: ShortcutBinding): string | null {
   return null;
 }
 
-function isRecording(scope: ScopeKey, index: number): boolean {
-  return recording.value?.scope === scope && recording.value.index === index;
-}
-
+// 打开录制弹窗，针对指定作用域与行号。
 function startRecording(scope: ScopeKey, index: number): void {
   recording.value = { scope, index };
 }
 
-// 录制期间捕获组合键：Esc 取消，Backspace/Delete 清除，其余可识别组合写入当前行。
-function onRecordKeydown(event: KeyboardEvent): void {
+// 关闭录制弹窗并放弃本次输入。
+function cancelRecording(): void {
+  recording.value = null;
+}
+
+// 弹窗确定：把录制到的组合键写入当前行草稿并关闭弹窗。
+function confirmRecording(accelerator: string): void {
   const target = recording.value;
-  if (target === null) {
-    return;
+  if (target !== null) {
+    const row = rowsOf(target.scope)[target.index];
+    if (row !== undefined) {
+      updateRow(target.scope, target.index, { ...row, accelerator });
+    }
   }
-  if (event.key === "Escape") {
-    event.preventDefault();
-    event.stopPropagation();
-    recording.value = null;
-    return;
+  recording.value = null;
+}
+
+// 弹窗清除：清空当前行的组合键并关闭弹窗。
+function clearRecording(): void {
+  const target = recording.value;
+  if (target !== null) {
+    const row = rowsOf(target.scope)[target.index];
+    if (row !== undefined) {
+      updateRow(target.scope, target.index, { ...row, accelerator: "" });
+    }
   }
-  const row = rowsOf(target.scope)[target.index];
-  if (row === undefined) {
-    recording.value = null;
-    return;
-  }
-  if (event.key === "Backspace" || event.key === "Delete") {
-    event.preventDefault();
-    event.stopPropagation();
-    row.accelerator = "";
-    recording.value = null;
-    return;
-  }
-  const accelerator = acceleratorFromEvent(event, isMacPlatform());
-  if (accelerator === null) {
-    return;
-  }
-  event.preventDefault();
-  event.stopPropagation();
-  row.accelerator = accelerator;
   recording.value = null;
 }
 
@@ -189,12 +229,10 @@ const pushDisposer = store.client.onPush("shortcut.changed", (data) => {
 });
 
 onMounted(() => {
-  window.addEventListener("keydown", onRecordKeydown, true);
   void load();
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onRecordKeydown, true);
   pushDisposer();
 });
 </script>
@@ -235,12 +273,11 @@ onBeforeUnmount(() => {
         :events="globalEvents"
         :binding="row"
         :recommended="recommendedText('global', row)"
-        :recording="isRecording('global', index)"
         :conflict-reason="
           row.accelerator.length > 0 ? (conflictByAccelerator.get(row.accelerator) ?? null) : null
         "
         @update:binding="updateRow('global', index, $event)"
-        @start-record="startRecording('global', index)"
+        @open-recorder="startRecording('global', index)"
         @remove="removeRow('global', index)"
       />
     </SectionCard>
@@ -264,12 +301,21 @@ onBeforeUnmount(() => {
         :events="inAppEvents"
         :binding="row"
         :recommended="recommendedText('in_app', row)"
-        :recording="isRecording('in_app', index)"
         :conflict-reason="null"
         @update:binding="updateRow('in_app', index, $event)"
-        @start-record="startRecording('in_app', index)"
+        @open-recorder="startRecording('in_app', index)"
         @remove="removeRow('in_app', index)"
       />
     </SectionCard>
+
+    <ShortcutRecordDialog
+      :open="recording !== null"
+      :scope-label="recordingScopeLabel"
+      :current="recordingRow?.accelerator ?? ''"
+      :event-labels="recordingEventLabels"
+      @cancel="cancelRecording"
+      @confirm="confirmRecording"
+      @clear="clearRecording"
+    />
   </PageShell>
 </template>

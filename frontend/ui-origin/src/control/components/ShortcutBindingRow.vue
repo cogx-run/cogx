@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// 单行快捷键绑定：事件多选 + 组合键录制按钮 + 删除按钮，全局与应用内两组共用。
+// 单行快捷键绑定：事件多选 + 组合键录制按钮 + 启用勾选框 + 删除按钮，全局与应用内两组共用。
+import { computed } from "vue";
 import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
 import type { ShortcutEventView } from "@cogx/shared/types/ShortcutEventView";
 import { formatAccelerator } from "@cogx/shared/accelerator";
@@ -12,17 +13,24 @@ const props = defineProps<{
   events: ShortcutEventView[];
   binding: ShortcutBinding;
   recommended: string | null;
-  recording: boolean;
   conflictReason: string | null;
 }>();
 
 const emit = defineEmits<{
   "update:binding": [value: ShortcutBinding];
-  "start-record": [];
+  "open-recorder": [];
   remove: [];
 }>();
 
 const { t } = useI18n();
+
+// 录制按钮显示文本：已绑定显示组合键，未绑定显示推荐值占位或录制提示。
+const recorderText = computed(() => {
+  if (props.binding.accelerator.length > 0) {
+    return formatAccelerator(props.binding.accelerator);
+  }
+  return props.recommended ?? t("shortcuts.recordShortcut");
+});
 
 // 事件选择变化时合并回整行绑定，保留组合键与启用状态。
 function onEventsChange(events: string[]): void {
@@ -46,19 +54,19 @@ function onEnabledChange(enabled: boolean): void {
       />
       <Button
         type="button"
-        :variant="recording ? 'default' : 'outline'"
+        variant="outline"
         size="sm"
         bem="cogx-shortcut-row__recorder"
-        class="h-9 w-52 shrink-0 justify-center px-2 text-xs"
-        :class="recording ? 'border-primary bg-primary/10 text-primary' : ''"
-        @click="emit('start-record')"
+        class="h-9 w-52 min-w-0 shrink-0 justify-center overflow-hidden px-2 text-xs"
+        :title="recorderText"
+        :aria-label="t('shortcuts.recordShortcut')"
+        @click="emit('open-recorder')"
       >
-        <span v-if="recording">{{ t("shortcuts.recording") }}</span>
-        <span v-else-if="binding.accelerator.length > 0">{{
-          formatAccelerator(binding.accelerator)
-        }}</span>
-        <span v-else class="text-muted-foreground">
-          {{ recommended ?? t("shortcuts.recordShortcut") }}
+        <span
+          class="cogx-shortcut-row__recorder-text min-w-0 truncate"
+          :class="binding.accelerator.length > 0 ? '' : 'text-muted-foreground'"
+        >
+          {{ recorderText }}
         </span>
       </Button>
       <span class="cogx-shortcut-row__enabled inline-flex shrink-0 items-center gap-1.5 text-xs">
