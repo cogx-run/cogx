@@ -29,8 +29,28 @@ pub const MAX_BINDINGS_PER_SCOPE: usize = 64;
 /// 组合键文本最大长度。
 pub const MAX_ACCELERATOR_LEN: usize = 48;
 
-/// 系统保留组合（归一化后的形式）：保存时直接拒绝。
-const RESERVED_ACCELERATORS: [&str; 6] = [
+/// 快捷键平台语义：非 macOS 上 `Mod` 与 `Ctrl` 指向同一个物理修饰键（Control）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShortcutPlatform {
+    /// macOS：`Mod` 为 Command，`Ctrl` 为 Control，两者是不同按键。
+    MacOs,
+    /// 其它平台：`Mod` 与 `Ctrl` 都映射为 Control。
+    Other,
+}
+
+impl ShortcutPlatform {
+    /// 当前运行平台，由编译目标决定；与前端 `isMacPlatform()` 的判定保持一致。
+    pub fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// 系统保留组合（macOS，归一化形式）：保存时直接拒绝。
+const RESERVED_ACCELERATORS_MACOS: [&str; 6] = [
     "Mod+Tab",
     "Alt+Tab",
     "Mod+Space",
@@ -38,6 +58,47 @@ const RESERVED_ACCELERATORS: [&str; 6] = [
     "Alt+F4",
     "Ctrl+Alt+Delete",
 ];
+
+/// 系统保留组合（非 macOS）：`Mod+Tab` 即 Ctrl+Tab，是应用内默认快捷键，不在此列。
+const RESERVED_ACCELERATORS_OTHER: [&str; 5] =
+    ["Alt+Tab", "Mod+Space", "Mod+L", "Alt+F4", "Ctrl+Alt+Delete"];
+
+// 按平台取保留组合列表。
+fn reserved_accelerators(platform: ShortcutPlatform) -> &'static [&'static str] {
+    match platform {
+        ShortcutPlatform::MacOs => &RESERVED_ACCELERATORS_MACOS,
+        ShortcutPlatform::Other => &RESERVED_ACCELERATORS_OTHER,
+    }
+}
+
+// 平台等价键：非 macOS 把 Ctrl 折算成 Mod，使同键组合在重复与保留判定中一致；
+// 同一组合键在非 macOS 同时写 Mod 与 Ctrl 视为非法（同一物理键重复出现）。
+fn platform_equivalent_key(
+    normalized: &str,
+    platform: ShortcutPlatform,
+) -> Result<String, ShortcutError> {
+    if platform == ShortcutPlatform::MacOs {
+        return Ok(normalized.to_string());
+    }
+    let parts: Vec<&str> = normalized.split('+').collect();
+    let Some((key, modifiers)) = parts.split_last() else {
+        return Err(ShortcutError::Invalid("accelerator is empty".to_string()));
+    };
+    let has_mod = modifiers.contains(&"Mod");
+    let has_ctrl = modifiers.contains(&"Ctrl");
+    if has_mod && has_ctrl {
+        return Err(ShortcutError::Invalid(
+            "Mod and Ctrl are the same modifier on this platform".to_string(),
+        ));
+    }
+    let mut tokens: Vec<String> = Vec::with_capacity(parts.len());
+    for modifier in modifiers {
+        let mapped = if *modifier == "Ctrl" { "Mod" } else { modifier };
+        tokens.push(mapped.to_string());
+    }
+    tokens.push((*key).to_string());
+    Ok(tokens.join("+"))
+}
 
 /// 快捷键校验失败原因：`code()` 供界面按错误码查字典，`message()` 保留英文诊断细节给日志。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,7 +251,6 @@ pub fn static_event_views() -> Vec<ShortcutEventView> {
             recommended: spec.recommended.map(str::to_string),
             plugin_id: None,
             plugin_name: None,
-            available: true,
         })
         .collect()
 }
@@ -362,7 +422,17 @@ pub fn normalize_accelerator(raw: &str) -> Result<String, ShortcutError> {
 
 /// 按作用域校验并归一化组合键：返回可持久化的规范文本。
 pub fn validate_accelerator(raw: &str, scope: ShortcutScope) -> Result<String, ShortcutError> {
+    validate_accelerator_for(raw, scope, ShortcutPlatform::current())
+}
+
+// 按指定平台语义校验组合键；保存仍返回原始规范文本，平台折算只用于判定。
+fn validate_accelerator_for(
+    raw: &str,
+    scope: ShortcutScope,
+    platform: ShortcutPlatform,
+) -> Result<String, ShortcutError> {
     let normalized = normalize_accelerator(raw)?;
+    let canonical = platform_equivalent_key(&normalized, platform)?;
     let parts: Vec<&str> = normalized.split('+').collect();
     let modifier_count = parts.len().saturating_sub(1);
     let key = parts.last().copied().unwrap_or_default();
@@ -376,7 +446,10 @@ pub fn validate_accelerator(raw: &str, scope: ShortcutScope) -> Result<String, S
             "shortcut requires at least one modifier or a function key".to_string(),
         ));
     }
-    if RESERVED_ACCELERATORS.contains(&normalized.as_str()) {
+    let reserved = reserved_accelerators(platform)
+        .iter()
+        .any(|item| platform_equivalent_key(item, platform).is_ok_and(|value| value == canonical));
+    if reserved {
         return Err(ShortcutError::Reserved(format!(
             "system reserved shortcut is not allowed: {normalized}"
         )));
@@ -390,6 +463,16 @@ pub fn validate_bindings(
     bindings: Vec<ShortcutBinding>,
     allowed_events: &HashSet<String>,
 ) -> Result<Vec<ShortcutBinding>, ShortcutError> {
+    validate_bindings_for(scope, bindings, allowed_events, ShortcutPlatform::current())
+}
+
+// 按指定平台语义校验整组绑定：重复判定使用平台等价键，非 macOS 上 Mod+X 与 Ctrl+X 视为同一组合。
+fn validate_bindings_for(
+    scope: ShortcutScope,
+    bindings: Vec<ShortcutBinding>,
+    allowed_events: &HashSet<String>,
+    platform: ShortcutPlatform,
+) -> Result<Vec<ShortcutBinding>, ShortcutError> {
     if bindings.len() > MAX_BINDINGS_PER_SCOPE {
         return Err(ShortcutError::LimitExceeded(format!(
             "at most {MAX_BINDINGS_PER_SCOPE} bindings are allowed per group"
@@ -398,8 +481,9 @@ pub fn validate_bindings(
     let mut seen: HashSet<String> = HashSet::new();
     let mut output: Vec<ShortcutBinding> = Vec::with_capacity(bindings.len());
     for binding in bindings {
-        let accelerator = validate_accelerator(&binding.accelerator, scope)?;
-        if !seen.insert(accelerator.clone()) {
+        let accelerator = validate_accelerator_for(&binding.accelerator, scope, platform)?;
+        let canonical = platform_equivalent_key(&accelerator, platform)?;
+        if !seen.insert(canonical) {
             return Err(ShortcutError::Duplicate(format!(
                 "duplicate shortcut: {accelerator}"
             )));

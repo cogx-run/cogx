@@ -189,7 +189,7 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
         throw createApiError("DISCONNECTED", "transport disposed");
       }
       opened = true;
-      for (const callback of onOpenCallbacks) {
+      for (const callback of onOpenCallbacks.slice()) {
         try {
           callback();
         } catch (error) {
@@ -247,8 +247,14 @@ export function createIpcTransport(options: IpcTransportOptions): PluginTranspor
     );
   }
 
-  function addOnOpen(callback: () => void): void {
+  function addOnOpen(callback: () => void): () => void {
     onOpenCallbacks.push(callback);
+    return () => {
+      const index = onOpenCallbacks.indexOf(callback);
+      if (index !== -1) {
+        onOpenCallbacks.splice(index, 1);
+      }
+    };
   }
 
   function setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void {

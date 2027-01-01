@@ -74,12 +74,13 @@ impl CoreRuntime {
         self.event_sink.broadcast_plugin_event(self, event, data);
     }
 
-    /// 通知宿主前端当前工作区的插件状态有变化。
+    /// 通知宿主前端当前工作区的插件状态有变化，并请求窗口层重同步全局快捷键。
     pub fn notify_plugins_changed(&self, workspace_id: &crate::contract::WorkspaceId) {
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_PLUGINS_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
+        self.request_window(WindowRequest::SyncShortcuts);
     }
 
     /// 通知宿主前端当前工作区的分屏预设状态有变化。

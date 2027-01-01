@@ -36,7 +36,9 @@ function createFakeTransport(): { transport: PluginTransport; sent: SentRequest[
     async requestWithPayloadBinary<T = JsonValue>() {
       return { result: { ok: true } as unknown as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, sent };
@@ -171,7 +173,9 @@ describe("插件侧内部监听器", () => {
       requestWithPayloadBinary() {
         return Promise.reject(createApiError("DISCONNECTED", "lost"));
       },
-      addOnOpen() {},
+      addOnOpen() {
+        return () => {};
+      },
       setPushHandler() {},
     };
     const runtime = createInternalRuntime({

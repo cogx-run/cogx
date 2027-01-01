@@ -53,7 +53,9 @@ function createFakeTransport(options?: { failMethod?: string }): {
     }> {
       return { result: {} as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport: transport as PluginTransport, calls };

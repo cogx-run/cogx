@@ -46,7 +46,9 @@ function createRecordingTransport(called: Set<string>): PluginTransport {
       record(method);
       return { result: { ok: true, status: 200, headers: {} } as unknown as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler(_handler: (frame: PushFrame, payload: ArrayBuffer | null) => void) {},
   };
 }

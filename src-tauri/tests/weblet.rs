@@ -135,7 +135,12 @@ async fn weblet_opens_solo_request_and_reads_local_files() -> anyhow::Result<()>
     // Weblet 不参与拖拽区，拖拽区请求被忽略
     let dragging = request(&mut ws, 4, &token, "internal.start_dragging", json!({})).await?;
     assert_eq!(dragging["ok"], true);
-    assert!(windows.try_recv().is_err());
+    while let Ok(request) = windows.try_recv() {
+        assert!(
+            matches!(request, WindowRequest::SyncShortcuts),
+            "unexpected window request: {request:?}"
+        );
+    }
 
     // Weblet 不提供窗口控制
     let window_state = request(&mut ws, 5, &token, "window.state", json!({})).await?;

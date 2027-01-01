@@ -6,27 +6,20 @@ import type { HostClient } from "@cogx/ui-api";
 import type { ShortcutBinding } from "@cogx/shared/types/ShortcutBinding";
 import type { ShortcutListResult } from "@cogx/shared/types/ShortcutListResult";
 import { acceleratorMatchesEvent, isMacPlatform } from "@cogx/shared/accelerator";
+import { isEditableTarget } from "@cogx/shared/editable-target";
 
 /// 快捷键处理器表：键为事件标识（如 workspace.tab.next），值为当前窗口的动作。
 export type HotkeyHandlers = Record<string, () => void>;
 
-// 判断事件目标是否位于输入或可编辑区域：快捷键在这些区域不生效。
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (target === null || !(target instanceof HTMLElement)) {
+// 判断快捷键目标是否应跳过：可编辑区域、模态弹窗或显式标记忽略的元素。
+export function isBlockedTarget(target: EventTarget | null): boolean {
+  if (isEditableTarget(target)) {
+    return true;
+  }
+  if (target === null || typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
     return false;
   }
-  if (target.isContentEditable) {
-    return true;
-  }
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
-    return true;
-  }
-  return (
-    target.closest(
-      '[contenteditable="true"], [role="dialog"], [role="alertdialog"], [data-hotkey-ignore]',
-    ) !== null
-  );
+  return target.closest('[role="dialog"], [role="alertdialog"], [data-hotkey-ignore]') !== null;
 }
 
 /// 注册当前窗口的应用内快捷键：挂载时拉取绑定表并监听 keydown，卸载时清理。
@@ -49,7 +42,7 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
   const disposePush = client.onPush("shortcut.changed", (result) => {
     apply(result);
   });
-  client.onOpen(() => {
+  const disposeOpen = client.onOpen(() => {
     void load();
   });
 
@@ -57,7 +50,7 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
     if (event.defaultPrevented || event.isComposing || event.repeat) {
       return;
     }
-    if (isEditableTarget(event.target)) {
+    if (isBlockedTarget(event.target)) {
       return;
     }
     // 模态弹窗打开时不让窗口快捷键穿透到页面。
@@ -97,6 +90,7 @@ export function useHotkeys(client: HostClient, handlers: HotkeyHandlers) {
   onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown, true);
     disposePush();
+    disposeOpen();
   });
 
   return { bindings, reload: load };

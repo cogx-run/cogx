@@ -50,7 +50,9 @@ function createFakeTransport(
     ): Promise<{ result: T; payload: ArrayBuffer | null }> {
       return { result: {} as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, calls };

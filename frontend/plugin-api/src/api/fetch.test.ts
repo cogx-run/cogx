@@ -52,7 +52,9 @@ function createFakeTransport(responder: () => { result: JsonValue; payload: Arra
       const response = responder();
       return { result: response.result as T, payload: response.payload };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, calls };
@@ -210,7 +212,9 @@ describe("createFetch 出网请求", () => {
       }> {
         return { result: {} as T, payload: null };
       },
-      addOnOpen() {},
+      addOnOpen() {
+        return () => {};
+      },
       setPushHandler() {},
     };
     const fetchFn = createFetch(transport, { baseHref: PAGE_URL });

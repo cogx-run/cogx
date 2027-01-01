@@ -35,7 +35,9 @@ function createFakeTransport(
   const transport: PluginTransport = {
     start(): void {},
     dispose(): void {},
-    addOnOpen(): void {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler(): void {},
     async request<T = JsonValue>(method: string, params: JsonValue): Promise<T> {
       requests.push({ method, params });

@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use anyhow::Context;
+
 use cogx_tauri::window::WindowRequest;
 use serde_json::json;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -88,9 +90,14 @@ pub async fn wait_for_window_request<F>(
 where
     F: FnMut(&WindowRequest) -> bool,
 {
-    for _ in 0..12 {
+    let mut matched = 0;
+    while matched < 12 {
         match tokio::time::timeout(Duration::from_millis(500), receiver.recv()).await {
             Ok(Some(request)) => {
+                if matches!(request, WindowRequest::SyncShortcuts) {
+                    continue;
+                }
+                matched += 1;
                 if predicate(&request) {
                     return Ok(Some(request));
                 }
@@ -99,4 +106,17 @@ where
         }
     }
     Ok(None)
+}
+
+/// 读取下一条业务窗口请求，跳过快捷键重同步请求（SyncShortcuts 由窗口层单独处理）。
+pub async fn recv_window_request(
+    receiver: &mut UnboundedReceiver<WindowRequest>,
+) -> anyhow::Result<WindowRequest> {
+    loop {
+        let request = receiver.recv().await.context("window request")?;
+        if matches!(request, WindowRequest::SyncShortcuts) {
+            continue;
+        }
+        return Ok(request);
+    }
 }

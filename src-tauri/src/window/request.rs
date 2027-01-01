@@ -358,6 +358,12 @@ pub fn handle_window_request(app: &AppHandle, request: WindowRequest) {
         WindowRequest::CloseWallpaper { window_label } => {
             super::wallpaper::close_wallpaper_window(app, &window_label);
         }
+        WindowRequest::SyncShortcuts => {
+            crate::shortcut::sync_global_shortcuts(app);
+            if let Some(context) = app.try_state::<WindowContext>() {
+                crate::shortcut::broadcast_shortcut_changed(&context.server);
+            }
+        }
         WindowRequest::CloseHostWindow { window_label } => {
             close_window_by_label(app, &window_label);
         }

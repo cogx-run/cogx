@@ -66,8 +66,6 @@ pub struct ShortcutEventView {
     pub plugin_id: Option<PluginId>,
     /// 声明该事件的插件展示名；宿主与工作区事件为空。
     pub plugin_name: Option<String>,
-    /// 事件当前是否可用；插件未加载时对应目录项不出现，已保存的绑定行由前端标记不可用。
-    pub available: bool,
 }
 
 /// 全局快捷键运行时冲突：保存合法但系统注册失败（被占用或平台不支持）。

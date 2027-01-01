@@ -244,6 +244,8 @@ pub enum WindowRequest {
         /// 壁纸窗口标签（按显示器固定）。
         window_label: String,
     },
+    /// 插件可用事件变化后重新同步全局快捷键：只注册仍可用事件的绑定行并推送最新列表。
+    SyncShortcuts,
 }
 
 /// 壁纸窗口目标：普通插件页或分屏预设宿主页。

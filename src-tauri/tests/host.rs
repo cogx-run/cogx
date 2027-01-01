@@ -8,6 +8,7 @@ use common::connect_ws;
 use common::fetch_plugin_token;
 use common::http_request;
 use common::recv_json;
+use common::recv_window_request;
 use common::request;
 use serde_json::json;
 use std::fs;
@@ -46,7 +47,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     .await?;
     assert_eq!(opened["ok"], true);
     assert_eq!(opened["data"]["open"], true);
-    let window_request = windows.recv().await.context("open window request")?;
+    let window_request = recv_window_request(&mut windows).await?;
     assert_eq!(
         window_request,
         WindowRequest::OpenWorkspace {
@@ -84,7 +85,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     assert_eq!(rejected["error"]["code"], "NOT_SUPPORTED");
     assert!(rejected["error"].get("action_url").is_none());
     // 唤醒失败时弹宿主通知窗说明原因
-    let wake_failure = windows.recv().await.context("wake failure notification")?;
+    let wake_failure = recv_window_request(&mut windows).await?;
     match wake_failure {
         WindowRequest::OpenNotification {
             title,
@@ -246,7 +247,7 @@ async fn host_api_controls_plugin_lifecycle_and_persists_storage() -> anyhow::Re
     )
     .await?;
     assert_eq!(closed_workspace["data"]["open"], false);
-    let window_request = windows.recv().await.context("close window request")?;
+    let window_request = recv_window_request(&mut windows).await?;
     assert_eq!(
         window_request,
         WindowRequest::CloseWorkspace {
@@ -305,7 +306,7 @@ async fn host_api_registers_and_opens_workspace() -> anyhow::Result<()> {
     .await?;
     assert_eq!(opened["ok"], true);
     assert_eq!(opened["data"]["open"], true);
-    let window_request = windows.recv().await.context("open window request")?;
+    let window_request = recv_window_request(&mut windows).await?;
     match window_request {
         WindowRequest::OpenWorkspace { workspace_id, name } => {
             assert_eq!(workspace_id.as_str(), "w-01");

@@ -18,17 +18,93 @@ fn normalizes_accelerator_modifiers_and_keys() {
     assert!(normalize_accelerator("Ctrl+Ctrl+A").is_err());
 }
 
-// 作用域校验：全局必须带修饰键，保留组合与非法键拒绝，应用内允许功能键。
+// 作用域校验：全局必须带修饰键，保留组合与非法键拒绝，应用内允许功能键；保留列表按平台区分。
 #[test]
 fn validates_accelerator_by_scope_and_reserved_list() {
     assert!(validate_accelerator("Ctrl+Alt+T", ShortcutScope::Global).is_ok());
     assert!(validate_accelerator("K", ShortcutScope::Global).is_err());
-    assert!(validate_accelerator("Mod+Tab", ShortcutScope::Global).is_err());
+    assert!(
+        validate_accelerator_for("Mod+Tab", ShortcutScope::Global, ShortcutPlatform::MacOs)
+            .is_err()
+    );
+    assert!(
+        validate_accelerator_for("Mod+Tab", ShortcutScope::Global, ShortcutPlatform::Other).is_ok()
+    );
+    assert!(
+        validate_accelerator_for("Ctrl+Tab", ShortcutScope::Global, ShortcutPlatform::Other)
+            .is_ok()
+    );
     assert_eq!(
         validate_accelerator("F5", ShortcutScope::InApp).unwrap(),
         "F5"
     );
     assert!(validate_accelerator("K", ShortcutScope::InApp).is_err());
+}
+
+// 平台语义：非 macOS 上 Mod 与 Ctrl 是同一物理键，禁止同一组合键混写、同组重复绑定；
+// macOS 上两者不同，可各自绑定；系统保留组合也按平台判定（Ctrl+Tab 默认键在非 macOS 可用）。
+#[test]
+fn folds_mod_and_ctrl_on_non_macos() {
+    assert!(
+        validate_accelerator_for("Mod+Ctrl+A", ShortcutScope::Global, ShortcutPlatform::MacOs)
+            .is_ok()
+    );
+    assert_eq!(
+        validate_accelerator_for("Mod+Ctrl+A", ShortcutScope::Global, ShortcutPlatform::Other)
+            .unwrap_err()
+            .code(),
+        ErrorCode::ShortcutInvalid
+    );
+
+    let mod_row = ShortcutBinding {
+        accelerator: "Mod+A".to_string(),
+        events: vec!["host.control.open".to_string()],
+        enabled: true,
+    };
+    let ctrl_row = ShortcutBinding {
+        accelerator: "Ctrl+A".to_string(),
+        events: vec!["host.control.open".to_string()],
+        enabled: true,
+    };
+    let mut allowed: HashSet<String> = HashSet::new();
+    allowed.insert("host.control.open".to_string());
+    let rows = vec![mod_row.clone(), ctrl_row.clone()];
+    assert_eq!(
+        validate_bindings_for(
+            ShortcutScope::Global,
+            rows.clone(),
+            &allowed,
+            ShortcutPlatform::Other
+        )
+        .unwrap_err()
+        .code(),
+        ErrorCode::ShortcutDuplicate
+    );
+    assert!(
+        validate_bindings_for(
+            ShortcutScope::Global,
+            rows,
+            &allowed,
+            ShortcutPlatform::MacOs
+        )
+        .is_ok()
+    );
+
+    // 非 macOS 保留组合 Ctrl+Alt+Delete 按 Mod+Alt+Delete 归一后命中；Ctrl+Tab 不命中。
+    assert!(
+        validate_accelerator_for(
+            "Ctrl+Alt+Delete",
+            ShortcutScope::Global,
+            ShortcutPlatform::Other
+        )
+        .is_err()
+    );
+    assert!(
+        validate_accelerator_for("Ctrl+Tab", ShortcutScope::InApp, ShortcutPlatform::Other).is_ok()
+    );
+    assert!(
+        validate_accelerator_for("Ctrl+Tab", ShortcutScope::InApp, ShortcutPlatform::MacOs).is_ok()
+    );
 }
 
 // 整组校验：拒绝重复组合键、空事件、未知事件与超过上限的事件数。
@@ -202,7 +278,7 @@ fn validation_errors_map_to_specific_codes() {
         ErrorCode::ShortcutModifierRequired
     );
     assert_eq!(
-        validate_accelerator("Mod+Tab", ShortcutScope::Global)
+        validate_accelerator_for("Mod+Tab", ShortcutScope::Global, ShortcutPlatform::MacOs)
             .unwrap_err()
             .code(),
         ErrorCode::ShortcutReserved

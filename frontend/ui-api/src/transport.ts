@@ -31,7 +31,7 @@ export interface HostTransport {
   ): Promise<HostMethodMap[Method]["result"]>;
 
   /// 注册连接建立后的回调。
-  addOnOpen(callback: () => void): void;
+  addOnOpen(callback: () => void): () => void;
   /// 注册宿主推送帧处理函数。
   setPushHandler(handler: (frame: PushFrame) => void): void;
 }

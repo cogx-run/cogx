@@ -36,7 +36,9 @@ export function createFakeTransport(
     start() {},
     dispose() {},
     request,
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler(handler) {
       pushHandler = handler;
     },

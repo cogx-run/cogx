@@ -25,6 +25,6 @@ export interface PluginTransport {
     payload: ArrayBuffer,
     timeout_ms?: number,
   ): Promise<{ result: T; payload: ArrayBuffer | null }>;
-  addOnOpen(callback: () => void): void;
+  addOnOpen(callback: () => void): () => void;
   setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void;
 }

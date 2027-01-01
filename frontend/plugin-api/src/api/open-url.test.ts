@@ -29,7 +29,9 @@ function createFakeTransport(): { transport: PluginTransport; calls: RecordedCal
     async requestWithPayloadBinary<T = JsonValue>() {
       return { result: { ok: true } as unknown as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, calls };

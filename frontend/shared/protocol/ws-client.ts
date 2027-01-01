@@ -41,7 +41,7 @@ export interface WsClient {
     payload?: ArrayBuffer,
     timeout_ms?: number,
   ): Promise<WsRequestOutcome>;
-  addOnOpen(callback: () => void): void;
+  addOnOpen(callback: () => void): () => void;
   setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void;
 }
 
@@ -152,7 +152,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
       }
       reconnectAttempt = 0;
       flushOpenWaiters();
-      for (const callback of onOpenCallbacks) {
+      for (const callback of onOpenCallbacks.slice()) {
         try {
           callback();
         } catch (error) {
@@ -200,8 +200,14 @@ export function createWsClient(options: WsClientOptions): WsClient {
     });
   }
 
-  function addOnOpen(callback: () => void): void {
+  function addOnOpen(callback: () => void): () => void {
     onOpenCallbacks.push(callback);
+    return () => {
+      const index = onOpenCallbacks.indexOf(callback);
+      if (index !== -1) {
+        onOpenCallbacks.splice(index, 1);
+      }
+    };
   }
 
   function setPushHandler(handler: (frame: PushFrame, payload: ArrayBuffer | null) => void): void {

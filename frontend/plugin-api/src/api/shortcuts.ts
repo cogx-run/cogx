@@ -1,6 +1,7 @@
 // 插件快捷键运行时：按 meta.shortcuts 的 id 注册处理器，本地匹配插件快捷键并接收宿主全局事件推送。
 
 import { PLUGIN_INTERNAL_SHORTCUT_EVENT } from "@cogx/shared/types/events";
+import { isEditableTarget } from "@cogx/shared/editable-target";
 import { acceleratorMatchesEvent } from "@cogx/shared/accelerator";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { createApiError } from "@src/api/error";
@@ -10,18 +11,6 @@ import type { PluginShortcutMeta, ShortcutHandler, ShortcutsApi } from "@src/pub
 export interface ShortcutsRuntime extends ShortcutsApi {
   handlePush(event: string, data: JsonValue): boolean;
   dispose(): void;
-}
-
-// 判断事件目标是否是可编辑控件：输入框内不拦截插件局部快捷键。
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (target === null || !(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 }
 
 // 创建插件快捷键运行时：局部快捷键在页面内监听 keydown，全局事件由宿主推送 `_cogx_shortcut`。

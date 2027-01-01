@@ -81,7 +81,13 @@ async fn wallpaper_rotation_replace_and_last_wins() -> anyhow::Result<()> {
                 )
             })
             .await??;
-        let request = windows.recv().await;
+        let request = loop {
+            let next = windows.recv().await;
+            if matches!(next, Some(WindowRequest::SyncShortcuts)) {
+                continue;
+            }
+            break next;
+        };
         assert!(
             matches!(
                 request,

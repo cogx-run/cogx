@@ -5,6 +5,7 @@
 //! 在更新时把当前目录与已保存行作为合法事件集合，并把插件全局事件推给运行中的实例。
 
 use std::collections::BTreeMap;
+use std::collections::HashSet;
 
 use crate::CogxError;
 use crate::contract::HOST_EVENT_SHORTCUT_CHANGED;
@@ -57,7 +58,6 @@ impl CoreRuntime {
                             recommended: shortcut.default.clone(),
                             plugin_id: Some(plugin_id.clone()),
                             plugin_name: Some(scanned.meta.title.clone()),
-                            available: true,
                         });
                 }
             }
@@ -66,9 +66,21 @@ impl CoreRuntime {
         events
     }
 
-    /// 当前启用的全局快捷键行，供宿主注册系统热键。
+    /// 当前启用且至少有一个可用事件的全局快捷键行，供宿主注册系统热键。
+    ///
+    /// 插件未加载、被禁用或已卸载时，其事件不在事件目录中，对应的纯插件绑定行不占用系统热键；
+    /// 同时绑定宿主动作的混合行只要还有可用事件就继续注册。
     pub fn shortcut_global_bindings(&self) -> Vec<ShortcutBinding> {
-        lock_recover(&self.shortcuts).enabled_global()
+        let available: HashSet<String> = self
+            .shortcut_events()
+            .into_iter()
+            .map(|event| event.id)
+            .collect();
+        lock_recover(&self.shortcuts)
+            .enabled_global()
+            .into_iter()
+            .filter(|binding| binding.events.iter().any(|id| available.contains(id)))
+            .collect()
     }
 
     /// 读取当前绑定与事件目录；冲突状态由宿主处理器按运行时结果补充。

@@ -45,7 +45,9 @@ function createFakeTransport(
     async requestWithPayloadBinary<T = JsonValue>() {
       return { result: {} as unknown as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, calls };

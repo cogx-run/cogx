@@ -51,7 +51,9 @@ function createFakeTransport(
       calls.push({ kind: "binary", method, params, payload });
       return { result: (await responder(method, params)) as T, payload: null };
     },
-    addOnOpen() {},
+    addOnOpen() {
+      return () => {};
+    },
     setPushHandler() {},
   };
   return { transport, calls };

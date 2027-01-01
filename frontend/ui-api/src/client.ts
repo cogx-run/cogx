@@ -33,8 +33,8 @@ export interface HostClient {
     event: Event,
     handler: (data: HostPushMap[Event]) => void,
   ): () => void;
-  /// 注册 WS 连接建立或重连成功后的回调。
-  onOpen(handler: () => void): void;
+  /// 注册 WS 连接建立或重连成功后的回调，返回取消注册函数。
+  onOpen(handler: () => void): () => void;
   /// 订阅指定宿主推送事件，返回取消订阅函数；同一事件可注册多个处理器。
   onPush<Event extends HostPushEvent>(
     event: Event,
@@ -113,8 +113,8 @@ export function createHostClient(options: HostClientOptions = {}): HostClient | 
       return transport.request(event, data as HostEventMap[Event]["data"]);
     },
     on,
-    onOpen(handler: () => void): void {
-      transport.addOnOpen(handler);
+    onOpen(handler: () => void): () => void {
+      return transport.addOnOpen(handler);
     },
     onPush: on,
     dispose(): void {

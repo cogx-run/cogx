@@ -26,6 +26,7 @@ mod language;
 mod limits;
 mod presets;
 mod runtime;
+mod shortcuts;
 mod theme;
 mod theme_schedule;
 mod tokens;

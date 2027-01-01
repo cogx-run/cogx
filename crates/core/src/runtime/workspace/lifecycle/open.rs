@@ -52,10 +52,7 @@ impl CoreRuntime {
                 self.ensure_workspace_window_services(workspace_id, &runtime);
                 self.restore_workspace_tabs(workspace_id, &runtime);
                 self.start_workspace_auto_targets(workspace_id, &runtime);
-                self.broadcast_host_event(
-                    crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-                    json!({ "workspace_id": workspace_id.as_str() }),
-                );
+                self.notify_plugins_changed(workspace_id);
             }
             self.broadcast_host_event(
                 crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
@@ -141,10 +138,7 @@ impl CoreRuntime {
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
+        self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
             Some(workspace_id),
@@ -314,6 +308,7 @@ impl CoreRuntime {
             "RUNTIME_LOADED",
             Some(format!("name={} window=deferred", record.name).as_str()),
         );
+        self.request_window(WindowRequest::SyncShortcuts);
         Ok(runtime)
     }
 
@@ -334,10 +329,7 @@ impl CoreRuntime {
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
+        self.notify_plugins_changed(workspace_id);
         self.logger.log_system(
             "info",
             Some(workspace_id),
@@ -467,10 +459,7 @@ impl CoreRuntime {
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,
             json!({ "workspace_id": workspace_id.as_str() }),
         );
-        self.broadcast_host_event(
-            crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-            json!({ "workspace_id": workspace_id.as_str() }),
-        );
+        self.notify_plugins_changed(workspace_id);
     }
 
     /// 结束承载在指定窗口里的插件实例（例如工作区主窗关闭时其 Dock iframe 全部终止）；返回结束数量。

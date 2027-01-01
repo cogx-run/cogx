@@ -36,10 +36,7 @@ impl CoreRuntime {
             json!({ "workspace_id": workspace_id.as_str() }),
         );
         if stop_plugins {
-            self.broadcast_host_event(
-                crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-                json!({ "workspace_id": workspace_id.as_str() }),
-            );
+            self.notify_plugins_changed(workspace_id);
         }
         self.logger.log_system(
             "info",
@@ -68,10 +65,7 @@ impl CoreRuntime {
             },
         );
         if terminated > 0 {
-            self.broadcast_host_event(
-                crate::contract::HOST_EVENT_PLUGINS_CHANGED,
-                json!({ "workspace_id": workspace_id.as_str() }),
-            );
+            self.notify_plugins_changed(workspace_id);
         }
         self.broadcast_host_event(
             crate::contract::HOST_EVENT_WORKSPACES_CHANGED,

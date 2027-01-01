@@ -146,7 +146,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(devtools["ok"], true);
-    let devtools_request = windows.recv().await.context("devtools request")?;
+    let devtools_request = common::recv_window_request(&mut windows).await?;
     assert_eq!(
         devtools_request,
         WindowRequest::OpenDevTools {
@@ -164,7 +164,7 @@ async fn workspace_window_token_is_host_scoped_and_revoked() -> anyhow::Result<(
     )
     .await?;
     assert_eq!(current_devtools["ok"], true);
-    let current_devtools_request = windows.recv().await.context("current devtools request")?;
+    let current_devtools_request = common::recv_window_request(&mut windows).await?;
     assert_eq!(
         current_devtools_request,
         WindowRequest::OpenDevTools {
