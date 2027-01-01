@@ -6,7 +6,7 @@ members = ["crates/fs", "crates/core", "src-tauri"]
 authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
 rust-version = "1.101"
-version = "0.2.1"
+version = "0.2.2"
 
 [workspace.dependencies]
 # 依赖的版本、路径和共享 feature 统一在这里管理；成员 crate 通过 workspace = true 引用。
