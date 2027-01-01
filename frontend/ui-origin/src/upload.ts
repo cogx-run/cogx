@@ -1,4 +1,4 @@
-// 宿主前端的源码上传辅助：负责拖入路径规整与上传错误文案组装，HTTP 传输统一交给 `api.import`。
+// 宿主前端的代码上传辅助：负责拖入路径规整与上传错误文案组装，HTTP 传输统一交给 `api.import`。
 
 import type { ImportUploadMessages } from "@cogx/ui-api";
 import { t } from "@src/i18n";

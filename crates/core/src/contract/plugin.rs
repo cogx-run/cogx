@@ -258,7 +258,7 @@ pub struct PluginEntry {
     /// 用户覆盖的导航栏显示开关。
     #[serde(default)]
     pub navbar: Option<bool>,
-    /// 源码变化时是否自动重载。
+    /// 代码变化时是否自动重载。
     #[serde(default)]
     pub auto_reload: bool,
 }

@@ -9,6 +9,7 @@ import { errorMessage } from "@cogx/ui-api";
 import type { PluginConfig } from "@cogx/shared/types/PluginConfig";
 import type { PluginMode } from "@cogx/shared/types/PluginMode";
 import type { PluginReadme } from "@cogx/shared/types/PluginReadme";
+import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import { buildPluginModel, pluginIconUrl } from "@src/ui/plugin-model";
@@ -47,6 +48,7 @@ const api = props.client.api;
 const model = ref<PluginViewModel | null>(null);
 const readme = ref<PluginReadme | null>(null);
 const config = ref<PluginConfig | undefined>(undefined);
+const runtime = ref<RunningPluginView | null>(null);
 const soloState = ref<SoloWindowState | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
@@ -69,7 +71,9 @@ const appearanceVisible = computed(
   () =>
     model.value !== null &&
     model.value.installed &&
-    (model.value.default_mode === "solo" || model.value.is_weblet),
+    (model.value.default_mode === "solo" ||
+      model.value.is_weblet ||
+      model.value.running_mode === "solo"),
 );
 
 async function loadWindowState(): Promise<void> {
@@ -123,17 +127,18 @@ async function load(silent = false): Promise<void> {
         .report({ workspace_id: props.workspaceId, plugin_id: props.pluginId })
         .catch(() => null),
     ]);
-    const runtime = instances.items.find((item) => item.plugin_id === props.pluginId) ?? null;
+    const runtimeItem = instances.items.find((item) => item.plugin_id === props.pluginId) ?? null;
     const usage =
       report !== null
         ? (report.plugins.find((item) => item.plugin_id === props.pluginId) ?? null)
         : null;
     const permissionRecord = permission;
     const next = buildPluginModel(detail.plugin, {
-      runtime,
+      runtime: runtimeItem,
       permission: permissionRecord,
       usage,
     });
+    runtime.value = runtimeItem;
     model.value = next;
     readme.value = detail.readme;
     emit("title", next.title);
@@ -300,13 +305,16 @@ function openSourceDir(): void {
 
 // 更新 Solo/Weblet 外观设置并写回最新状态。
 async function updateAppearance(
-  field: "always_on_top" | "titlebar" | "transparent" | "show_in_taskbar",
+  field: "always_on_top" | "click_through" | "titlebar" | "transparent" | "show_in_taskbar",
   value: boolean,
 ): Promise<void> {
   if (appearanceBusy.value || model.value === null) {
     return;
   }
-  if ((field === "titlebar" || field === "transparent") && model.value.is_weblet) {
+  if (
+    (field === "titlebar" || field === "transparent" || field === "click_through") &&
+    model.value.is_weblet
+  ) {
     return;
   }
   appearanceBusy.value = true;
@@ -318,6 +326,27 @@ async function updateAppearance(
       [field]: value,
     });
     soloState.value = result.state;
+    await load(true);
+  } catch (cause) {
+    notice.value = errorMessage(cause);
+  } finally {
+    appearanceBusy.value = false;
+  }
+}
+
+// 切换运行中实例的开发者工具；未运行时复选框禁用。
+async function toggleDevtools(checked: boolean): Promise<void> {
+  if (appearanceBusy.value || runtime.value === null) {
+    return;
+  }
+  appearanceBusy.value = true;
+  notice.value = null;
+  try {
+    runtime.value = await api.instance.devtools({
+      workspace_id: props.workspaceId,
+      plugin_id: props.pluginId,
+      open: checked,
+    });
   } catch (cause) {
     notice.value = errorMessage(cause);
   } finally {
@@ -686,6 +715,19 @@ onBeforeUnmount(() => {
                 >{{ t("workspaceRunning.alwaysOnTop") }}</Label
               >
             </div>
+            <div v-if="!model.is_weblet" class="flex items-center gap-2">
+              <Checkbox
+                :id="`${idPrefix}-click-through`"
+                :model-value="soloState?.click_through ?? false"
+                :disabled="appearanceBusy"
+                @update:model-value="updateAppearance('click_through', $event === true)"
+              />
+              <Label
+                :for="`${idPrefix}-click-through`"
+                class="text-xs font-normal text-foreground"
+                >{{ t("workspaceRunning.clickThrough") }}</Label
+              >
+            </div>
             <div class="flex items-center gap-2">
               <Checkbox
                 :id="`${idPrefix}-titlebar`"
@@ -717,6 +759,17 @@ onBeforeUnmount(() => {
               />
               <Label :for="`${idPrefix}-taskbar`" class="text-xs font-normal text-foreground">{{
                 t("workspaceRunning.showInTaskbar")
+              }}</Label>
+            </div>
+            <div class="flex items-center gap-2">
+              <Checkbox
+                :id="`${idPrefix}-devtools`"
+                :model-value="runtime?.devtools_open ?? false"
+                :disabled="appearanceBusy || runtime === null"
+                @update:model-value="toggleDevtools($event === true)"
+              />
+              <Label :for="`${idPrefix}-devtools`" class="text-xs font-normal text-foreground">{{
+                t("workspaceRunning.devtools")
               }}</Label>
             </div>
           </div>

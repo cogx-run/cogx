@@ -176,7 +176,7 @@ pub struct BackupRestoreParams {
     pub name: String,
 }
 
-/// `backup.delete` 请求：删除单份源码备份快照。
+/// `backup.delete` 请求：删除单份代码备份快照。
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[ts(export, optional_fields)]
 pub struct BackupDeleteParams {

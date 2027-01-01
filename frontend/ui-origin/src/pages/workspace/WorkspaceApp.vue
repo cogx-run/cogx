@@ -645,6 +645,7 @@ onBeforeUnmount(() => {
           @reveal="revealFile"
           @open-window="openFileInWindow"
           @discover="handleOpenWorkshop"
+          @attach-dock="setDockDetached(false)"
         />
         <!-- 展开态：插件坞与文件列表按自身内容高度纵向展开，共用侧栏统一滚动条，标题栏吸顶。 -->
         <div

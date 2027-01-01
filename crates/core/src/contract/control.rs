@@ -162,7 +162,7 @@ pub struct StartupPhaseView {
 pub struct PluginUsageView {
     /// 插件标识 `<source>.<plugin-name>`。
     pub plugin_id: PluginId,
-    /// 插件源码目录占用字节数。
+    /// 插件代码目录占用字节数。
     pub code_bytes: u64,
     /// 插件存储目录占用字节数。
     pub data_bytes: u64,
@@ -234,7 +234,7 @@ pub struct ResidualEntryView {
     pub plugin_name: PluginName,
     /// 插件来源标识。
     pub source: SourceId,
-    /// 本机是否存在可用的插件源码目录。
+    /// 本机是否存在可用的插件代码目录。
     pub has_code: bool,
     /// `storage/<plugin_id>/` 是否存在。
     pub has_storage: bool,

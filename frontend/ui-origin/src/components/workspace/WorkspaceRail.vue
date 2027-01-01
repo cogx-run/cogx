@@ -9,7 +9,12 @@ import type { LauncherView } from "@cogx/shared/types/LauncherView";
 import type { PresetView } from "@cogx/shared/types/PresetView";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
-import { PhArrowClockwise, PhFolderOpen, PhSquaresFour } from "@phosphor-icons/vue";
+import {
+  PhArrowClockwise,
+  PhArrowSquareIn,
+  PhFolderOpen,
+  PhSquaresFour,
+} from "@phosphor-icons/vue";
 import DockBar from "@src/components/DockBar.vue";
 import WorkspaceExplorer from "@src/components/workspace/WorkspaceExplorer.vue";
 
@@ -45,6 +50,7 @@ const emit = defineEmits<{
   reveal: [path: string];
   "open-window": [path: string];
   discover: [];
+  "attach-dock": [];
 }>();
 
 const { t } = useI18n();
@@ -114,7 +120,17 @@ onBeforeUnmount(() => {
 <template>
   <div class="cogx-workspace-rail flex min-h-0 flex-1 flex-col items-center gap-2 px-0 py-2">
     <button
-      v-if="!props.dockDetached"
+      v-if="props.dockDetached"
+      type="button"
+      class="cogx-workspace-rail__attach-dock-button cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
+      :title="t('workspaceDock.attach')"
+      :aria-label="t('workspaceDock.attach')"
+      @click="emit('attach-dock')"
+    >
+      <PhArrowSquareIn class="size-5 shrink-0" aria-hidden="true" />
+    </button>
+    <button
+      v-else
       type="button"
       class="cogx-workspace-rail__dock-button cogx-hover cogx-hover--subtle flex size-10 items-center justify-center rounded-lg text-sidebar-foreground"
       :title="t('workspaceDock.title')"

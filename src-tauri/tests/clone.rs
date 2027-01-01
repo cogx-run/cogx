@@ -174,7 +174,7 @@ async fn clone_plugin_supports_optional_data_copy() -> anyhow::Result<()> {
             .exists()
     );
 
-    // 启用并打开副本：新插件域可访问自身的源码
+    // 启用并打开副本：新插件域可访问自身的代码
     let enabled = request(
         &mut host,
         5,

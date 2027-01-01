@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 控制中心源码导入面板：拖放/选择路径/剪贴板导入，上传进度、候选确认与批量导入。
+// 控制中心插件导入面板：拖放/选择路径/剪贴板导入，上传进度、候选确认与批量导入。
 
 import type { ImportStagingOverride } from "@cogx/shared/types/ImportStagingOverride";
 import type { DirectoryUploadFile, ImportUploadKind, UploadProgress } from "@src/upload";

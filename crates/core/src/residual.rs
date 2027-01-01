@@ -51,7 +51,7 @@ struct ScanBuilder {
 
 /// 扫描工作区残留数据：只读目录与文件名，不读取内容。
 ///
-/// `added` 是当前添加到工作区清单的插件标识集合；`installed` 是本机有源码的插件标识集合。
+/// `added` 是当前添加到工作区清单的插件标识集合；`installed` 是本机有代码的插件标识集合。
 pub fn scan_residuals(
     workspace_root: &Path,
     added: &BTreeSet<PluginId>,

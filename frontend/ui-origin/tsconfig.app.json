@@ -1,6 +1,6 @@
 {
   "extends": "@vue/tsconfig/tsconfig.dom.json",
-  // 前端源码。
+  // 前端代码。
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
@@ -20,7 +20,7 @@
     // 允许直接导入 i18n JSON 字典。
     "resolveJsonModule": true,
 
-    // 路径别名统一使用 @cogx 作用域：@src 指向本包源码，@cogx/ui-api 指向宿主 API 源码，
+    // 路径别名统一使用 @cogx 作用域：@src 指向本包代码，@cogx/ui-api 指向宿主 API 代码，
     // @cogx/shared 指向共享根目录，@cogx 兜底指向 frontend 根。
     "paths": {
       "@src/*": ["./src/*"],

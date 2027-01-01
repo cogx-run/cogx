@@ -83,7 +83,7 @@ pub struct DockConfig {
     pub items: Vec<DockItem>,
     /// 被用户隐藏的条目集合（可见性开关，不是分类）；隐藏项不出现在插件坞上，只在插件坞设置的已隐藏弹窗中列出。
     pub hidden: Vec<DockItem>,
-    /// 独立 Dock 窗口是否启用透明背景与毛玻璃；默认开启。
+    /// 独立 Dock 窗口是否启用透明背景与毛玻璃；默认关闭。
     pub transparent: bool,
     /// 独立 Dock 窗口是否显示系统标题栏与边框；默认关闭，由页面自绘标题栏。
     pub titlebar: bool,
@@ -102,7 +102,7 @@ impl Default for DockConfig {
             edge: DockEdge::Left,
             items: Vec::new(),
             hidden: Vec::new(),
-            transparent: true,
+            transparent: false,
             titlebar: false,
             categories: Vec::new(),
             category_order: default_dock_category_order(),

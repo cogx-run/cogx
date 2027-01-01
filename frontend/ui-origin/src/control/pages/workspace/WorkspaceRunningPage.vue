@@ -1,21 +1,16 @@
 <script setup lang="ts">
-// 工作区 → 运行中的插件：展示运行形态与时长，控制 Solo/Weblet 窗口外观、形态切换与关闭禁用。
+// 工作区 → 运行中的插件：只展示运行形态、时长与状态，提供运行操作与独立详情入口。
 
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import type { SoloWindowState } from "@cogx/shared/types/SoloWindowState";
-import type { PluginWindowUpdateParams } from "@cogx/shared/types/PluginWindowUpdateParams";
 import { useControlStore } from "@src/control/context";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { errorMessage } from "@cogx/ui-api";
 import { Button } from "@src/components/ui/button";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import PageShell from "@src/components/common/PageShell.vue";
-
-type WindowAppearancePatch = Omit<PluginWindowUpdateParams, "workspace_id" | "plugin_id">;
 import RunningPluginCard from "@src/control/pages/workspace/RunningPluginCard.vue";
-import { withWindowPatch } from "@src/control/pages/workspace/running-format";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -26,9 +21,6 @@ const loading = ref(false);
 const pendingPluginId = ref<string | null>(null);
 const now = ref(Date.now());
 let clockTimer: number | null = null;
-// 同一插件的外观更新串行发送，拖动滑块时把连续变更合并成最新一次请求。
-const pendingPatches = new Map<string, WindowAppearancePatch>();
-const applyingIds = new Set<string>();
 
 async function refresh(): Promise<void> {
   loading.value = true;
@@ -51,100 +43,6 @@ function replaceItem(plugin: RunningPluginView): void {
     }
   }
   running.value = next;
-}
-
-function patchLocalSoloWindow(pluginId: string, patch: Partial<SoloWindowState>): void {
-  const next = running.value.slice();
-  for (let index = 0; index < next.length; index += 1) {
-    const current = next[index];
-    if (current === undefined || current.plugin_id !== pluginId || current.solo_window === null) {
-      continue;
-    }
-    next[index] = {
-      ...current,
-      solo_window: {
-        ...current.solo_window,
-        ...patch,
-      },
-    };
-    break;
-  }
-  running.value = next;
-}
-
-async function pushAppearance(
-  plugin: RunningPluginView,
-  patch: WindowAppearancePatch,
-): Promise<void> {
-  const workspaceId = selectedWorkspaceId.value;
-  if (workspaceId === null) {
-    return;
-  }
-  const previous = pendingPatches.get(plugin.plugin_id);
-  if (previous !== undefined) {
-    pendingPatches.set(plugin.plugin_id, { ...previous, ...patch });
-  } else {
-    pendingPatches.set(plugin.plugin_id, patch);
-  }
-  if (applyingIds.has(plugin.plugin_id)) {
-    return;
-  }
-  applyingIds.add(plugin.plugin_id);
-  try {
-    let pending = pendingPatches.get(plugin.plugin_id);
-    while (pending !== undefined) {
-      pendingPatches.delete(plugin.plugin_id);
-      try {
-        const result = await api.instance.set_window({
-          workspace_id: workspaceId,
-          plugin_id: plugin.plugin_id,
-          ...pending,
-        });
-        const updated = result.instance;
-        if (updated !== null) {
-          const latest = pendingPatches.get(plugin.plugin_id);
-          if (latest === undefined) {
-            replaceItem(updated);
-          } else {
-            replaceItem(withWindowPatch(updated, latest));
-          }
-        }
-      } catch (error) {
-        setNotice(errorMessage(error));
-        pendingPatches.delete(plugin.plugin_id);
-        await refresh();
-        break;
-      }
-      pending = pendingPatches.get(plugin.plugin_id);
-    }
-  } finally {
-    applyingIds.delete(plugin.plugin_id);
-  }
-}
-
-function setAlwaysOnTop(plugin: RunningPluginView, checked: boolean): void {
-  patchLocalSoloWindow(plugin.plugin_id, { always_on_top: checked });
-  void pushAppearance(plugin, { always_on_top: checked });
-}
-
-function setClickThrough(plugin: RunningPluginView, checked: boolean): void {
-  patchLocalSoloWindow(plugin.plugin_id, { click_through: checked });
-  void pushAppearance(plugin, { click_through: checked });
-}
-
-function setTitlebar(plugin: RunningPluginView, checked: boolean): void {
-  patchLocalSoloWindow(plugin.plugin_id, { titlebar: checked });
-  void pushAppearance(plugin, { titlebar: checked });
-}
-
-function setTransparent(plugin: RunningPluginView, checked: boolean): void {
-  patchLocalSoloWindow(plugin.plugin_id, { transparent: checked });
-  void pushAppearance(plugin, { transparent: checked });
-}
-
-function setShowInTaskbar(plugin: RunningPluginView, checked: boolean): void {
-  patchLocalSoloWindow(plugin.plugin_id, { show_in_taskbar: checked });
-  void pushAppearance(plugin, { show_in_taskbar: checked });
 }
 
 // 统一执行单插件操作：同一时间只允许一个请求，防止重复点击产生竞态。
@@ -180,18 +78,19 @@ async function centerWindow(plugin: RunningPluginView): Promise<void> {
   });
 }
 
-async function toggleDevtools(plugin: RunningPluginView, open: boolean): Promise<void> {
+// 打开独立插件详情窗口，外观等设置统一在详情页查看。
+async function openDetail(plugin: RunningPluginView): Promise<void> {
   const workspaceId = selectedWorkspaceId.value;
   if (workspaceId === null) {
     return;
   }
   await runPluginAction(plugin, async () => {
-    const result = await api.instance.devtools({
+    await api.view.open_detail({
       workspace_id: workspaceId,
-      plugin_id: plugin.plugin_id,
-      open,
+      kind: "plugin",
+      target_id: plugin.plugin_id,
+      title: plugin.title,
     });
-    replaceItem(result);
   });
 }
 
@@ -291,14 +190,9 @@ onBeforeUnmount(() => {
         @switch-mode="switchMode(plugin)"
         @center="centerWindow(plugin)"
         @locate="locatePlugin(plugin)"
+        @detail="openDetail(plugin)"
         @close="closePlugin(plugin)"
         @disable="disablePlugin(plugin)"
-        @always-on-top="setAlwaysOnTop(plugin, $event)"
-        @click-through="setClickThrough(plugin, $event)"
-        @titlebar="setTitlebar(plugin, $event)"
-        @transparent="setTransparent(plugin, $event)"
-        @show-in-taskbar="setShowInTaskbar(plugin, $event)"
-        @devtools="toggleDevtools(plugin, $event)"
       />
     </div>
   </PageShell>

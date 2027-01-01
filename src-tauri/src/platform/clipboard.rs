@@ -1,4 +1,4 @@
-//! 平台能力：系统剪贴板读写，供源码导入与 AI 助手提示词复制使用。
+//! 平台能力：系统剪贴板读写，供插件导入与 AI 助手提示词复制使用。
 //!
 //! Windows 直接调用 Win32 剪贴板 API（文件列表 `CF_HDROP` 与 Unicode 文本 `CF_UNICODETEXT`）；
 //! macOS 直接调用 AppKit NSPasteboard；Linux 尽力尝试 wl/xclip/xsel；均不通过脚本包装。
@@ -11,7 +11,7 @@ use crate::platform::clipboard::imp::write_content;
 pub struct ClipboardContent {
     /// 剪贴板中复制的文件或目录绝对路径。
     pub paths: Vec<String>,
-    /// 剪贴板中的文本（HTML 或源码片段）。
+    /// 剪贴板中的文本（HTML 或代码片段）。
     pub text: String,
 }
 

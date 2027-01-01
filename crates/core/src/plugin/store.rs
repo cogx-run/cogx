@@ -21,7 +21,7 @@ pub struct PluginPatch {
     pub added: Option<bool>,
     /// 是否启用；不传表示不改。
     pub enabled: Option<bool>,
-    /// 是否开启源码变化自动重载；不传表示不改。
+    /// 是否开启代码变化自动重载；不传表示不改。
     pub auto_reload: Option<bool>,
     /// 导航栏用户覆盖值；不传表示不改。
     pub navbar: Option<bool>,

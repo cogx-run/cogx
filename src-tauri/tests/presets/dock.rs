@@ -38,7 +38,7 @@ async fn dock_config_sanitizes_and_persists() -> anyhow::Result<()> {
     .await?;
     assert_eq!(default_dock["data"]["detached"], false);
     assert_eq!(default_dock["data"]["edge"], "left");
-    assert_eq!(default_dock["data"]["transparent"], true);
+    assert_eq!(default_dock["data"]["transparent"], false);
     assert_eq!(default_dock["data"]["titlebar"], false);
     assert_eq!(
         default_dock["data"]["items"].as_array().map(Vec::len),

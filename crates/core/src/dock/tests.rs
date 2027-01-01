@@ -54,7 +54,7 @@ fn loads_default_and_sanitizes_items() -> anyhow::Result<()> {
     let store = DockStore::load(partial);
     assert!(store.config().detached);
     assert_eq!(store.config().edge, DockEdge::Left);
-    assert!(store.config().transparent);
+    assert!(!store.config().transparent);
     assert!(!store.config().titlebar);
     assert_eq!(store.config().items.len(), 3);
     assert_eq!(store.config().items[0].id, "local.demo");

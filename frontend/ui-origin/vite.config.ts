@@ -34,7 +34,7 @@ export default defineConfig({
     __COGX_VERSION__: JSON.stringify(appVersion),
   },
 
-  // 与 tsconfig 保持一致的路径别名：@src 指向本包源码，@cogx/ui-api 指向独立宿主 API 项目，
+  // 与 tsconfig 保持一致的路径别名：@src 指向本包代码，@cogx/ui-api 指向独立宿主 API 项目，
   // @cogx/shared 指向共享根目录，@cogx 兜底指向 frontend 根。
   resolve: {
     alias: [

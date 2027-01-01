@@ -1,4 +1,4 @@
-// 插件克隆单元测试：覆盖追号、源码复制、可选数据复制、冲突避让、内置拒绝与失败清理。
+// 插件克隆单元测试：覆盖追号、代码复制、可选数据复制、冲突避让、内置拒绝与失败清理。
 
 use cogx_fs as fs;
 use std::collections::BTreeSet;
@@ -28,7 +28,7 @@ fn taken_names(names: &[&str]) -> BTreeSet<String> {
     taken
 }
 
-// 在临时根下写入一个含子目录的插件源码目录，返回源码目录路径。
+// 在临时根下写入一个含子目录的插件代码目录，返回代码目录路径。
 fn write_source_plugin(root: &Path, index_html: &str) -> anyhow::Result<PathBuf> {
     let source = root.join("source-plugin");
     write_file(&source.join("index.html"), index_html)?;
@@ -36,7 +36,7 @@ fn write_source_plugin(root: &Path, index_html: &str) -> anyhow::Result<PathBuf>
     Ok(source)
 }
 
-// 覆盖：首次克隆自动追 -1，源码与嵌套文件完整复制，再次克隆继续追 -2。
+// 覆盖：首次克隆自动追 -1，代码与嵌套文件完整复制，再次克隆继续追 -2。
 #[test]
 fn clones_source_tree_with_numeric_suffixes() -> anyhow::Result<()> {
     let root = create_temp_root("clone-basic")?;
@@ -83,7 +83,7 @@ fn clones_source_tree_with_numeric_suffixes() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：工作区源码目录里已有同名目录、或 storage 里已有同名 local 数据目录时都会跳过。
+// 覆盖：工作区代码目录里已有同名目录、或 storage 里已有同名 local 数据目录时都会跳过。
 #[test]
 fn clone_avoids_existing_plugin_and_storage_directories() -> anyhow::Result<()> {
     let root = create_temp_root("clone-occupied")?;
@@ -91,7 +91,7 @@ fn clone_avoids_existing_plugin_and_storage_directories() -> anyhow::Result<()> 
     let storage_root = root.join("storage");
     let source = write_source_plugin(&root, "<html>demo</html>")?;
     let source_id = PluginId::parse("local.demo")?;
-    // 源码目录里已有 demo-1，storage 里已有 local.demo-1 与 local.demo-2 的残留数据
+    // 代码目录里已有 demo-1，storage 里已有 local.demo-1 与 local.demo-2 的残留数据
     fs::create_dir_all(plugins_root.join("demo-1"))?;
     write_file(&storage_root.join("local.demo-1").join("data.json"), "{}")?;
     write_file(&storage_root.join("local.demo-2").join("data.json"), "{}")?;

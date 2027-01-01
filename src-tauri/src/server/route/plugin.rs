@@ -25,9 +25,9 @@ use page::serve_plugin_page;
 
 /// 静态资源请求所需的最小上下文：确认实例在运行并拿到插件目录与自动重载开关。
 struct PluginStaticContext {
-    /// 插件源码根目录。
+    /// 插件代码根目录。
     directory: PathBuf,
-    /// 是否开启源码变化自动重载。
+    /// 是否开启代码变化自动重载。
     auto_reload: bool,
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全局管理 → 源码备份：按插件与主题备份源码快照，表格展示并支持恢复快照与删除。
+// 全局管理 → 代码备份：按插件与主题备份代码快照，表格展示并支持恢复快照与删除。
 
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";

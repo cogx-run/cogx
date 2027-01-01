@@ -1,4 +1,4 @@
-//! 插件克隆：把工作区里的插件源码复制成追号后的新本地插件目录，可选复制存储数据。
+//! 插件克隆：把工作区里的插件代码复制成追号后的新本地插件目录，可选复制存储数据。
 //!
 //! 新插件标识固定为 `local.<追号名>`；授权、配置与窗口状态不在此处理，始终从零开始。
 
@@ -18,12 +18,12 @@ use crate::file::copy_directory_tree;
 use super::clean::collect_occupied_names;
 use super::clean::resolve_unique_plugin_name;
 
-/// 克隆结果：新插件名、源码目录与可选的数据目录。
+/// 克隆结果：新插件名、代码目录与可选的数据目录。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClonedPlugin {
     /// 追号后的新插件名。
     pub plugin_name: PluginName,
-    /// 新插件源码目录。
+    /// 新插件代码目录。
     pub directory: PathBuf,
     /// 复制了数据时的新存储目录；未复制数据或原插件没有数据时为空。
     pub storage_directory: Option<PathBuf>,
@@ -67,7 +67,7 @@ pub fn clone_plugin(
     })
 }
 
-// 校验插件源码目录存在且是真实目录，拒绝软链与普通文件。
+// 校验插件代码目录存在且是真实目录，拒绝软链与普通文件。
 fn inspect_source_directory(source_directory: &Path) -> anyhow::Result<()> {
     let metadata = match fs::symlink_metadata(source_directory) {
         Ok(value) => value,
@@ -87,7 +87,7 @@ fn inspect_source_directory(source_directory: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-// 在当前已占用名字里为克隆副本追号；源插件名、源码目录与 local 存储目录都算占用。
+// 在当前已占用名字里为克隆副本追号；源插件名、代码目录与 local 存储目录都算占用。
 fn resolve_clone_name(
     source_name: &PluginName,
     plugins_root: &Path,

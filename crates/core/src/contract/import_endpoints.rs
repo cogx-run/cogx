@@ -1,4 +1,4 @@
-//! 源码导入上传端点的路径常量：Rust 路由注册与前端上传客户端共用同一份，避免两边各写一遍。
+//! 插件导入上传端点的路径常量：Rust 路由注册与前端上传客户端共用同一份，避免两边各写一遍。
 
 /// 单文件上传（POST，query 带 `kind` 与 `name`）。
 pub const IMPORT_UPLOAD_PATH: &str = "/__plugin_api/import/upload";

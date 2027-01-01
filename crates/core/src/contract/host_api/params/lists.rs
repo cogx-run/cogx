@@ -41,7 +41,7 @@ pub struct PluginListParams {
     /// 有效启用状态过滤；缺省表示全部。
     #[serde(default)]
     pub enabled: Option<bool>,
-    /// 插件分类过滤：`private`（工作区私有）/ `added`（已添加到工作区）/ `missing`（已添加但无源码）/ `not_added`（未添加）。
+    /// 插件分类过滤：`private`（工作区私有）/ `added`（已添加到工作区）/ `missing`（已添加但无代码）/ `not_added`（未添加）。
     #[serde(default)]
     pub category: Option<String>,
     /// 排序字段：`default`（已添加到工作区在前、其余按名称）/ `name` / `id` / `source`。

@@ -1,13 +1,8 @@
-// 运行中插件格式化辅助单元测试：形态/状态文案、时长与外观补丁合并。
+// 运行中插件格式化辅助单元测试：形态/状态文案与时长格式化。
 
 import { describe, expect, test } from "bun:test";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import {
-  formatDuration,
-  modeText,
-  stateText,
-  withWindowPatch,
-} from "@src/control/pages/workspace/running-format";
+import { formatDuration, modeText, stateText } from "@src/control/pages/workspace/running-format";
 
 // 构造运行中插件视图测试数据。
 function buildRunning(): RunningPluginView {
@@ -52,24 +47,10 @@ describe("running-format", () => {
     expect(stateText("unknown", t)).toBe("unknown");
   });
 
-  // 覆盖：时长格式化与外观补丁合并，标题栏与透明开关写入本地快照。
-  test("时长与外观补丁", () => {
+  // 覆盖：时长格式化按秒、分、小时、天输出。
+  test("时长格式化", () => {
     const t = (key: string) => key;
     expect(formatDuration(null, 1000, t)).toBe("—");
     expect(formatDuration(1000, 61000, t)).toBe("workspaceRunning.durationMinutes");
-    const updated = withWindowPatch(buildRunning(), {
-      always_on_top: true,
-      click_through: true,
-      titlebar: false,
-      transparent: true,
-      show_in_taskbar: true,
-    });
-    expect(updated.solo_window).toMatchObject({
-      always_on_top: true,
-      click_through: true,
-      titlebar: false,
-      transparent: true,
-      show_in_taskbar: true,
-    });
   });
 });

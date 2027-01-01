@@ -17,7 +17,7 @@ use crate::runtime::workspace::WorkspaceRuntime;
 use std::sync::Arc;
 
 impl CoreRuntime {
-    /// 重扫工作区源码并恢复旧版误标为未添加的挂载源记录；返回恢复条数。
+    /// 重扫工作区代码并恢复旧版误标为未添加的挂载源记录；返回恢复条数。
     fn reconcile_runtime_plugins(
         &self,
         runtime: &WorkspaceRuntime,
@@ -38,7 +38,7 @@ impl CoreRuntime {
         Ok(changed)
     }
 
-    /// 校对指定工作区插件记录：重扫源码并恢复旧版误标为未添加的挂载源记录。
+    /// 校对指定工作区插件记录：重扫代码并恢复旧版误标为未添加的挂载源记录。
     pub fn reconcile_workspace_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<usize> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
         self.reconcile_runtime_plugins(&runtime, workspace_id)

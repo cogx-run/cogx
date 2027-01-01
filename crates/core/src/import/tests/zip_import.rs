@@ -137,7 +137,7 @@ fn reimport_appends_history_and_suffixes_conflicting_names() -> anyhow::Result<(
     )?;
     assert_eq!(first.plugins[0].plugin_name.as_str(), "alpha-1");
 
-    // 二次导入同一份缓存源码到工作区，再追号为 alpha-2
+    // 二次导入同一份缓存代码到工作区，再追号为 alpha-2
     let second = import_staging(
         &import_root,
         &workspace,

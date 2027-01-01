@@ -1,4 +1,4 @@
-// 插件添加记录分类集成测试：源码缺失的已添加插件保留记录并归入 missing 分类。
+// 插件添加记录分类集成测试：代码缺失的已添加插件保留记录并归入 missing 分类。
 
 mod common;
 
@@ -9,7 +9,7 @@ use common::request;
 use serde_json::json;
 use std::fs;
 
-// 覆盖：源码缺失的已添加插件保留 added 状态并归入「已添加但无源码」分类，源码恢复后自动回到已添加。
+// 覆盖：代码缺失的已添加插件保留 added 状态并归入「已添加但无代码」分类，代码恢复后自动回到已添加。
 #[tokio::test]
 async fn missing_source_plugin_stays_added_and_recovers_when_source_returns() -> anyhow::Result<()>
 {
@@ -65,7 +65,7 @@ async fn missing_source_plugin_stays_added_and_recovers_when_source_returns() ->
     assert_eq!(entries[0]["added"], true);
     assert_eq!(entries[0]["auto_reload"], true);
 
-    // 源码恢复后自动回到已添加状态，无需重新添加。
+    // 代码恢复后自动回到已添加状态，无需重新添加。
     env.write_plugin_source(
         "ghost",
         "<!DOCTYPE html><html><head><title>Ghost</title><script id=\"cogx-meta\" type=\"application/json\">{}</script></head><body></body></html>",
@@ -91,7 +91,7 @@ async fn missing_source_plugin_stays_added_and_recovers_when_source_returns() ->
     Ok(())
 }
 
-// 覆盖：无源码的已添加插件仍可取消工作区添加，记录与分类计数同步清理。
+// 覆盖：无代码的已添加插件仍可取消工作区添加，记录与分类计数同步清理。
 #[tokio::test]
 async fn missing_source_plugin_can_be_removed_from_workspace() -> anyhow::Result<()> {
     let env = TempEnv::create("plugin-ghost-cancel")?;

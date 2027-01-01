@@ -77,7 +77,7 @@ fn backup_kind_rank(kind: BackupKind) -> u8 {
     }
 }
 
-/// 回退插件源码或主题到指定备份快照。
+/// 回退插件代码或主题到指定备份快照。
 pub(super) async fn handle_backup_restore(
     state: &Arc<ServerState>,
     parsed: BackupRestoreParams,
@@ -96,7 +96,7 @@ pub(super) async fn handle_backup_restore(
     result_value(BackupRestoreResult { restored: true })
 }
 
-/// 删除单份源码备份快照。
+/// 删除单份代码备份快照。
 pub(super) async fn handle_backup_delete(
     state: &Arc<ServerState>,
     parsed: BackupDeleteParams,

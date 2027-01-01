@@ -273,7 +273,7 @@ fn load_theme(
 
 /// 检查目录是否是合法主题包：必须含可解析 `meta.json`，且声明文件与 CSS 校验通过。
 ///
-/// 用于源码导入扫描主题候选；不合法目录返回 `None`，由调用方按规则忽略。
+/// 用于插件导入扫描主题候选；不合法目录返回 `None`，由调用方按规则忽略。
 pub fn inspect_theme_directory(directory: &Path, fallback_name: &str) -> Option<ThemeMeta> {
     let metadata = fs::symlink_metadata(directory).ok()?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {

@@ -1,4 +1,4 @@
-// 主题源码导入测试：覆盖 zip/目录同时识别插件与主题、根主题包、非法主题忽略与重名追号。
+// 主题插件导入测试：覆盖 zip/目录同时识别插件与主题、根主题包、非法主题忽略与重名追号。
 
 use super::super::ImportResourceKind;
 use super::super::import_staging;

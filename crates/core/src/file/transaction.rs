@@ -9,7 +9,7 @@ use crate::file::copy::copy_directory_tree;
 
 /// 目录写入回滚守卫：登记本次新建的目录，未提交前 drop 会按逆序清理。
 ///
-/// 用于多目录写入（如插件克隆同时创建源码与数据目录）；任一步失败直接返回错误即可，
+/// 用于多目录写入（如插件克隆同时创建代码与数据目录）；任一步失败直接返回错误即可，
 /// 已登记目录由 Drop 自动清理，成功后调用 `commit` 保留结果。
 #[derive(Debug, Default)]
 pub struct DirectoryRollback {

@@ -34,7 +34,7 @@ describe("ui-api 事件覆盖", () => {
   });
 });
 
-// 递归收集宿主 UI 源码文件：跳过测试文件，只扫运行中的页面与脚本。
+// 递归收集宿主 UI 代码文件：跳过测试文件，只扫运行中的页面与脚本。
 function collectSourceFiles(directory: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {

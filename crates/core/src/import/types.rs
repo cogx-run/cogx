@@ -1,4 +1,4 @@
-//! 源码导入共享数据类型：进度回调、导入结果、准备结果与单 HTML 二次命名覆写。
+//! 插件导入共享数据类型：进度回调、导入结果、准备结果与单 HTML 二次命名覆写。
 
 use crate::contract::PluginId;
 use crate::contract::PluginName;

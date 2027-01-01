@@ -1,4 +1,4 @@
-# 日志（仅仓库根目录的运行日志；源码模块 crates/core/src/logs 需要纳入版本管理）
+# 日志（仅仓库根目录的运行日志；代码模块 crates/core/src/logs 需要纳入版本管理）
 /logs/
 *.log
 

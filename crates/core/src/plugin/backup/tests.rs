@@ -8,7 +8,7 @@ use crate::test_support::create_temp_root;
 use cogx_fs as fs;
 use std::path::Path;
 
-// 写入一个最小插件源码目录，供快照与回退测试使用。
+// 写入一个最小插件代码目录，供快照与回退测试使用。
 fn write_plugin_source(directory: &Path, marker: &str) -> anyhow::Result<()> {
     fs::create_dir_all(directory.join("assets"))?;
     fs::write(directory.join("index.html"), marker)?;
@@ -34,7 +34,7 @@ fn allocates_unique_backup_directories() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：快照生成备份目录与索引，列表按时间倒序，回退能还原源码并拒绝非法名称。
+// 覆盖：快照生成备份目录与索引，列表按时间倒序，回退能还原代码并拒绝非法名称。
 #[test]
 fn snapshots_lists_and_restores_plugin_source() -> anyhow::Result<()> {
     let root = create_temp_root("plugin-backup-restore")?;
@@ -53,7 +53,7 @@ fn snapshots_lists_and_restores_plugin_source() -> anyhow::Result<()> {
     assert_eq!(backups[0].version, "1.1.0");
     assert_eq!(backups[1].name, "1000_1.0.0");
 
-    // 当前源码被改写后，回退到旧快照应恢复旧内容
+    // 当前代码被改写后，回退到旧快照应恢复旧内容
     fs::write(source.join("index.html"), "broken")?;
     restore_backup_source(&backup_root, "1000_1.0.0", &source)?;
     assert_eq!(fs::read_to_string(source.join("index.html"))?, "v1");

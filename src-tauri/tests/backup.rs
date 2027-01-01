@@ -56,7 +56,7 @@ async fn backups_list_restore_and_cleanup_round_trip() -> anyhow::Result<()> {
     .await?;
     assert_eq!(opened["ok"], true);
 
-    // 删除插件：源码快照进 backups，源码目录移除，plugins.json 条目删除
+    // 删除插件：代码快照进 backups，代码目录移除，plugins.json 条目删除
     let deleted = request(
         &mut host,
         2,

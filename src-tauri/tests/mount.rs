@@ -278,7 +278,7 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
     .await?;
     assert_eq!(searched["data"]["items"].as_array().map(Vec::len), Some(1));
 
-    // 移除挂载源：添加记录与偏好保留，归入「已添加但无源码」分类；挂载目录文件不动
+    // 移除挂载源：添加记录与偏好保留，归入「已添加但无代码」分类；挂载目录文件不动
     let removed = request(
         &mut host,
         10,

@@ -4,7 +4,7 @@ use ts_rs::TS;
 use super::error::ErrorCode;
 use super::identifiers::{PluginId, PluginName, SourceId};
 
-/// 源码导入候选的资源类型：当前支持插件与主题，不支持 UI、合集与工作区模板。
+/// 插件导入候选的资源类型：当前支持插件与主题，不支持 UI、合集与工作区模板。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]

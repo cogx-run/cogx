@@ -36,7 +36,7 @@ pub struct PluginTarget {
     pub plugin_id: PluginId,
     /// 添加到工作区清单里的条目；未添加到工作区的挂载/本地插件为空。
     pub entry: Option<PluginEntry>,
-    /// 扫描到的插件源码信息；本机没有代码时为空。
+    /// 扫描到的插件代码信息；本机没有代码时为空。
     pub scanned: Option<ScannedPlugin>,
 }
 
@@ -50,7 +50,7 @@ pub struct WorkspaceRuntime {
     pub(crate) root: PathBuf,
     /// `.cogx/plugins/` 扫描根。
     pub(crate) plugins_root: PathBuf,
-    /// 随客户端打包的只读内置插件源码根目录。
+    /// 随客户端打包的只读内置插件代码根目录。
     pub(crate) built_in_root: PathBuf,
     /// `plugins.json` 内存镜像。
     pub(crate) store: Mutex<PluginStore>,
@@ -247,7 +247,7 @@ impl WorkspaceRuntime {
         store.entry(plugin_id).and_then(|entry| entry.navbar)
     }
 
-    /// 判断已添加到工作区插件是否开启了源码变化自动重载。
+    /// 判断已添加到工作区插件是否开启了代码变化自动重载。
     pub fn entry_auto_reload(&self, plugin_id: &PluginId) -> bool {
         let store = lock_recover(&self.store);
         match store.entry(plugin_id) {

@@ -49,7 +49,7 @@ pub struct ServerConfig {
     pub host_root: PathBuf,
     /// CogX 基础样式 `themes/cogx-base.css` 的路径（随包资源根目录下）。
     pub base_style_path: PathBuf,
-    /// 随客户端打包的只读内置插件源码根目录（`assets/plugins`）。
+    /// 随客户端打包的只读内置插件代码根目录（`assets/plugins`）。
     pub built_in_root: PathBuf,
     /// 插件注入脚本 `plugin-api-http.min.js` 的路径。
     pub inject_script_path: PathBuf,

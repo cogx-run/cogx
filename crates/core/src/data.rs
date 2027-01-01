@@ -1,4 +1,4 @@
-//! 数据管理磁盘统计：按插件汇总源码占用、存储占用与最近写入时间。
+//! 数据管理磁盘统计：按插件汇总代码占用、存储占用与最近写入时间。
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use crate::workspace::COGX_DIR_NAME;
 /// 单个插件的磁盘占用统计。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PluginDiskStats {
-    /// 插件源码目录占用字节数。
+    /// 插件代码目录占用字节数。
     pub code_bytes: u64,
     /// 插件存储目录占用字节数。
     pub data_bytes: u64,
@@ -20,7 +20,7 @@ pub struct PluginDiskStats {
 
 /// 统计单个插件的代码与数据占用。
 ///
-/// `code_directory` 为已扫描到的源码目录；为空时按 `local` 插件默认目录 `.cogx/plugins/<插件名>` 统计。
+/// `code_directory` 为已扫描到的代码目录；为空时按 `local` 插件默认目录 `.cogx/plugins/<插件名>` 统计。
 pub fn scan_plugin_disk_stats(
     workspace_root: &Path,
     plugin_id: &PluginId,
@@ -61,7 +61,7 @@ mod tests {
     use crate::test_support::create_temp_root;
     use cogx_fs as fs;
 
-    // 覆盖：按插件标识统计源码与存储目录，缺失时返回零。
+    // 覆盖：按插件标识统计代码与存储目录，缺失时返回零。
     #[test]
     fn scans_code_and_storage_bytes() -> anyhow::Result<()> {
         let root = create_temp_root("data-stats")?;

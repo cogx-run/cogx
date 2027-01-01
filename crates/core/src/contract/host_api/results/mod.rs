@@ -103,15 +103,15 @@ pub struct DataClearSiteDataResult {
     pub cleared: bool,
 }
 
-/// 插件分类统计：工作区私有、已添加到工作区、已添加但无源码与未添加。
+/// 插件分类统计：工作区私有、已添加到工作区、已添加但无代码与未添加。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginCategoryCounts {
     /// 工作区私有插件数量。
     pub private: u64,
-    /// 已添加到工作区且源码在位的插件数量。
+    /// 已添加到工作区且代码在位的插件数量。
     pub added: u64,
-    /// 已添加到工作区但源码不在本机的插件数量。
+    /// 已添加到工作区但代码不在本机的插件数量。
     pub missing: u64,
     /// 未添加到工作区的插件数量。
     pub not_added: u64,
@@ -143,7 +143,7 @@ pub struct ImportCommitResult {
 pub struct ImportClipboardResult {
     /// 剪贴板中复制的文件或目录路径列表。
     pub paths: Vec<String>,
-    /// 剪贴板文本（HTML 或源码片段）。
+    /// 剪贴板文本（HTML 或代码片段）。
     pub text: String,
 }
 

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-// 运行中插件卡片：展示运行形态、时长与状态，提供形态切换、窗口外观与关闭禁用入口。
+// 运行中插件卡片：展示运行形态、时长与状态，提供形态切换、定位、查看详情与关闭禁用入口。
 
 import { pluginShortName } from "@src/ui/display-name";
 import { useI18n } from "vue-i18n";
 import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
-import RunningSoloAppearance from "@src/control/components/RunningSoloAppearance.vue";
 import { formatDuration, modeText, stateText } from "@src/control/pages/workspace/running-format";
 import { formatBytes } from "@src/ui/format";
 import { Badge } from "@src/components/ui/badge";
@@ -21,14 +20,9 @@ const emit = defineEmits<{
   "switch-mode": [];
   center: [];
   locate: [];
+  detail: [];
   close: [];
   disable: [];
-  "always-on-top": [checked: boolean];
-  "click-through": [checked: boolean];
-  titlebar: [checked: boolean];
-  transparent: [checked: boolean];
-  "show-in-taskbar": [checked: boolean];
-  devtools: [open: boolean];
 }>();
 
 const { t } = useI18n();
@@ -121,6 +115,15 @@ const { t } = useI18n();
           <Button
             variant="outline"
             size="sm"
+            bem="cogx-running-plugin-card__detail-button"
+            :disabled="busy"
+            @click="emit('detail')"
+          >
+            {{ t("workspaceRunning.detail") }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             bem="cogx-running-plugin-card__close-button"
             :disabled="busy"
             @click="emit('close')"
@@ -138,22 +141,8 @@ const { t } = useI18n();
           </Button>
         </div>
       </div>
-      <RunningSoloAppearance
-        v-if="plugin.mode === 'solo' && plugin.solo_window !== null"
-        :solo-window="plugin.solo_window"
-        :is-weblet="plugin.is_weblet"
-        :transparent-allowed="plugin.transparent_allowed"
-        :devtools-open="plugin.devtools_open"
-        :id-prefix="`cogx-solo-${plugin.plugin_id}`"
-        @always-on-top="emit('always-on-top', $event)"
-        @click-through="emit('click-through', $event)"
-        @titlebar="emit('titlebar', $event)"
-        @transparent="emit('transparent', $event)"
-        @show-in-taskbar="emit('show-in-taskbar', $event)"
-        @devtools="emit('devtools', $event)"
-      />
       <p
-        v-else-if="plugin.mode === 'dock'"
+        v-if="plugin.mode === 'dock'"
         class="cogx-running-plugin-card__dock-hint text-xs text-muted-foreground"
       >
         {{ t("workspaceRunning.dockHint") }}

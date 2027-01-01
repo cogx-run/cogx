@@ -1,4 +1,4 @@
-// 源码导入管线单元测试：覆盖会话记录、启动扫描、zip 解压准备、命名追号、HTML 与目录导入、失败回滚。
+// 插件导入管线单元测试：覆盖会话记录、启动扫描、zip 解压准备、命名追号、HTML 与目录导入、失败回滚。
 
 use super::ImportKind;
 use super::ImportSessionStatus;

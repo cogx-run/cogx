@@ -1,6 +1,6 @@
 {
   "name": "@cogx/plugin-api",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "CogX — 插件 API 与运行时胶水层",
   "type": "module"

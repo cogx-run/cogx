@@ -30,7 +30,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-// 内置插件来源固定在安装包只读目录，不可删除、卸载或查看源码。
+// 内置插件来源固定在安装包只读目录，不可删除、卸载或查看代码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
   return plugin.source === "built-in";
 }

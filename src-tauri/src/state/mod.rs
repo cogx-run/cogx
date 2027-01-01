@@ -83,7 +83,7 @@ pub struct ServerState {
     pub(crate) inject_script: String,
     /// Weblet 的 IPC 注入脚本内容。
     pub(crate) ipc_inject_script: String,
-    /// 源码导入上传缓存根目录。
+    /// 插件导入上传缓存根目录。
     pub(crate) import_root: PathBuf,
     /// 全局缓存根目录。
     pub(crate) cache_root: PathBuf,

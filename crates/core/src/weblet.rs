@@ -74,7 +74,7 @@ pub struct WebletInitContent {
     pub template_html: String,
     /// 样式文本列表（资源占位已替换为 data URL）。
     pub styles: Vec<String>,
-    /// 插件自身脚本源码列表。
+    /// 插件自身脚本代码列表。
     pub scripts: Vec<String>,
     /// 当前工作区主题的导航栏样式（已内联资源）。
     pub navbar_css: String,

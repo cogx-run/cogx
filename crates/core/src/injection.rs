@@ -47,7 +47,7 @@ pub struct WebletPageContent {
     pub template_html: String,
     /// 样式文本列表（资源占位尚未替换为 data URL）。
     pub styles: Vec<String>,
-    /// 插件自身脚本源码列表。
+    /// 插件自身脚本代码列表。
     pub scripts: Vec<String>,
     /// 按路径排序的本地静态资源列表。
     pub assets: Vec<WebletAsset>,

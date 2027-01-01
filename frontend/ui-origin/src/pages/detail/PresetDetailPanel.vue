@@ -92,7 +92,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="cogx-preset-detail flex flex-col gap-3 p-4">
+  <div class="cogx-preset-detail flex min-h-full flex-1 flex-col gap-3">
     <div
       v-if="loading"
       class="cogx-preset-detail__loading flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"
@@ -109,11 +109,14 @@ onMounted(() => {
     <template v-else>
       <div
         v-if="error !== null"
-        class="cogx-preset-detail__notice rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        class="cogx-preset-detail__notice mx-4 mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
       >
         {{ error }}
       </div>
-      <p v-else-if="saved" class="cogx-preset-detail__saved text-xs text-muted-foreground">
+      <p
+        v-else-if="saved"
+        class="cogx-preset-detail__saved px-4 pt-4 text-xs text-muted-foreground"
+      >
         {{ t("presetDetail.saved") }}
       </p>
       <PresetForm

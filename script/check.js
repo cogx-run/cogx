@@ -1,5 +1,5 @@
 /**
- * 全量检查入口：只做校验与重新生成派生文件，不自动修复源码（自动修复用 bun run fix）；
+ * 全量检查入口：只做校验与重新生成派生文件，不自动修复代码（自动修复用 bun run fix）；
  * 预编译第一步会校验根 package.json 的版本号格式并同步到全部版本清单，随后重建生成物。
  * 顺序：内置主题校验 → 预编译（含版本同步与 ui-origin 的 vue-tsc 类型检查）→ 前端 lint/格式检查 → 前端单测 → 前端类型检查 → Rust fmt/test/clippy。
  * 传 --rust 只跑 Rust 部分（供 bun run check:rust 使用）。

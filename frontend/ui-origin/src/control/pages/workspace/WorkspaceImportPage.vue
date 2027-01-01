@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工作区 → 源码导入：复用导入面板（批量上传、解压、进度与剪贴板导入）。
+// 工作区 → 插件导入：复用导入面板（批量上传、解压、进度与剪贴板导入）。
 
 import { useI18n } from "vue-i18n";
 import { useControlStore } from "@src/control/context";

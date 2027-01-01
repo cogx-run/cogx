@@ -1,4 +1,4 @@
-// 源码导入面板共享类型与样式常量。
+// 插件导入面板共享类型与样式常量。
 
 import type { ImportCandidateView } from "@cogx/shared/types/ImportCandidateView";
 import type { ImportedPluginView } from "@cogx/shared/types/ImportedPluginView";

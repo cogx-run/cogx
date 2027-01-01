@@ -6,7 +6,7 @@ members = ["crates/fs", "crates/core", "src-tauri"]
 authors = ["mo7cc <mo7cc@outlook.com>"]
 edition = "2024"
 rust-version = "1.101"
-version = "0.2.5"
+version = "0.2.6"
 
 [workspace.dependencies]
 # 依赖的版本、路径和共享 feature 统一在这里管理；成员 crate 通过 workspace = true 引用。
@@ -17,7 +17,7 @@ thiserror = "2.0.30"
 tokio = { version = "1.55.1", features = ["full"] }
 getrandom = "0.4.4"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
-# 源码导入：zip 解压与中文转拼音命名清洗（只启用无声调拼音）。
+# 插件导入：zip 解压与中文转拼音命名清洗（只启用无声调拼音）。
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 pinyin = { version = "0.11.0", default-features = false, features = ["plain"] }
 # Weblet 资源与导航栏主题 CSS 的 data URL 内联。

@@ -162,7 +162,7 @@ impl TempEnv {
         Ok(directory)
     }
 
-    /// 只写插件源码目录与 index.html，不写入 plugins.json 添加到工作区条目。
+    /// 只写插件代码目录与 index.html，不写入 plugins.json 添加到工作区条目。
     pub fn write_plugin_source(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
         let directory = self.plugins.join(name);
         fs::create_dir_all(&directory)?;
@@ -170,7 +170,7 @@ impl TempEnv {
         Ok(directory)
     }
 
-    /// 写入内置插件源码目录与 index.html，不写入工作区 plugins.json。
+    /// 写入内置插件代码目录与 index.html，不写入工作区 plugins.json。
     pub fn add_built_in_plugin(&self, name: &str, index_html: &str) -> anyhow::Result<PathBuf> {
         let directory = self.built_in_plugins.join(format!("built-in.{name}"));
         fs::create_dir_all(&directory)?;

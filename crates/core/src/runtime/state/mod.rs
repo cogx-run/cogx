@@ -102,7 +102,7 @@ pub struct CoreRuntimeConfig {
     pub workspace: WorkspaceService,
     /// 插件运行资源服务。
     pub plugin_resources: PluginResourceService,
-    /// 内置插件源码根目录。
+    /// 内置插件代码根目录。
     pub built_in_root: PathBuf,
     /// JSONL 日志写入器。
     pub logger: JsonlLogger,
@@ -274,7 +274,7 @@ impl CoreRuntime {
         &self.mount_sources
     }
 
-    /// 内置插件源码根目录。
+    /// 内置插件代码根目录。
     pub fn built_in_root(&self) -> &Path {
         &self.built_in_root
     }

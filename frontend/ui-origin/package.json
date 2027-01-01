@@ -1,6 +1,6 @@
 {
   "name": "@cogx/ui-origin",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "CogX — 内置 UI origin（Vite MPA 7 个宿主页面）",
   "type": "module",

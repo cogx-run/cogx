@@ -181,7 +181,7 @@ function closeReimport(): void {
   reimportTarget.value = null;
 }
 
-// 确认再次导入：准备暂存源码并提交到所选工作区。
+// 确认再次导入：准备暂存代码并提交到所选工作区。
 async function confirmReimport(): Promise<void> {
   const session = reimportTarget.value;
   if (session === null || reimportingId.value !== null) {

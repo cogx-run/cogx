@@ -106,7 +106,7 @@ function collectSourceFiles(
 }
 
 describe("宿主 UI 样式守卫", () => {
-  test("业务源码不写死调色板类名与过期变量", () => {
+  test("业务代码不写死调色板类名与过期变量", () => {
     const files: string[] = [];
     collectSourceFiles(SRC_ROOT, files);
     const failures: string[] = [];

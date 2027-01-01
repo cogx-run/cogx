@@ -9,7 +9,7 @@ export function emptyDockConfig(detached = false): DockConfig {
     edge: "left",
     items: [],
     hidden: [],
-    transparent: true,
+    transparent: false,
     titlebar: false,
     categories: [],
     category_order: ["plugin", "weblet", "preset", "launcher"],

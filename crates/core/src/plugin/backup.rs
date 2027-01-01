@@ -1,4 +1,4 @@
-//! 插件备份目录规则：源码快照、索引读取、回退与过期清理。
+//! 插件备份目录规则：代码快照、索引读取、回退与过期清理。
 //!
 //! 目录结构为 `backups/<插件标识>/<时间戳>_<版本>/`，同级 `index.json` 记录每条快照的
 //! 时间、版本与体积；索引缺失或损坏时按目录名兜底扫描，保证旧快照仍可列出与清理。
@@ -39,7 +39,7 @@ pub struct BackupRecord {
     pub size_bytes: u64,
 }
 
-/// 一次源码快照的结果：备份目录名、时间戳、版本与占用字节数。
+/// 一次代码快照的结果：备份目录名、时间戳、版本与占用字节数。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupSnapshot {
     /// 备份目录名。
@@ -54,7 +54,7 @@ pub struct BackupSnapshot {
 
 /// 生成不冲突的备份目录路径：`<now_ms>_<版本>`，冲突时追加 `-1`、`-2` 等后缀。
 ///
-/// 只计算路径并检查是否已存在，不创建目录；目录创建与源码复制由调用方负责。
+/// 只计算路径并检查是否已存在，不创建目录；目录创建与代码复制由调用方负责。
 pub fn allocate_backup_directory(root: &Path, now_ms: i64, version: &str) -> PathBuf {
     let base = format!("{now_ms}_{version}");
     let mut candidate = root.join(&base);
@@ -93,7 +93,7 @@ pub fn append_backup_index(
     write_index_values(root, &items)
 }
 
-/// 把源码目录（插件或主题）快照进备份根目录并写入索引；复制或索引失败时清理半成品。
+/// 把代码目录（插件或主题）快照进备份根目录并写入索引；复制或索引失败时清理半成品。
 pub fn snapshot_source(
     root: &Path,
     source_dir: &Path,
@@ -175,7 +175,7 @@ pub fn list_backups(root: &Path) -> Vec<BackupRecord> {
     sort_backups(records)
 }
 
-/// 把指定备份还原到目标源码目录：委托文件层事务助手，失败保留原目录。
+/// 把指定备份还原到目标代码目录：委托文件层事务助手，失败保留原目录。
 pub fn restore_backup_source(root: &Path, name: &str, target_dir: &Path) -> anyhow::Result<()> {
     validate_backup_name(name)?;
     let source = root.join(name);

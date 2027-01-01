@@ -163,7 +163,7 @@ fn scans_and_cleans_residual_data() -> anyhow::Result<()> {
     Ok(())
 }
 
-// 覆盖：有源码但未添加到工作区的插件仍作为残留列出，并标记 has_code。
+// 覆盖：有代码但未添加到工作区的插件仍作为残留列出，并标记 has_code。
 #[test]
 fn marks_residual_plugin_with_installed_code() -> anyhow::Result<()> {
     let root = create_temp_root("residual-installed")?;

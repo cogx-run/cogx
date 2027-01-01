@@ -117,7 +117,7 @@ impl CoreRuntime {
         }
         let view = match self.build_plugin_view_for(&runtime, workspace_id, plugin_id) {
             Ok(view) => view,
-            // 取消工作区添加不依赖本机源码：源码已缺失的已添加条目清理后按未安装资源返回。
+            // 取消工作区添加不依赖本机代码：代码已缺失的已添加条目清理后按未安装资源返回。
             Err(_) if outcome.added_cleared => {
                 build_plugin_view(workspace_id, plugin_id, None, None)?
             }
@@ -160,7 +160,7 @@ impl CoreRuntime {
         Ok(view)
     }
 
-    /// 克隆插件：复制源码并追号登记为新的本地插件，默认添加到工作区且禁用。
+    /// 克隆插件：复制代码并追号登记为新的本地插件，默认添加到工作区且禁用。
     ///
     /// `copy_data` 为真时附加复制存储数据；授权、配置、窗口状态始终不继承。
     pub fn clone_plugin(
@@ -267,7 +267,7 @@ impl CoreRuntime {
         Ok(saved)
     }
 
-    /// 取私有插件的源码目录；非私有插件拒绝。
+    /// 取私有插件的代码目录；非私有插件拒绝。
     pub fn plugin_source_directory(
         &self,
         workspace_id: &WorkspaceId,
@@ -289,7 +289,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 删除私有插件：先快照到 `backups/`，再删源码与清单条目；数据、配置与授权保留。
+    /// 删除私有插件：先快照到 `backups/`，再删代码与清单条目；数据、配置与授权保留。
     pub fn delete_plugin(
         &self,
         workspace_id: &WorkspaceId,
@@ -315,7 +315,7 @@ impl CoreRuntime {
             )
             .into());
         }
-        // 删除插件前先停掉它的壁纸并清空槽位选择，避免壁纸继续引用已删源码。
+        // 删除插件前先停掉它的壁纸并清空槽位选择，避免壁纸继续引用已删代码。
         self.clear_wallpaper_slots_for_plugin(workspace_id, plugin_id);
         runtime.rescan()?;
         let scanned = match runtime.scanned_plugin(plugin_id) {

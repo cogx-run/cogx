@@ -1,4 +1,4 @@
-// 宿主插件 API：列表、详情、偏好设置、配置、打开关闭、克隆删除与源码入口。
+// 宿主插件 API：列表、详情、偏好设置、配置、打开关闭、克隆删除与代码入口。
 // 导入相关方法拆在 `plugin/import.rs`。
 
 use std::sync::Arc;
@@ -55,7 +55,7 @@ fn plugin_sort_title(plugin: &PluginView) -> &str {
         .unwrap_or(plugin.plugin_name.as_str())
 }
 
-// 插件分类：工作区私有 / 已添加但无源码 / 已添加到工作区 / 未添加到工作区。
+// 插件分类：工作区私有 / 已添加但无代码 / 已添加到工作区 / 未添加到工作区。
 fn plugin_category(plugin: &PluginView) -> &'static str {
     let added = plugin
         .record
@@ -298,7 +298,7 @@ pub(super) async fn handle_plugin_set_config(
     result_value(config)
 }
 
-/// 删除私有插件：快照源码后删除代码与清单，数据保留。
+/// 删除私有插件：快照代码后删除代码与清单，数据保留。
 pub(super) async fn handle_plugin_delete(
     state: &Arc<ServerState>,
     parsed: PluginScopedParams,
@@ -310,7 +310,7 @@ pub(super) async fn handle_plugin_delete(
     result_value(RemovedResult { removed: true })
 }
 
-/// 在系统文件管理器中打开私有插件源码目录。
+/// 在系统文件管理器中打开私有插件代码目录。
 pub(super) async fn handle_plugin_open_source_dir(
     state: &Arc<ServerState>,
     parsed: PluginScopedParams,

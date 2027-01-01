@@ -28,7 +28,7 @@ struct LocalFetchParams {
 
 /// `internal.weblet_local_fetch`：按偏移读取插件文件分块；文件不存在返回 404 状态而非错误。
 ///
-/// 思路：按插件域查源码目录，规范化相对路径并限制在目录内，再按 8 MB 分块读取。
+/// 思路：按插件域查代码目录，规范化相对路径并限制在目录内，再按 8 MB 分块读取。
 pub(super) async fn handle_weblet_local_fetch(
     state: &ServerState,
     domain: &str,

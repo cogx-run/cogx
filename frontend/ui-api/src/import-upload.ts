@@ -1,4 +1,4 @@
-// 源码导入上传 API：原始字节经宿主域 HTTP 端点写入全局缓存区，返回值直接是 staging_id。
+// 插件导入上传 API：原始字节经宿主域 HTTP 端点写入全局缓存区，返回值直接是 staging_id。
 
 import {
   IMPORT_BEGIN_PATH,

@@ -91,7 +91,7 @@ cogx/
 │       ├── tray/                    # 系统托盘
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
-    ├── plugin-api/                  # 注入脚本源码
+    ├── plugin-api/                  # 注入脚本代码
     ├── shared/                      # 共享包 导入路径 @cogx/shared
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
@@ -158,7 +158,7 @@ AI 助手文档要求：
 
 ## 测试分级规范
 
-- 简短私有逻辑 → 源码底部（`#[cfg(test)] mod tests`）；
+- 简短私有逻辑 → 代码底部（`#[cfg(test)] mod tests`）；
 - 复杂单测与大量 Mock → 同级单文件（`tests.rs` / `*.test.ts`）；
 - 黑盒集成测试 → 根目录 `tests/`。
 
@@ -174,4 +174,4 @@ bun run check:rust
 bun run check
 ```
 
-`bun run dev` 会先预编译（i18n、typegen、内置主题、plugin-api、ui-origin）并监听 ui-origin 源码增量重建（修改后手动刷新窗口）；`bun run precompile` 单独生成全部随包资源与前端产物，供 dev、check、f-update 与构建钩子复用；`bun run build` 执行 `tauri build`，构建前由 Tauri 钩子调用 `bun run precompile`；`bun run check` 是不改源码的校验，会重新生成生成物，依次执行内置主题校验、预编译、oxlint、oxfmt 检查、单测、类型检查与 Rust 检查（fmt / test / clippy），不自动修复源码；需要自动修复时执行 `bun run fix`。所有生成物（`assets/i18n/`、`assets/plugin-api/`、`assets/themes/`、`assets/ui/`、`frontend/plugin-api/cogx.d.ts`、`frontend/shared/types/`）均不纳入版本管理；契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。
+`bun run dev` 会先预编译（i18n、typegen、内置主题、plugin-api、ui-origin）并监听 ui-origin 代码增量重建（修改后手动刷新窗口）；`bun run precompile` 单独生成全部随包资源与前端产物，供 dev、check、f-update 与构建钩子复用；`bun run build` 执行 `tauri build`，构建前由 Tauri 钩子调用 `bun run precompile`；`bun run check` 是不改代码的校验，会重新生成生成物，依次执行内置主题校验、预编译、oxlint、oxfmt 检查、单测、类型检查与 Rust 检查（fmt / test / clippy），不自动修复代码；需要自动修复时执行 `bun run fix`。所有生成物（`assets/i18n/`、`assets/plugin-api/`、`assets/themes/`、`assets/ui/`、`frontend/plugin-api/cogx.d.ts`、`frontend/shared/types/`）均不纳入版本管理；契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。

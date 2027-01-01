@@ -33,7 +33,7 @@ struct PluginPageContext {
     token: Token,
     /// 当前运行实例身份。
     instance: TokenIdentity,
-    /// 插件源码根目录。
+    /// 插件代码根目录。
     directory: PathBuf,
     /// 扫描得到的插件元数据。
     meta: PluginMeta,
@@ -51,17 +51,17 @@ struct PluginPageContext {
     developer_mode: bool,
     /// 主题页面 CSS 链接。
     theme_links: Vec<String>,
-    /// 是否开启源码变化自动重载。
+    /// 是否开启代码变化自动重载。
     auto_reload: bool,
     /// 用户是否授予外部静态资源 CSP 放宽项。
     allow_external_static: bool,
 }
 
-/// 插件页面上下文查询结果：实例不存在、源码目录缺失（需要上报故障）或上下文齐全。
+/// 插件页面上下文查询结果：实例不存在、代码目录缺失（需要上报故障）或上下文齐全。
 enum PluginPageLookup {
-    /// 实例、插件源码与运行配置齐全。
+    /// 实例、插件代码与运行配置齐全。
     Ready(Box<PluginPageContext>),
-    /// 运行实例存在但插件源码目录不可用。
+    /// 运行实例存在但插件代码目录不可用。
     MissingAsset {
         /// 所属工作区短 ID。
         workspace_id: WorkspaceId,

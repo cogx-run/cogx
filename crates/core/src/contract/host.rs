@@ -66,7 +66,7 @@ pub struct PluginView {
     pub source: SourceId,
     /// 插件名（标识中点后的部分）。
     pub plugin_name: PluginName,
-    /// 本机是否存在可用源码目录；`false` 时表示待安装插件。
+    /// 本机是否存在可用代码目录；`false` 时表示待安装插件。
     pub installed: bool,
     /// 插件域（不含端口），用于拼插件页面地址。
     pub domain: String,
@@ -98,12 +98,12 @@ pub struct PermissionRecordView {
     pub record: AuthRecord,
 }
 
-/// 备份类别：插件源码快照或主题快照。
+/// 备份类别：插件代码快照或主题快照。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum BackupKind {
-    /// 插件源码快照。
+    /// 插件代码快照。
     Plugin,
     /// 主题快照。
     Theme,
