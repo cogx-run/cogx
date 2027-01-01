@@ -1,6 +1,11 @@
-//! Linux 启动器扫描：桌面入口（.desktop）目录。
+//! Linux 启动器扫描：按 freedesktop XDG 规范读取桌面入口并启动。
+//!
+//! 应用目录取自 XDG Base Directory 规范（`$XDG_DATA_HOME` 与 `$XDG_DATA_DIRS`），
+//! 同名桌面入口按 desktop file ID 去重并保留高优先级目录版本；图标查找见 `icons` 子模块。
 
-use std::path::{Path, PathBuf};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 
 use cogx_core::CogxError;
@@ -8,63 +13,182 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::{LauncherKind, LauncherSource, LauncherView};
 
 use super::ResolvedShortcut;
+use super::desktop_entry_visible;
 use super::infer_capabilities;
-use super::launcher_icon_route;
 use super::normalize_target_key;
+use super::parse_desktop_control;
 use super::parse_desktop_entry;
 use super::stable_hash;
+use crate::platform::linux_xdg;
 
-/// 扫描系统与应用目录下的 .desktop 桌面入口。
+mod icons;
+
+pub(super) use icons::extract_icons;
+
+/// 扫描 XDG 应用目录下的 .desktop 桌面入口。
 pub(super) fn scan_system() -> anyhow::Result<Vec<LauncherView>> {
-    let mut dirs: Vec<PathBuf> = vec![
-        PathBuf::from("/usr/share/applications"),
-        PathBuf::from("/usr/local/share/applications"),
-        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
-    ];
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(PathBuf::from(&home).join(".local/share/applications"));
-        dirs.push(PathBuf::from(&home).join(".local/share/flatpak/exports/share/applications"));
-    }
+    let dirs = application_dirs();
+    let current_desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let path_env = std::env::var("PATH").unwrap_or_default();
+    let mut seen_ids: BTreeSet<String> = BTreeSet::new();
     let mut launchers: Vec<LauncherView> = Vec::new();
-    for dir in dirs {
-        let entries = match cogx_fs::read_dir(&dir) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let extension = path
-                .extension()
-                .and_then(|value| value.to_str())
-                .unwrap_or("");
-            if !extension.eq_ignore_ascii_case("desktop") {
-                continue;
-            }
-            let Some(text) = super::read_text_optional(&path) else {
-                continue;
-            };
-            let Some(entry) = parse_desktop_entry(&text) else {
-                continue;
-            };
-            let (open_directory, open_files) = infer_capabilities(&entry.name, &entry.exec);
-            let key = format!("{}:{}", normalize_target_key(&entry.exec), entry.name);
-            launchers.push(LauncherView {
-                launcher_id: format!("scan.{}", stable_hash(&key)),
-                name: entry.name,
-                icon: entry.icon,
-                target: entry.exec,
-                args: entry.args,
-                sources: vec![LauncherSource::Applications],
-                kind: LauncherKind::Desktop,
-                open_directory,
-                open_files,
-                publisher: None,
-                version: None,
-                install_dir: None,
-            });
-        }
+    for dir in &dirs {
+        collect_desktop_dir(
+            dir,
+            "",
+            &current_desktop,
+            &path_env,
+            &mut seen_ids,
+            &mut launchers,
+        );
     }
     Ok(launchers)
+}
+
+// 递归扫描单个应用目录：桌面入口 ID 用相对路径（目录间隔替换成连字符）表示。
+fn collect_desktop_dir(
+    dir: &Path,
+    relative: &str,
+    current_desktop: &str,
+    path_env: &str,
+    seen_ids: &mut BTreeSet<String>,
+    launchers: &mut Vec<LauncherView>,
+) {
+    let entries = match cogx_fs::read_dir(dir) {
+        Ok(value) => value,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        let is_dir = if file_type.is_symlink() {
+            // 符号链接目录跳过避免目录环；符号链接文件按普通桌面入口读取。
+            match cogx_fs::metadata(&path) {
+                Ok(metadata) if metadata.is_dir() => continue,
+                Ok(_) => false,
+                Err(_) => continue,
+            }
+        } else {
+            file_type.is_dir()
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        if is_dir {
+            let next_relative = if relative.is_empty() {
+                name
+            } else {
+                format!("{relative}-{name}")
+            };
+            collect_desktop_dir(
+                &path,
+                &next_relative,
+                current_desktop,
+                path_env,
+                seen_ids,
+                launchers,
+            );
+            continue;
+        }
+        if !name.to_ascii_lowercase().ends_with(".desktop") {
+            continue;
+        }
+        let desktop_id = if relative.is_empty() {
+            name
+        } else {
+            format!("{relative}-{name}")
+        };
+        if !seen_ids.insert(desktop_id) {
+            continue;
+        }
+        let Some(text) = super::read_text_optional(&path) else {
+            continue;
+        };
+        let Some(entry) = parse_desktop_entry(&text) else {
+            continue;
+        };
+        let control = parse_desktop_control(&text);
+        if !desktop_entry_visible(&control, current_desktop) {
+            continue;
+        }
+        if let Some(try_exec) = control.try_exec.as_deref()
+            && !executable_in_path(try_exec, path_env)
+        {
+            continue;
+        }
+        let (open_directory, open_files) = infer_capabilities(&entry.name, &entry.exec);
+        let key = format!("{}:{}", normalize_target_key(&entry.exec), entry.name);
+        launchers.push(LauncherView {
+            launcher_id: format!("scan.{}", stable_hash(&key)),
+            name: entry.name,
+            icon: entry.icon,
+            target: entry.exec,
+            args: entry.args,
+            sources: vec![LauncherSource::Applications],
+            kind: LauncherKind::Desktop,
+            open_directory,
+            open_files,
+            publisher: None,
+            version: None,
+            install_dir: None,
+        });
+    }
+}
+
+// 按 XDG 规范组装应用入口目录：用户数据目录优先，其次是系统数据目录与 Flatpak 导出目录。
+fn application_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(data_home) = linux_xdg::data_home() {
+        push_unique_dir(&mut dirs, data_home.join("applications"));
+        push_unique_dir(
+            &mut dirs,
+            data_home.join("flatpak/exports/share/applications"),
+        );
+    }
+    for data_dir in linux_xdg::data_dirs() {
+        push_unique_dir(&mut dirs, data_dir.join("applications"));
+    }
+    push_unique_dir(
+        &mut dirs,
+        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+    );
+    dirs
+}
+
+// 路径去重追加：保持先前目录的优先级。
+fn push_unique_dir(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+    if !dirs.iter().any(|item| item == &dir) {
+        dirs.push(dir);
+    }
+}
+
+// 判断 TryExec 指定的程序是否可在 PATH 中找到（或本身就是可执行文件路径）。
+fn executable_in_path(command: &str, path_env: &str) -> bool {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.contains('/') {
+        return is_executable_file(Path::new(trimmed));
+    }
+    for dir in path_env.split(':') {
+        if dir.is_empty() {
+            continue;
+        }
+        if is_executable_file(&Path::new(dir).join(trimmed)) {
+            return true;
+        }
+    }
+    false
+}
+
+// 判断路径是否为带可执行权限的普通文件。
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    match cogx_fs::metadata(path) {
+        Ok(metadata) => metadata.is_file() && metadata.permissions().mode() & 0o111 != 0,
+        Err(_) => false,
+    }
 }
 
 // Linux 不支持 .lnk，手动解析时退回原路径。
@@ -108,62 +232,42 @@ pub(super) fn launch_plain(target: &str, _kind: LauncherKind) -> anyhow::Result<
     Ok(())
 }
 
-/// 按桌面入口的图标名在常见图标目录查找 PNG 并缓存，成功时写入宿主图标路由。
-pub(super) fn extract_icons(launchers: &mut [LauncherView], icons_dir: &Path) {
-    if cogx_fs::create_dir_all(icons_dir).is_err() {
-        return;
-    }
-    for launcher in launchers.iter_mut() {
-        let Some(icon) = launcher.icon.clone() else {
-            continue;
-        };
-        let Some(source) = resolve_icon_png(&icon) else {
-            continue;
-        };
-        let out = icons_dir.join(format!("{}.png", launcher.launcher_id));
-        if cogx_fs::copy(&source, &out).is_ok()
-            && cogx_fs::metadata(&out)
-                .map(|meta| meta.len() > 0)
-                .unwrap_or(false)
-        {
-            launcher.icon = Some(launcher_icon_route(&launcher.launcher_id));
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::application_dirs;
+    use super::executable_in_path;
 
-// 定位图标名对应的 PNG 文件：绝对路径直接判断，图标名在主题目录与 pixmaps 中查找。
-fn resolve_icon_png(icon: &str) -> Option<PathBuf> {
-    let trimmed = icon.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let direct = Path::new(trimmed);
-    if direct.is_file() {
-        return (direct.extension().and_then(|value| value.to_str()) == Some("png"))
-            .then(|| direct.to_path_buf());
-    }
-    let name = trimmed.strip_suffix(".png").unwrap_or(trimmed);
-    let mut dirs: Vec<PathBuf> = vec![
-        PathBuf::from("/usr/share/icons/hicolor/48x48/apps"),
-        PathBuf::from("/usr/share/icons/hicolor/64x64/apps"),
-        PathBuf::from("/usr/share/icons/hicolor/256x256/apps"),
-        PathBuf::from("/usr/share/pixmaps"),
-        PathBuf::from("/usr/share/icons"),
-    ];
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(PathBuf::from(home).join(".local/share/icons/hicolor/48x48/apps"));
-    }
-    for dir in dirs {
-        let candidate = dir.join(format!("{name}.png"));
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-        let direct_name = dir.join(trimmed);
-        if direct_name.is_file()
-            && direct_name.extension().and_then(|value| value.to_str()) == Some("png")
+    // 覆盖：TryExec 判断按 PATH 查找可执行文件，绝对路径只认可执行文件本身。
+    #[test]
+    fn checks_executable_in_path() -> anyhow::Result<()> {
+        let root = std::env::temp_dir().join("cogx-linux-path-test");
+        let _ = cogx_fs::remove_dir_all(&root);
+        cogx_fs::create_dir_all(&root)?;
+        let program = root.join("demo-app");
+        cogx_fs::write(&program, b"#!/bin/sh\n")?;
         {
-            return Some(direct_name);
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = cogx_fs::metadata(&program)?.permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&program, permissions)?;
+        }
+        let path_env = root.to_string_lossy().to_string();
+        assert!(executable_in_path("demo-app", &path_env));
+        assert!(!executable_in_path("missing-app", &path_env));
+        assert!(executable_in_path(&program.to_string_lossy(), ""));
+        let _ = cogx_fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    // 覆盖：应用入口目录以用户数据目录开头且不含重复项。
+    #[test]
+    fn builds_application_dirs_without_duplicates() {
+        let dirs = application_dirs();
+        let mut seen: Vec<String> = Vec::new();
+        for dir in &dirs {
+            let text = dir.to_string_lossy().to_string();
+            assert!(!seen.contains(&text));
+            seen.push(text);
         }
     }
-    None
 }

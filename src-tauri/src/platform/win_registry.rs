@@ -1,9 +1,11 @@
 //! Windows 注册表公共支撑：RAII 注册表键封装与字符串/双字值读取。
 
+use windows::Win32::Foundation::ERROR_MORE_DATA;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::HKEY;
 use windows::Win32::System::Registry::KEY_READ;
 use windows::Win32::System::Registry::REG_DWORD;
+use windows::Win32::System::Registry::REG_EXPAND_SZ;
 use windows::Win32::System::Registry::REG_SZ;
 use windows::Win32::System::Registry::REG_VALUE_TYPE;
 use windows::Win32::System::Registry::RegCloseKey;
@@ -23,22 +25,20 @@ pub(crate) struct RegKey {
 impl RegKey {
     /// 打开指定根键下的子键（只读）；键不存在或无权限时返回 None。
     pub(crate) fn open(root: HKEY, subkey: &str) -> Option<Self> {
-        let wide = wide_null_terminated(subkey);
-        let mut handle = HKEY::default();
-        let status =
-            unsafe { RegOpenKeyExW(root, PCWSTR(wide.as_ptr()), Some(0), KEY_READ, &mut handle) };
-        if status != ERROR_SUCCESS {
-            return None;
-        }
-        Some(Self { handle })
+        open_handle(root, subkey).map(|handle| Self { handle })
+    }
+
+    /// 打开当前键下的子键（只读）；键不存在或无权限时返回 None。
+    pub(crate) fn open_child(&self, name: &str) -> Option<Self> {
+        open_handle(self.handle, name).map(|handle| Self { handle })
     }
 
     /// 枚举当前键的全部子键名称；用于遍历卸载项等平铺子键。
     pub(crate) fn subkeys(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
+        let mut buffer: Vec<u16> = vec![0; 256];
         let mut index = 0u32;
         loop {
-            let mut buffer: Vec<u16> = vec![0; 256];
             let mut length = buffer.len() as u32;
             let status = unsafe {
                 RegEnumKeyExW(
@@ -52,6 +52,10 @@ impl RegKey {
                     None,
                 )
             };
+            if status == ERROR_MORE_DATA {
+                buffer.resize((length as usize).max(buffer.len()) + 1, 0);
+                continue;
+            }
             if status != ERROR_SUCCESS {
                 break;
             }
@@ -61,7 +65,7 @@ impl RegKey {
         names
     }
 
-    /// 读取字符串值（REG_SZ）；值缺失、类型不符或数据异常时返回 None。
+    /// 读取字符串值（REG_SZ / REG_EXPAND_SZ）；值缺失、类型不符或数据异常时返回 None。
     pub(crate) fn string(&self, name: &str) -> Option<String> {
         let wide_name = wide_null_terminated(name);
         let mut kind = REG_VALUE_TYPE(0);
@@ -76,7 +80,7 @@ impl RegKey {
                 Some(&mut byte_len),
             )
         };
-        if status != ERROR_SUCCESS || kind != REG_SZ {
+        if status != ERROR_SUCCESS || (kind != REG_SZ && kind != REG_EXPAND_SZ) {
             return None;
         }
         // 多留一个 UTF-16 单元兜底未以 0 结尾的脏数据。
@@ -129,4 +133,16 @@ impl Drop for RegKey {
     fn drop(&mut self) {
         let _ = unsafe { RegCloseKey(self.handle) };
     }
+}
+
+// 打开指定根键下的只读子键句柄；失败返回 None。
+fn open_handle(root: HKEY, subkey: &str) -> Option<HKEY> {
+    let wide = wide_null_terminated(subkey);
+    let mut handle = HKEY::default();
+    let status =
+        unsafe { RegOpenKeyExW(root, PCWSTR(wide.as_ptr()), Some(0), KEY_READ, &mut handle) };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    Some(handle)
 }

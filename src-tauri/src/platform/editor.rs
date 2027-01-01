@@ -47,16 +47,6 @@ pub fn launch_workspace_app(
     }
 }
 
-// 判断命令行程序是否存在于当前系统 PATH；macOS 用 NSWorkspace 按 bundle 标识启动，不使用该探测。
-#[cfg(all(unix, not(target_os = "macos")))]
-fn command_exists(command: &str) -> bool {
-    Command::new("sh")
-        .args(["-c", &format!("command -v {command}")])
-        .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
-}
-
 // 打开系统终端并定位到工作区目录。
 fn launch_terminal(path: &Path) -> anyhow::Result<()> {
     #[cfg(target_os = "windows")]
@@ -92,25 +82,40 @@ fn launch_terminal(path: &Path) -> anyhow::Result<()> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let candidates: [(&str, &str); 3] = [
-            ("x-terminal-emulator", "--working-directory"),
-            ("gnome-terminal", "--working-directory"),
-            ("konsole", "--workdir"),
-        ];
-        for (command, flag) in candidates {
-            if !command_exists(command) {
-                continue;
+        // 优先使用环境变量 TERMINAL，随后尝试各发行版常见的系统终端组件；
+        // 用子进程当前工作目录定位到目标目录，不依赖各终端私有的目录参数。
+        let mut candidates: Vec<String> = Vec::new();
+        if let Ok(terminal) = std::env::var("TERMINAL") {
+            let trimmed = terminal.trim();
+            if !trimmed.is_empty() {
+                candidates.push(trimmed.to_string());
             }
-            Command::new(command)
-                .arg(flag)
-                .arg(path)
-                .spawn()
-                .map_err(|error| {
-                    CogxError::internal(format!("failed to launch terminal: {error}"))
-                })?;
-            return Ok(());
         }
-        Err(CogxError::not_found("no terminal emulator is available").into())
+        for name in [
+            "x-terminal-emulator",
+            "gnome-terminal",
+            "konsole",
+            "xfce4-terminal",
+            "kitty",
+            "alacritty",
+            "foot",
+            "xterm",
+        ] {
+            if !candidates.iter().any(|item| item == name) {
+                candidates.push(name.to_string());
+            }
+        }
+        let mut last_error: Option<String> = None;
+        for candidate in candidates {
+            let mut command = Command::new(&candidate);
+            command.current_dir(path);
+            match command.spawn() {
+                Ok(_) => return Ok(()),
+                Err(error) => last_error = Some(format!("{candidate}: {error}")),
+            }
+        }
+        let detail = last_error.unwrap_or_default();
+        Err(CogxError::not_found(format!("no terminal emulator is available: {detail}")).into())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", unix)))]
     {

@@ -90,9 +90,10 @@ mod imp {
         })
     }
 
-    // 写入 Unicode 文本：先分配并拷贝 UTF-16 数据，再清空剪贴板交给系统接管内存。
+    // 写入 Unicode 文本：先打开剪贴板，再分配并拷贝 UTF-16 数据，清空后交给系统接管内存。
     pub(super) fn write_content(text: &str) -> anyhow::Result<()> {
-        let wide = utf16_null_terminated(text);
+        let _guard = ClipboardGuard::open()?;
+        let wide = crate::platform::win_com::wide_null_terminated(text);
         let byte_len = wide.len() * std::mem::size_of::<u16>();
         let hglobal = unsafe { GlobalAlloc(GMEM_MOVEABLE, byte_len) }
             .map_err(|error| anyhow::anyhow!("failed to allocate clipboard memory: {error}"))?;
@@ -105,7 +106,6 @@ mod imp {
             std::ptr::copy_nonoverlapping(wide.as_ptr() as *const u8, pointer as *mut u8, byte_len);
         }
         let _ = unsafe { GlobalUnlock(hglobal) };
-        let _guard = ClipboardGuard::open()?;
         if let Err(error) = unsafe { EmptyClipboard() } {
             free_global(hglobal);
             return Err(anyhow::anyhow!("failed to clear clipboard: {error}"));
@@ -170,27 +170,6 @@ mod imp {
     fn free_global(hglobal: HGLOBAL) {
         let _ = unsafe { windows::Win32::Foundation::GlobalFree(Some(hglobal)) };
     }
-
-    // 把文本编码成带结尾 0 的 UTF-16 单元序列：Windows 剪贴板文本格式要求。
-    fn utf16_null_terminated(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    // ============================================================================
-    // 单元测试
-    // ============================================================================
-
-    #[cfg(test)]
-    mod tests {
-        use super::utf16_null_terminated;
-
-        // 覆盖：UTF-16 编码在结尾追加 0，空串只含终止符。
-        #[test]
-        fn encodes_utf16_with_terminator() {
-            assert_eq!(utf16_null_terminated("hi"), vec![104, 105, 0]);
-            assert_eq!(utf16_null_terminated(""), vec![0]);
-        }
-    }
 }
 
 #[cfg(target_os = "macos")]
@@ -237,9 +216,10 @@ mod imp {
     use super::ClipboardContent;
 
     pub(super) fn read_content() -> anyhow::Result<ClipboardContent> {
-        let candidates: [(&str, &[&str]); 2] = [
+        let candidates: [(&str, &[&str]); 3] = [
             ("wl-paste", &["--no-newline"]),
             ("xclip", &["-o", "-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--output"]),
         ];
         for (command, args) in candidates {
             let Ok(output) = Command::new(command).args(args).output() else {

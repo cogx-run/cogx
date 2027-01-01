@@ -107,5 +107,50 @@ fn parses_vdf_acf_and_desktop_entries() {
         }
         None => panic!("desktop entry should parse"),
     }
-    assert!(parse_desktop_entry("Name=Hidden\nExec=x\nNoDisplay=true\n").is_none());
+    assert!(
+        parse_desktop_entry("[Desktop Entry]\nName=Hidden\nExec=x\nNoDisplay=true\n").is_none()
+    );
+}
+
+// 覆盖：桌面入口只解析 [Desktop Entry] 分组，忽略动作分组与非应用类型，并按规范处理 Exec 引号、字段代码与 env 前缀。
+#[test]
+fn parses_desktop_entry_groups_quotes_and_field_codes() {
+    let desktop = "[Desktop Entry]\nType=Application\nName=Demo\nExec=env FOO=1 /usr/bin/demo --flag %U %%\nIcon=demo\n\n[Desktop Action new]\nName=New\nExec=/bin/other\n";
+    let entry = parse_desktop_entry(desktop);
+    match entry {
+        Some(entry) => {
+            assert_eq!(entry.name, "Demo");
+            assert_eq!(entry.exec, "/usr/bin/demo");
+            assert_eq!(entry.args, "--flag %");
+        }
+        None => panic!("desktop entry should parse"),
+    }
+    assert!(parse_desktop_entry("[Desktop Entry]\nType=Link\nName=Link\nExec=x\n").is_none());
+    let quoted = "[Desktop Entry]\nName=Quoted\\sApp\nExec=\"my app\" \"a b\" \"x\\\"y\"\n";
+    match parse_desktop_entry(quoted) {
+        Some(entry) => {
+            assert_eq!(entry.name, "Quoted App");
+            assert_eq!(entry.exec, "my app");
+            assert_eq!(entry.args, "a b x\"y");
+        }
+        None => panic!("quoted desktop entry should parse"),
+    }
+}
+
+// 覆盖：Linux 桌面入口的 OnlyShowIn / NotShowIn 过滤按 XDG_CURRENT_DESKTOP 冒号列表判断。
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn filters_desktop_entries_by_current_desktop() {
+    use super::desktop_entry_visible;
+    use super::parse_desktop_control;
+
+    let text = "[Desktop Entry]\nName=Demo\nExec=demo\nOnlyShowIn=GNOME;KDE;\n";
+    let control = parse_desktop_control(text);
+    assert!(desktop_entry_visible(&control, "ubuntu:GNOME"));
+    assert!(!desktop_entry_visible(&control, "XFCE"));
+    assert!(desktop_entry_visible(&control, ""));
+    let hidden_text = "[Desktop Entry]\nName=Demo\nExec=demo\nNotShowIn=GNOME;\n";
+    let hidden_control = parse_desktop_control(hidden_text);
+    assert!(!desktop_entry_visible(&hidden_control, "GNOME"));
+    assert!(desktop_entry_visible(&hidden_control, "KDE"));
 }

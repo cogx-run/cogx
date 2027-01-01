@@ -188,7 +188,6 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::build_proxy_url;
-    #[cfg(any(target_os = "windows", test))]
     use super::parse_proxy_server;
 
     // 覆盖：代理地址拼接自动补协议与端口。

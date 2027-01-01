@@ -238,33 +238,41 @@ pub(super) async fn handle_data_clear_site_data(
     result_value(DataClearSiteDataResult { cleared })
 }
 
-// 调用运行环境删除 Weblet profile；关闭窗口是异步的，短暂重试几次再报错。
+// 调用运行环境删除 Weblet profile；关闭窗口是异步的，短暂重试几次再报错。Linux 无 profile 隔离，直接返回未清理。
 async fn remove_weblet_profile(
     state: &ServerState,
     workspace_id: &WorkspaceId,
     plugin_id: &PluginId,
 ) -> anyhow::Result<bool> {
-    let Some(app) = &state.app_handle else {
-        return Ok(false);
-    };
-    let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
-    let mut last_error: Option<String> = None;
-    for attempt in 0..3u32 {
-        match app.remove_profile(profile).await {
-            Ok(()) => return Ok(true),
-            Err(error) => {
-                last_error = Some(error.to_string());
-                if attempt < 2 {
-                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (state, workspace_id, plugin_id);
+        Ok(false)
+    }
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        let Some(app) = &state.app_handle else {
+            return Ok(false);
+        };
+        let profile = cogx_core::weblet::profile_identifier(workspace_id, plugin_id);
+        let mut last_error: Option<String> = None;
+        for attempt in 0..3u32 {
+            match app.remove_profile(profile).await {
+                Ok(()) => return Ok(true),
+                Err(error) => {
+                    last_error = Some(error.to_string());
+                    if attempt < 2 {
+                        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    }
                 }
             }
         }
+        Err(CogxError::internal(format!(
+            "failed to remove weblet site data: {}",
+            last_error.unwrap_or_else(|| "unknown error".to_string())
+        ))
+        .into())
     }
-    Err(CogxError::internal(format!(
-        "failed to remove weblet site data: {}",
-        last_error.unwrap_or_else(|| "unknown error".to_string())
-    ))
-    .into())
 }
 
 /// 一键清理工作区全部残留数据，并清理被清理插件的 Weblet 站点数据。

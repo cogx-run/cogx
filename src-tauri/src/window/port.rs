@@ -71,16 +71,24 @@ impl WindowPort for TauriWindowPort {
         profile: [u8; 16],
         on_done: Box<dyn FnOnce(anyhow::Result<()>) + Send>,
     ) {
-        let Some(app) = self.app.clone() else {
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        {
+            let _ = (self, profile);
             on_done(Ok(()));
-            return;
-        };
-        tauri::async_runtime::spawn(async move {
-            let result = app
-                .remove_profile(profile)
-                .await
-                .map_err(anyhow::Error::from);
-            on_done(result);
-        });
+        }
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        {
+            let Some(app) = self.app.clone() else {
+                on_done(Ok(()));
+                return;
+            };
+            tauri::async_runtime::spawn(async move {
+                let result = app
+                    .remove_profile(profile)
+                    .await
+                    .map_err(anyhow::Error::from);
+                on_done(result);
+            });
+        }
     }
 }

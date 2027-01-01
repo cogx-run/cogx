@@ -68,7 +68,7 @@ fn collect_uninstall_entries(root: HKEY, subkey: &str, output: &mut Vec<Registry
         return;
     };
     for name in parent.subkeys() {
-        let Some(key) = RegKey::open(root, &format!("{subkey}\\{name}")) else {
+        let Some(key) = parent.open_child(&name) else {
             continue;
         };
         let display_name = key.string("DisplayName").unwrap_or_default();

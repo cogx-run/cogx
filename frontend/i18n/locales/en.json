@@ -1054,11 +1054,8 @@
   },
   "startup": {
     "platform": {
-      "macosReadFailed": "Failed to read macOS version: {error}",
-      "macosParseFailed": "Failed to parse macOS version",
       "macosTooOld": "CogX requires macOS 26 or later; current system is macOS {version}.",
       "windowsReadFailed": "Failed to read Windows version: {error}",
-      "windowsParseFailed": "Failed to parse Windows version",
       "windowsTooOld": "CogX requires Windows 10 22H2 or later; current build is {build}."
     },
     "uiFallback": "UI failed to load; restored to the built-in default UI: {detail}",

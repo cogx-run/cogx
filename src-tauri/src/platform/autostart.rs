@@ -106,6 +106,7 @@ mod imp {
     use windows::core::PCWSTR;
 
     use super::current_exe_text;
+    use crate::platform::win_com::wide_null_terminated;
 
     /// HKCU 下相对路径：当前用户登录启动项，与旧实现写入的位置完全一致。
     const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -166,27 +167,6 @@ mod imp {
         }
         Ok(())
     }
-
-    // 把 Rust 字符串编码成带结尾 0 的 UTF-16 单元序列，供 Win32 宽字符 API 使用。
-    fn wide_null_terminated(value: &str) -> Vec<u16> {
-        value.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    // ============================================================================
-    // 单元测试
-    // ============================================================================
-
-    #[cfg(test)]
-    mod tests {
-        use super::wide_null_terminated;
-
-        // 覆盖：宽字符编码在结尾追加 0，空串只含终止符。
-        #[test]
-        fn encodes_wide_string_with_terminator() {
-            assert_eq!(wide_null_terminated("hi"), vec![104, 105, 0]);
-            assert_eq!(wide_null_terminated(""), vec![0]);
-        }
-    }
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -198,12 +178,14 @@ mod imp {
     use cogx_core::CogxError;
 
     use super::current_exe_text;
-    use crate::platform::paths::home_directory;
+    use crate::platform::linux_xdg::config_home;
+    use crate::platform::linux_xdg::quote_exec_argument;
 
     fn desktop_path() -> anyhow::Result<PathBuf> {
-        let home = home_directory()
-            .ok_or_else(|| CogxError::internal("failed to resolve home directory for autostart"))?;
-        Ok(home.join(".config").join("autostart").join("cogx.desktop"))
+        let config = config_home().ok_or_else(|| {
+            CogxError::internal("failed to resolve config directory for autostart")
+        })?;
+        Ok(config.join("autostart").join("cogx.desktop"))
     }
 
     /// 读取 Linux 开机自启状态：autostart desktop 文件是否存在。
@@ -211,7 +193,7 @@ mod imp {
         Ok(desktop_path()?.exists())
     }
 
-    /// 写入或删除 Linux 开机自启 desktop 文件。
+    /// 写入或删除 Linux 开机自启 desktop 文件（按 XDG Autostart 规范放在 XDG 配置目录下）。
     pub(super) fn set_enabled(enabled: bool) -> anyhow::Result<()> {
         let path = desktop_path()?;
         if !enabled {
@@ -233,9 +215,9 @@ mod imp {
                 ))
             })?;
         }
-        let exe = current_exe_text()?;
+        let quoted_exe = quote_exec_argument(&current_exe_text()?);
         let content = format!(
-            "[Desktop Entry]\nType=Application\nName=CogX\nExec=\"{exe}\"\nX-GNOME-Autostart-enabled=true\n"
+            "[Desktop Entry]\nType=Application\nName=CogX\nExec={quoted_exe}\nX-GNOME-Autostart-enabled=true\n"
         );
         fs::write(&path, content).map_err(|error| {
             CogxError::internal(format!(

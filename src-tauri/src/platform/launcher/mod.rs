@@ -1,6 +1,6 @@
 //! 平台能力：启动器扫描、内置启动器、手动解析与外部启动。
 //!
-//! 系统差异（Windows 开始菜单/注册表/Steam、macOS 应用目录/Steam、Linux 桌面入口）收在子模块，
+//! 系统差异（Windows 开始菜单/注册表/Steam、macOS 应用目录/Steam、Linux XDG 桌面入口与图标主题）收在子模块，
 //! 业务层只使用统一的 `LauncherView` 与 `launch` 入口；扫描与手动添加会把应用图标缓存到 `cache/launchers/icons`。
 
 use std::path::Path;
@@ -22,10 +22,16 @@ use parse::build_launch_args;
 #[cfg(target_os = "macos")]
 use parse::build_template_args;
 use parse::clean_icon;
+#[cfg(all(unix, not(target_os = "macos")))]
+use parse::desktop_entry_visible;
 #[cfg(target_os = "windows")]
 use parse::expand_env_vars;
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 use parse::parse_acf_value;
+#[cfg(all(unix, not(target_os = "macos")))]
+use parse::parse_desktop_control;
 use parse::parse_desktop_entry;
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 use parse::parse_vdf_paths;
 use parse::read_text_optional;
 use parse::stable_hash;

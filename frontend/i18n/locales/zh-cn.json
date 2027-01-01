@@ -1054,11 +1054,8 @@
   },
   "startup": {
     "platform": {
-      "macosReadFailed": "无法读取 macOS 版本：{error}",
-      "macosParseFailed": "无法解析 macOS 版本",
       "macosTooOld": "CogX 需要 macOS 26 及以上，当前系统为 macOS {version}。",
       "windowsReadFailed": "无法读取 Windows 版本：{error}",
-      "windowsParseFailed": "无法解析 Windows 版本",
       "windowsTooOld": "CogX 需要 Windows 10 22H2 及以上，当前系统构建号为 {build}。"
     },
     "uiFallback": "UI 加载失败，已恢复为内置默认界面：{detail}",
