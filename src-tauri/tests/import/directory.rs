@@ -296,8 +296,17 @@ async fn aborted_upload_is_marked_and_logged() -> anyhow::Result<()> {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(interrupted, "aborted upload should become interrupted");
-    let logs = read_system_logs(&env.logs)?;
-    assert!(has_log(&logs, "import.upload", "ABORTED"));
+    // 状态落盘与日志写入是两步，轮询等待日志落盘后再断言，避免时序抖动。
+    let mut logged = false;
+    for _ in 0..40 {
+        let logs = read_system_logs(&env.logs)?;
+        if has_log(&logs, "import.upload", "ABORTED") {
+            logged = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(logged, "aborted upload should log ABORTED");
     // 缓存目录未被删除
     assert!(env.import_root().exists());
     Ok(())
