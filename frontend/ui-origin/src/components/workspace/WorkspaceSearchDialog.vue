@@ -188,7 +188,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Dialog :open="props.open" @update:open="(value: boolean) => emit('update:open', value)">
-    <DialogContent class="gap-3 p-4 sm:max-w-xl">
+    <DialogContent class="sm:max-w-xl">
       <DialogHeader class="gap-0">
         <DialogTitle class="text-sm font-medium">{{ t("workspaceSearch.title") }}</DialogTitle>
         <DialogDescription class="sr-only">{{ t("workspaceSearch.hint") }}</DialogDescription>

@@ -6,6 +6,7 @@ import { reactiveOmit } from "@vueuse/core";
 import { cn } from "cn";
 import { DialogClose, DialogContent, DialogPortal, useForwardPropsEmits } from "reka-ui";
 import DialogOverlay from "./DialogOverlay.vue";
+import { DIALOG_CLOSE_BUTTON_CLASS, DIALOG_CONTENT_CLASS } from "./styles";
 
 defineOptions({
   inheritAttrs: false,
@@ -25,9 +26,14 @@ const props = withDefaults(
 );
 const emits = defineEmits<DialogContentEmits>();
 
-const delegatedProps = reactiveOmit(props, "class", "bem");
+const delegatedProps = reactiveOmit(props, "class", "bem", "showCloseButton");
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+// 点击遮罩或外部区域时阻止关闭，避免误触丢失输入或进度；弹窗由内部按钮或 Esc 关闭。
+function onInteractOutside(event: Event): void {
+  event.preventDefault();
+}
 </script>
 
 <template>
@@ -36,22 +42,18 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     <DialogContent
       data-slot="dialog-content"
       v-bind="{ ...$attrs, ...forwarded }"
-      :class="
-        cn(
-          props.bem,
-          'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg',
-          props.class,
-        )
-      "
+      :disable-outside-pointer-events="false"
+      :class="cn(props.bem, DIALOG_CONTENT_CLASS, props.class)"
+      @interact-outside="onInteractOutside"
     >
       <slot />
 
       <DialogClose
         v-if="showCloseButton"
         data-slot="dialog-close"
-        class="cogx-hover ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-md text-muted-foreground focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+        :class="DIALOG_CLOSE_BUTTON_CLASS"
       >
-        <PhX />
+        <PhX class="size-4" />
         <span class="sr-only">Close</span>
       </DialogClose>
     </DialogContent>

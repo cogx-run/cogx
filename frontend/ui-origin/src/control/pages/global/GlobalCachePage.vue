@@ -463,7 +463,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
         }
       "
     >
-      <DialogContent class="cogx-page-global-cache__reimport-dialog max-w-md">
+      <DialogContent class="cogx-page-global-cache__reimport-dialog sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{{ t("globalCache.reimportDialogTitle") }}</DialogTitle>
           <DialogDescription>{{ t("globalCache.reimportDialogDesc") }}</DialogDescription>

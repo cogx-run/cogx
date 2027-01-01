@@ -358,10 +358,12 @@ mod tests {
             plugin,
             "domain-beta",
             2,
-            TimerKind::Every { ms: 20 },
+            TimerKind::Every { ms: 150 },
         )?;
         service.clear_instance("domain-beta");
-        std::thread::sleep(Duration::from_millis(80));
+        // 追加一条同步清理命令作为顺序栅栏，确保实例清理已执行后再等待验证。
+        assert!(!service.clear(PageConnectionId(2), 999));
+        std::thread::sleep(Duration::from_millis(200));
         assert!(matches!(receiver.try_recv(), Err(TryRecvError::Empty)));
         Ok(())
     }

@@ -11,6 +11,7 @@ import logoUrl from "@src/assets/cogx-logo.png";
 import { PhX } from "@phosphor-icons/vue";
 import { Button } from "@src/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@src/components/ui/dialog";
+import { DIALOG_CLOSE_BUTTON_CLASS } from "@src/components/ui/dialog/styles";
 import {
   Select,
   SelectContent,
@@ -74,7 +75,7 @@ async function chooseLanguage(next: UiLanguage): Promise<void> {
     <DialogContent :show-close-button="false" class="cogx-onboarding-dialog gap-0 p-0 sm:max-w-md">
       <button
         type="button"
-        class="cogx-onboarding-dialog__close-button cogx-hover cogx-hover--subtle absolute top-3 right-3 flex size-7 items-center justify-center rounded-md text-muted-foreground"
+        :class="['cogx-onboarding-dialog__close-button', DIALOG_CLOSE_BUTTON_CLASS]"
         :title="t('onboarding.close')"
         :aria-label="t('onboarding.close')"
         @click="close"
