@@ -55,6 +55,10 @@
 - 外部调用方（插件、HTTP 上传）不可信：参数与权限的运行时校验只在 Rust 分发层做一次，前端只负责序列化适配与不可序列化值的早失败。
 - 插件对外保持 `window.cogx` 函数式外观，wire 层与 ui-api 同构；宿主保留事件声明由 Rust 契约生成并并入 `cogx.d.ts`，公开类型入口与 Rust 契约保持同步。
 
+### 系统能力只用官方 API
+
+- 平台能力层实现系统能力时，一律使用操作系统或平台官方文档化的 API、官方组件与官方规范（Win32 / COM / WinRT、AppKit / Foundation、freedesktop XDG 等）；新增能力前先查官方推荐做法，并在关键调用处注释依据。
+
 ## 项目工程结构
 
 Cargo 与 bun 的双工作区。
@@ -101,7 +105,7 @@ cogx/
 
 - Core 不依赖 Tauri、WebView、HTTP 或平台 FFI，不直接调用 `std::fs`，文件读写走 `cogx_fs`。
 - 事件与注入由 Core 定义（`EventSink`、`HostEventSpec`、注入规则），Web 服务层负责编码、过滤与投递。
-- 平台能力统一收口在 `src-tauri/src/platform`，后续平台 API 调用全部在该层实现；Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用。
+- 平台能力统一收口在 `src-tauri/src/platform`，后续平台 API 调用全部在该层实现；Core 通过 `ClockPort`、`MetricsPort`、`WindowPort` 等端口调用；系统能力实现只使用官方 API，规则见「设计原则」的「系统能力只用官方 API」。
 
 本项目为前后端分离架构，每次代码修改需要核对并修订 `frontend/ui-api/src/ui-api.md`。
 
