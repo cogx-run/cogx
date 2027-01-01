@@ -110,6 +110,13 @@ impl WorkspaceRuntime {
         let store = lock_recover(&self.store);
         store.entry(plugin_id).cloned()
     }
+
+    /// 校对插件源码：把源码不在本机的非内置已添加插件改为未添加，保留记录与偏好。
+    pub fn mark_missing_plugins_unadded(&self) -> anyhow::Result<usize> {
+        let scanned: HashSet<PluginId> = self.scanned_plugin_ids().into_iter().collect();
+        let mut store = lock_recover(&self.store);
+        store.mark_missing_plugins_unadded(&scanned)
+    }
 }
 
 impl WorkspaceRuntime {

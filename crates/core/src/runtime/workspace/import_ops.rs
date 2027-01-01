@@ -273,11 +273,13 @@ impl CoreRuntime {
     }
 }
 
-// 收集工作区内已占用的插件名：添加到工作区清单、扫描结果与插件目录下所有已有条目合并去重。
+// 收集工作区内已占用的插件名：已添加到工作区清单、扫描结果与插件目录下所有已有条目合并去重。
 fn build_taken_names(runtime: &WorkspaceRuntime) -> BTreeSet<String> {
     let mut taken: BTreeSet<String> = BTreeSet::new();
     for entry in runtime.entries_snapshot() {
-        taken.insert(entry.plugin_name.as_str().to_string());
+        if entry.added {
+            taken.insert(entry.plugin_name.as_str().to_string());
+        }
     }
     for (plugin_id, _) in runtime.scanned_snapshot() {
         if let Ok(name) = plugin_id.plugin_name() {

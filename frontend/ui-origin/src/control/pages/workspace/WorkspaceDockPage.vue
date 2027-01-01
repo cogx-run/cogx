@@ -24,14 +24,18 @@ import {
   dockEntryIconUrl,
   filterDockEntriesByCategory,
   isDockEntryHidden,
+  isDockLauncherAdded,
   reorderCategoryOrder,
   reorderDockEntries,
   withDockCategoryAdded,
   withDockCategoryRemoved,
   withDockEntryCategory,
   withDockEntryHidden,
+  withDockLauncherAdded,
+  withDockLauncherRemoved,
 } from "@src/ui/dock-model";
 import type { DockEntry } from "@src/ui/dock-model";
+import LauncherIcon from "@src/components/LauncherIcon.vue";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import ConfirmDialog from "@src/components/common/ConfirmDialog.vue";
 import { Button } from "@src/components/ui/button";
@@ -77,6 +81,7 @@ const pendingDeleteCategory = ref<DockCategory | null>(null);
 const draggedCategoryId = ref<string | null>(null);
 const draggedEntryKey = ref<string | null>(null);
 const hiddenDialogOpen = ref(false);
+const launcherDialogOpen = ref(false);
 
 const { busy, run } = usePageNotice();
 
@@ -91,6 +96,13 @@ const filteredEntries = computed(() =>
 );
 const hiddenEntries = computed(() =>
   entries.value.filter((entry) => isDockEntryHidden(dock.value, entry)),
+);
+// 可添加的程序启动器：尚未主动加入当前工作区插件坞的全部启动器（含内置文件管理器/终端）。
+const availableLaunchers = computed(() =>
+  launchers.value
+    .filter((launcher) => !isDockLauncherAdded(dock.value, launcher.launcher_id))
+    .slice()
+    .sort((left, right) => left.name.localeCompare(right.name)),
 );
 
 // 分类标签视图：名称、计数与是否默认分类（默认分类无删除按钮）。
@@ -226,6 +238,30 @@ async function saveDock(next: DockConfig): Promise<void> {
     const result = await api.dock.save({ workspace_id: workspaceId, dock: next });
     dock.value = result;
   });
+}
+
+// 打开添加程序启动器弹窗：关闭其他操作期间的并发点击。
+function openLauncherDialog(): void {
+  if (busy.value) {
+    return;
+  }
+  launcherDialogOpen.value = true;
+}
+
+// 把程序启动器主动加入当前工作区插件坞。
+async function addLauncherToDock(launcher: LauncherView): Promise<void> {
+  if (busy.value || isDockLauncherAdded(dock.value, launcher.launcher_id)) {
+    return;
+  }
+  await saveDock(withDockLauncherAdded(dock.value, launcher.launcher_id));
+}
+
+// 把程序启动器移出当前工作区插件坞。
+async function removeLauncherFromDock(entry: DockEntry): Promise<void> {
+  if (busy.value || entry.kind !== "launcher") {
+    return;
+  }
+  await saveDock(withDockLauncherRemoved(dock.value, entry.id));
 }
 
 async function toggleDetached(): Promise<void> {
@@ -455,6 +491,16 @@ useActivePage({
         <Button
           variant="outline"
           size="xs"
+          bem="cogx-page-workspace-dock__add-launcher-button"
+          :disabled="busy"
+          @click="openLauncherDialog"
+        >
+          <PhPlus class="cogx-page-workspace-dock__add-launcher-icon size-3.5" aria-hidden="true" />
+          {{ t("workspaceDock.addLauncher") }}
+        </Button>
+        <Button
+          variant="outline"
+          size="xs"
           bem="cogx-page-workspace-dock__hidden-button"
           @click="hiddenDialogOpen = true"
         >
@@ -521,7 +567,7 @@ useActivePage({
               </p>
             </div>
           </div>
-          <div class="cogx-page-workspace-dock__entry-actions flex items-center gap-1.5">
+          <div class="cogx-page-workspace-dock__entry-actions flex flex-wrap items-center gap-1.5">
             <Select
               :model-value="entryCategoryValue(entry)"
               :disabled="busy"
@@ -548,6 +594,17 @@ useActivePage({
                 </SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              v-if="entry.kind === 'launcher'"
+              variant="outline"
+              size="xs"
+              bem="cogx-page-workspace-dock__remove-launcher-button"
+              class="shrink-0"
+              :disabled="busy"
+              @click="removeLauncherFromDock(entry)"
+            >
+              {{ t("workspaceDock.removeLauncherAction") }}
+            </Button>
             <Button
               variant="outline"
               size="xs"
@@ -615,16 +672,28 @@ useActivePage({
                 {{ categoryName(dockEntryEffectiveCategory(dock, entry)) }}
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="xs"
-              bem="cogx-page-workspace-dock__unhide-button"
-              class="shrink-0"
-              :disabled="busy"
-              @click="setEntryHidden(entry, false)"
-            >
-              {{ t("workspaceDock.showAction") }}
-            </Button>
+            <div class="cogx-page-workspace-dock__hidden-actions flex shrink-0 items-center gap-1">
+              <Button
+                v-if="entry.kind === 'launcher'"
+                variant="outline"
+                size="xs"
+                bem="cogx-page-workspace-dock__hidden-remove-button"
+                :disabled="busy"
+                @click="removeLauncherFromDock(entry)"
+              >
+                {{ t("workspaceDock.removeLauncherAction") }}
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                bem="cogx-page-workspace-dock__unhide-button"
+                class="shrink-0"
+                :disabled="busy"
+                @click="setEntryHidden(entry, false)"
+              >
+                {{ t("workspaceDock.showAction") }}
+              </Button>
+            </div>
           </div>
         </div>
         <DialogFooter class="gap-2">
@@ -634,6 +703,75 @@ useActivePage({
             @click="hiddenDialogOpen = false"
           >
             {{ t("workspaceDock.hiddenDialogClose") }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog
+      :open="launcherDialogOpen"
+      @update:open="
+        (open: boolean) => {
+          launcherDialogOpen = open;
+        }
+      "
+    >
+      <DialogContent bem="cogx-page-workspace-dock__launcher-dialog" class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ t("workspaceDock.addLauncherTitle") }}</DialogTitle>
+          <DialogDescription>{{ t("workspaceDock.addLauncherDesc") }}</DialogDescription>
+        </DialogHeader>
+        <p
+          v-if="availableLaunchers.length === 0"
+          class="cogx-page-workspace-dock__launcher-empty py-6 text-center text-xs text-muted-foreground"
+        >
+          {{ t("workspaceDock.addLauncherEmpty") }}
+        </p>
+        <div
+          v-else
+          class="cogx-page-workspace-dock__launcher-list flex max-h-96 flex-col gap-2 overflow-y-auto"
+        >
+          <div
+            v-for="launcher in availableLaunchers"
+            :key="`launcher-${launcher.launcher_id}`"
+            class="cogx-page-workspace-dock__launcher-card flex min-w-0 items-center gap-3 rounded-lg border border-border/70 bg-card/60 p-2.5"
+          >
+            <span
+              class="cogx-page-workspace-dock__launcher-icon flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40"
+            >
+              <LauncherIcon :icon="launcher.icon" :name="launcher.name" size-class="size-8" />
+            </span>
+            <div class="cogx-page-workspace-dock__launcher-body min-w-0 flex-1">
+              <p
+                class="cogx-page-workspace-dock__launcher-name truncate text-sm font-medium text-foreground"
+                :title="launcher.name"
+              >
+                {{ launcher.name }}
+              </p>
+              <p
+                class="cogx-page-workspace-dock__launcher-meta cogx-selectable truncate text-xs text-muted-foreground"
+                :title="launcher.target"
+              >
+                {{ launcher.launcher_id }}
+              </p>
+            </div>
+            <Button
+              size="xs"
+              bem="cogx-page-workspace-dock__launcher-add-item-button"
+              class="shrink-0"
+              :disabled="busy"
+              @click="addLauncherToDock(launcher)"
+            >
+              {{ t("workspaceDock.addLauncherAction") }}
+            </Button>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            bem="cogx-page-workspace-dock__launcher-dialog-close-button"
+            @click="launcherDialogOpen = false"
+          >
+            {{ t("common.close") }}
           </Button>
         </DialogFooter>
       </DialogContent>

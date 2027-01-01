@@ -109,6 +109,29 @@ fn update_workspace_rolls_back_rename_when_prefs_write_fails() -> anyhow::Result
     Ok(())
 }
 
+// 覆盖：登记工作区时校对插件目录，把源码缺失的非内置已添加记录标回未添加并保留偏好。
+#[test]
+fn register_workspace_reconciles_missing_plugin_sources() -> anyhow::Result<()> {
+    let root = create_temp_root("workspace-register-reconcile")?;
+    let state = create_state(root.join("logs"))?;
+    let directory = root.join("ws");
+    let cogx_dir = directory.join(".cogx");
+    fs::create_dir_all(&cogx_dir)?;
+    fs::write(
+        cogx_dir.join("plugins.json"),
+        r#"[{"source":"mount-00000000000000000000000000000001","plugin_name":"alpha","added":true,"enabled":true,"auto_reload":true}]"#,
+    )?;
+    state.register_workspace(directory.to_string_lossy().as_ref(), Some("demo"))?;
+    let raw = fs::read_to_string(cogx_dir.join("plugins.json"))?;
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&raw)?;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["added"], false);
+    assert_eq!(entries[0]["enabled"], true);
+    assert_eq!(entries[0]["auto_reload"], true);
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：注销已打开的工作区会卸载运行时并移除登记，但磁盘目录与 .cogx 原样保留。
 #[test]
 fn unregister_open_workspace_unloads_runtime_and_keeps_files() -> anyhow::Result<()> {

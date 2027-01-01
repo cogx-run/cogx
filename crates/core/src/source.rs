@@ -306,7 +306,7 @@ impl MountSourceRegistry {
         Ok(build_source_view(source_id, &next))
     }
 
-    /// 移除挂载源登记：只删全局登记文件，不触碰挂载目录与工作区数据。
+    /// 移除挂载源登记：只删全局登记文件，不触碰挂载目录与工作区插件数据。
     pub fn remove(&self, source_id: &SourceId) -> anyhow::Result<bool> {
         require_mount_source(source_id)?;
         let mut state = lock_recover(&self.state);

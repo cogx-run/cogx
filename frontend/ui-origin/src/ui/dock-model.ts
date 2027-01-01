@@ -61,7 +61,8 @@ export function dockEntryDefaultCategory(entry: DockEntry): DockDefaultCategoryI
   return "launcher";
 }
 
-/// 全部可停留入口：已添加且启用的插件、全部预设与扫描到或手动添加的程序启动器；顺序按 dock.items 优先，余下按清单顺序追加。
+/// 全部可停留入口：已添加且启用的插件、全部预设，以及用户明确加入 dock.items 的程序启动器（含内置）；
+/// 顺序按 dock.items 优先，未列入 items 的插件与预设按清单顺序追加，未列入 items 的程序启动器不显示。
 export function buildAllDockEntries(
   plugins: PluginViewModel[],
   presets: PresetView[],
@@ -96,9 +97,6 @@ export function buildAllDockEntries(
     byKey.set(entry.key, entry);
   }
   for (const launcher of launchers) {
-    if (launcher.sources.includes("builtin")) {
-      continue;
-    }
     const entry: DockEntry = {
       kind: "launcher",
       id: launcher.launcher_id,
@@ -106,7 +104,6 @@ export function buildAllDockEntries(
       title: launcher.name,
       launcher,
     };
-    available.push(entry);
     byKey.set(entry.key, entry);
   }
   const ordered: DockEntry[] = [];
@@ -152,6 +149,33 @@ export function buildDockEntries(
 /// 判断两个排序项是否指向同一条目。
 function sameDockItem(left: DockItem, right: DockItem): boolean {
   return left.kind === right.kind && left.id === right.id;
+}
+
+/// 判断程序启动器是否已主动加入插件坞：只有 dock.items 明确包含时才视为已添加。
+export function isDockLauncherAdded(config: DockConfig, launcherId: string): boolean {
+  return config.items.some((item) => item.kind === "launcher" && item.id === launcherId);
+}
+
+/// 把程序启动器加入插件坞：追加到 dock.items 末尾并清除该条目的隐藏状态。
+export function withDockLauncherAdded(config: DockConfig, launcherId: string): DockConfig {
+  const item: DockItem = { kind: "launcher", id: launcherId };
+  const exists = config.items.some((existing) => sameDockItem(existing, item));
+  return {
+    ...config,
+    items: exists ? config.items : [...config.items, item],
+    hidden: config.hidden.filter((existing) => !sameDockItem(existing, item)),
+  };
+}
+
+/// 把程序启动器移出插件坞：同步清理排序、隐藏与分类归属记录。
+export function withDockLauncherRemoved(config: DockConfig, launcherId: string): DockConfig {
+  const item: DockItem = { kind: "launcher", id: launcherId };
+  return {
+    ...config,
+    items: config.items.filter((existing) => !sameDockItem(existing, item)),
+    hidden: config.hidden.filter((existing) => !sameDockItem(existing, item)),
+    assignments: config.assignments.filter((assignment) => !sameDockItem(assignment.item, item)),
+  };
 }
 
 /// 条目是否被隐藏。

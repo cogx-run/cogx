@@ -143,6 +143,7 @@ impl CoreRuntime {
         let added: BTreeSet<PluginId> = runtime
             .entries_snapshot()
             .into_iter()
+            .filter(|entry| entry.added)
             .map(|entry| entry.plugin_id())
             .collect();
         let installed: BTreeSet<PluginId> = runtime.scanned_snapshot().keys().cloned().collect();

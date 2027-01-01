@@ -17,10 +17,81 @@ use crate::runtime::workspace::WorkspaceRuntime;
 use std::sync::Arc;
 
 impl CoreRuntime {
-    /// 列出工作区插件资源：添加到工作区条目按清单顺序在前，未添加到工作区的已安装插件按名称在后。
+    /// 重扫工作区源码并把源码缺失的非内置已添加插件改回未添加；返回变更条数。
+    fn reconcile_runtime_plugins(
+        &self,
+        runtime: &WorkspaceRuntime,
+        workspace_id: &WorkspaceId,
+    ) -> anyhow::Result<usize> {
+        runtime.rescan()?;
+        let changed = runtime.mark_missing_plugins_unadded()?;
+        if changed > 0 {
+            self.logger.log_system(
+                "info",
+                Some(workspace_id),
+                None,
+                "workspace.plugins",
+                "MISSING_SOURCES_UNADDED",
+                Some(format!("count={changed}").as_str()),
+            );
+        }
+        Ok(changed)
+    }
+
+    /// 校对指定工作区插件记录：扫描源码并把失效的非内置已添加插件改回未添加。
+    pub fn reconcile_workspace_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<usize> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        self.reconcile_runtime_plugins(&runtime, workspace_id)
+    }
+
+    /// 对全部已登记工作区执行一次插件目录校对，并通知打开的窗口刷新；返回修整条数合计。
+    pub fn reconcile_all_workspaces_plugins(&self) -> usize {
+        let records = {
+            let registry = self.workspace.registry();
+            registry.records().to_vec()
+        };
+        let mut total = 0usize;
+        for record in records {
+            let workspace_id = record.workspace_id.clone();
+            let runtime = match self.workspace_data_runtime(&workspace_id) {
+                Ok(value) => value,
+                Err(error) => {
+                    self.logger.log_system(
+                        "warn",
+                        Some(&workspace_id),
+                        None,
+                        "workspace.plugins",
+                        "RECONCILE_FAILED",
+                        Some(error.to_string().as_str()),
+                    );
+                    continue;
+                }
+            };
+            let was_open = self.has_workspace_runtime(&workspace_id);
+            match self.reconcile_runtime_plugins(&runtime, &workspace_id) {
+                Ok(changed) => {
+                    total += changed;
+                    if was_open || changed > 0 {
+                        self.notify_plugins_changed(&workspace_id);
+                    }
+                }
+                Err(error) => self.logger.log_system(
+                    "warn",
+                    Some(&workspace_id),
+                    None,
+                    "workspace.plugins",
+                    "RECONCILE_FAILED",
+                    Some(error.to_string().as_str()),
+                ),
+            }
+        }
+        total
+    }
+
+    /// 列出工作区插件资源：进入前先校对目录，已添加条目按清单顺序在前，未添加的已安装插件按名称在后。
     pub fn list_plugins(&self, workspace_id: &WorkspaceId) -> anyhow::Result<Vec<PluginView>> {
         let runtime = self.workspace_data_runtime(workspace_id)?;
-        runtime.rescan()?;
+        self.reconcile_runtime_plugins(&runtime, workspace_id)?;
         let targets = runtime.ordered_targets();
         let mut views: Vec<PluginView> = Vec::new();
         for target in &targets {

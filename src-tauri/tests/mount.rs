@@ -278,7 +278,7 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
     .await?;
     assert_eq!(searched["data"]["items"].as_array().map(Vec::len), Some(1));
 
-    // 移除挂载源：只删登记，工作区添加记录降级为本机没有代码，挂载目录文件不动
+    // 移除挂载源：登记消失时自动校对全部已登记工作区，失效插件记录改为未添加但保留偏好；挂载目录文件不动
     let removed = request(
         &mut host,
         10,
@@ -289,6 +289,15 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
     .await?;
     assert_eq!(removed["ok"], true);
     assert_eq!(removed["data"]["removed"], true);
+    let raw_entries = fs::read_to_string(env.workspace.join(".cogx").join("plugins.json"))?;
+    let entries: Vec<serde_json::Value> = serde_json::from_str(&raw_entries)?;
+    let alpha_entry = entries
+        .iter()
+        .find(|item| item["source"] == source_id.as_str() && item["plugin_name"] == "alpha")
+        .context("removed source plugin record should be kept with preferences")?;
+    assert_eq!(alpha_entry["added"], false);
+    assert_eq!(alpha_entry["enabled"], true);
+    assert_eq!(alpha_entry["auto_reload"], true);
     let list_removed = request(&mut host, 11, &host_token, "source.list", json!({})).await?;
     assert_eq!(list_removed["data"]["items"], json!([]));
     let list_after_remove = request(
@@ -299,15 +308,14 @@ async fn mount_source_register_loads_original_path_and_only_writes_manifest() ->
         json!({ "workspace_id": "w-00" }),
     )
     .await?;
-    let alpha_after = list_after_remove["data"]["items"]
+    let remaining = list_after_remove["data"]["items"]
         .as_array()
-        .context("plugin list after remove")?
-        .iter()
-        .find(|item| item["plugin_id"] == plugin_id)
-        .context("added mount plugin should remain as pending")
-        .cloned()?;
-    assert_eq!(alpha_after["installed"], false);
-    assert_eq!(alpha_after["record"]["added"], true);
+        .context("plugin list after remove")?;
+    assert!(
+        !remaining.iter().any(|item| item["plugin_id"] == plugin_id),
+        "removed source plugin should not stay in added workspace list"
+    );
+    assert_eq!(list_after_remove["data"]["category_counts"]["added"], 0);
     assert_eq!(snapshot_directory(&mount_dir)?, with_beta_snapshot);
     Ok(())
 }

@@ -206,7 +206,7 @@ pub(super) async fn handle_source_open_dir(
     result_value(cogx_core::contract::OkResult { ok: true })
 }
 
-/// 移除挂载源登记：只删登记并结束该来源的运行实例，不动挂载目录与工作区数据。
+/// 移除挂载源登记：结束该来源的运行实例，并校对全部已登记工作区的插件记录，不动挂载目录与插件数据。
 pub(super) async fn handle_source_remove(
     state: &Arc<ServerState>,
     parsed: SourceIdParams,
@@ -219,7 +219,7 @@ pub(super) async fn handle_source_remove(
             let removed = core.mount_sources().remove(&source_id)?;
             if removed {
                 core.terminate_instances_for_source(&source_id);
-                core.rescan_open_workspaces();
+                core.reconcile_all_workspaces_plugins();
             }
             Ok::<_, anyhow::Error>(removed)
         })

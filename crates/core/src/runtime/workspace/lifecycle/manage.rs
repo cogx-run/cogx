@@ -403,7 +403,7 @@ impl CoreRuntime {
         }
     }
 
-    /// 登记工作区：初始化 `.cogx/` 并写入全局登记表，不自动打开。
+    /// 登记工作区：初始化 `.cogx/` 并写入全局登记表，不自动打开；登记后校对一次插件目录。
     pub fn register_workspace(
         &self,
         directory: &str,
@@ -412,6 +412,16 @@ impl CoreRuntime {
         let mut registry = self.workspace.registry();
         let record = registry.register(std::path::Path::new(directory), name)?;
         drop(registry);
+        if let Err(error) = self.reconcile_workspace_plugins(&record.workspace_id) {
+            self.logger.log_system(
+                "warn",
+                Some(&record.workspace_id),
+                None,
+                "workspace.plugins",
+                "RECONCILE_FAILED",
+                Some(error.to_string().as_str()),
+            );
+        }
         self.logger.log_system(
             "info",
             Some(&record.workspace_id),

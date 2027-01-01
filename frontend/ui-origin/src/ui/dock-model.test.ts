@@ -12,6 +12,7 @@ import {
   dockEntryTags,
   filterDockEntriesByCategory,
   groupDockEntries,
+  isDockLauncherAdded,
   reorderCategoryOrder,
   reorderDockEntries,
   resolveActiveDockGroup,
@@ -20,6 +21,8 @@ import {
   withDockCategoryRemoved,
   withDockEntryCategory,
   withDockEntryHidden,
+  withDockLauncherAdded,
+  withDockLauncherRemoved,
 } from "@src/ui/dock-model";
 
 // 构造默认插件坞配置，按需覆盖字段。
@@ -39,7 +42,7 @@ function makeDock(overrides: Partial<DockConfig> = {}): DockConfig {
 }
 
 describe("dock-model", () => {
-  // 覆盖：仅添加到工作区且启用的已安装插件可见（无论形态）；预设与扫描/手动程序启动器可见（内置不列）；dock.items 优先，其余按清单追加。
+  // 覆盖：仅添加到工作区且启用的已安装插件可见；预设自动追加；未加入 dock.items 的程序启动器不显示；dock.items 优先。
   test("buildDockEntries orders by items and appends remaining", () => {
     const plugins = [
       makePlugin("local.dock", { title: "Dock" }),
@@ -73,8 +76,49 @@ describe("dock-model", () => {
       "plugin:local.dock",
       "plugin:local.solo",
       "preset:p-00",
-      "launcher:scan.aaa",
     ]);
+  });
+
+  // 覆盖：程序启动器只有在 dock.items 明确列出时才显示，内置启动器同样需要主动加入。
+  test("launchers require explicit dock items including builtin", () => {
+    const launchers = [
+      makeLauncher("scan.aaa", { name: "编辑器", sources: ["start_menu"] }),
+      makeLauncher("explorer", { name: "文件管理器", sources: ["builtin"], kind: "builtin" }),
+      makeLauncher("scan.unused", { name: "未添加" }),
+    ];
+    const entries = buildAllDockEntries([], [], launchers, [
+      { kind: "launcher", id: "explorer" },
+      { kind: "launcher", id: "scan.aaa" },
+    ]);
+    expect(entries.map((entry) => entry.key)).toEqual(["launcher:explorer", "launcher:scan.aaa"]);
+    expect(
+      buildAllDockEntries([], [], launchers, [{ kind: "launcher", id: "scan.missing" }]),
+    ).toEqual([]);
+  });
+
+  // 覆盖：添加程序启动器写入排序并清除隐藏；重复添加不重复写入；移出时同步清理隐藏与分类归属。
+  test("withDockLauncherAdded and withDockLauncherRemoved manage dock membership", () => {
+    const config = makeDock({
+      items: [{ kind: "plugin", id: "local.a" }],
+      hidden: [{ kind: "launcher", id: "scan.app" }],
+      categories: [{ category_id: "custom.work", name: "工作" }],
+      assignments: [{ item: { kind: "launcher", id: "scan.app" }, category_id: "custom.work" }],
+    });
+    expect(isDockLauncherAdded(config, "scan.app")).toBe(false);
+    const added = withDockLauncherAdded(config, "scan.app");
+    expect(isDockLauncherAdded(added, "scan.app")).toBe(true);
+    expect(added.items).toEqual([
+      { kind: "plugin", id: "local.a" },
+      { kind: "launcher", id: "scan.app" },
+    ]);
+    expect(added.hidden).toEqual([]);
+    expect(added.assignments).toHaveLength(1);
+    expect(withDockLauncherAdded(added, "scan.app").items).toHaveLength(2);
+    const removed = withDockLauncherRemoved(added, "scan.app");
+    expect(isDockLauncherAdded(removed, "scan.app")).toBe(false);
+    expect(removed.items).toEqual([{ kind: "plugin", id: "local.a" }]);
+    expect(removed.hidden).toEqual([]);
+    expect(removed.assignments).toEqual([]);
   });
 
   // 覆盖：重排后写回完整排序，未在当前可见集合里的旧项保留在末尾。
@@ -120,7 +164,9 @@ describe("dock-model", () => {
       makePlugin("local.a", { title: "A" }),
     ];
     const launchers = [makeLauncher("scan.app", { name: "App", sources: ["start_menu"] })];
-    const entries = buildAllDockEntries(plugins, [], launchers, []);
+    const entries = buildAllDockEntries(plugins, [], launchers, [
+      { kind: "launcher", id: "scan.app" },
+    ]);
     const config = makeDock();
     expect(
       filterDockEntriesByCategory(entries, "weblet", config).map((entry) => entry.key),
@@ -162,7 +208,13 @@ describe("dock-model", () => {
       assignments: [{ item: { kind: "plugin", id: "local.a" }, category_id: "custom.work" }],
       hidden: [{ kind: "plugin", id: "local.hide" }],
     });
-    const entries = buildDockEntries(plugins, presets, launchers, [], config.hidden);
+    const entries = buildDockEntries(
+      plugins,
+      presets,
+      launchers,
+      [{ kind: "launcher", id: "scan.app" }],
+      config.hidden,
+    );
     const groups = groupDockEntries(entries, config);
     expect(groups.map((group) => group.categoryId)).toEqual([
       "custom.work",
@@ -307,7 +359,12 @@ describe("dock-model", () => {
       { kind: "preset" },
       { kind: "mode", mode: "solo" },
     ]);
-    const launcherEntries = buildDockEntries([], [], [makeLauncher("scan.app")], []);
+    const launcherEntries = buildDockEntries(
+      [],
+      [],
+      [makeLauncher("scan.app")],
+      [{ kind: "launcher", id: "scan.app" }],
+    );
     expect(dockEntryTags(launcherEntries[0]!)).toEqual([]);
   });
 });
