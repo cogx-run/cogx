@@ -110,7 +110,7 @@ function submit(): void {
       }
     "
   >
-    <DialogContent class="cogx-launcher-edit-dialog sm:max-w-lg">
+    <DialogContent bem="cogx-launcher-edit-dialog" class="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{{ t("globalLaunchers.editTitle") }}</DialogTitle>
         <DialogDescription>{{ t("globalLaunchers.editDesc") }}</DialogDescription>

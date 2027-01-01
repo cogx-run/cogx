@@ -70,9 +70,14 @@ async function chooseLanguage(next: UiLanguage): Promise<void> {
 </script>
 
 <template>
-  <!-- 引导页只由页内明确按钮关闭：不绑定 update:open，忽略点击遮罩、Esc 与移动窗口等外部关闭请求。 -->
+  <!-- 引导页只由页内明确按钮关闭：不绑定 update:open，忽略点击遮罩、Esc 与移动窗口等外部关闭请求；标题栏始终可用。 -->
   <Dialog :open="open">
-    <DialogContent :show-close-button="false" class="cogx-onboarding-dialog gap-0 p-0 sm:max-w-md">
+    <DialogContent
+      bem="cogx-onboarding-dialog"
+      :show-close-button="false"
+      :close-on-escape="false"
+      class="gap-0 p-0 sm:max-w-md"
+    >
       <button
         type="button"
         :class="['cogx-onboarding-dialog__close-button', DIALOG_CLOSE_BUTTON_CLASS]"

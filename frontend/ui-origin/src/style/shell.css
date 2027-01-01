@@ -84,6 +84,8 @@
     -webkit-user-select: none;
     position: relative;
     z-index: 100;
+    /* 标题栏始终高于窗口内弹窗遮罩（z-50），且不受其它层锁定 body pointer-events 的影响。 */
+    pointer-events: auto;
   }
 
   .cogx-shell-sidebar-header {

@@ -538,7 +538,7 @@ useActivePage({
         }
       "
     >
-      <DialogContent class="cogx-page-global-launchers__hidden-dialog sm:max-w-lg">
+      <DialogContent bem="cogx-page-global-launchers__hidden-dialog" class="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{{ t("globalLaunchers.hiddenDialogTitle") }}</DialogTitle>
           <DialogDescription>{{ t("globalLaunchers.hiddenDialogDesc") }}</DialogDescription>

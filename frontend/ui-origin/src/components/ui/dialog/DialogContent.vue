@@ -18,21 +18,37 @@ const props = withDefaults(
       class?: HTMLAttributes["class"];
       bem?: HTMLAttributes["class"];
       showCloseButton?: boolean;
+      closeOnEscape?: boolean;
     }
   >(),
   {
     showCloseButton: true,
+    closeOnEscape: true,
   },
 );
 const emits = defineEmits<DialogContentEmits>();
 
-const delegatedProps = reactiveOmit(props, "class", "bem", "showCloseButton");
+const delegatedProps = reactiveOmit(
+  props,
+  "class",
+  "bem",
+  "showCloseButton",
+  "closeOnEscape",
+  "disableOutsidePointerEvents",
+);
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
-// 点击遮罩或外部区域时阻止关闭，避免误触丢失输入或进度；弹窗由内部按钮或 Esc 关闭。
+// 点击遮罩或外部区域时阻止关闭，避免误触丢失输入或进度；弹窗由页内按钮关闭。
 function onInteractOutside(event: Event): void {
   event.preventDefault();
+}
+
+// 普通弹窗允许 Esc 关闭；引导页等只听页内按钮的弹窗显式关闭 Esc。
+function onEscapeKeyDown(event: KeyboardEvent): void {
+  if (!props.closeOnEscape) {
+    event.preventDefault();
+  }
 }
 </script>
 
@@ -42,9 +58,9 @@ function onInteractOutside(event: Event): void {
     <DialogContent
       data-slot="dialog-content"
       v-bind="{ ...$attrs, ...forwarded }"
-      :disable-outside-pointer-events="false"
       :class="cn(props.bem, DIALOG_CONTENT_CLASS, props.class)"
       @interact-outside="onInteractOutside"
+      @escape-key-down="onEscapeKeyDown"
     >
       <slot />
 

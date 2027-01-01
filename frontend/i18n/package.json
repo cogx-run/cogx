@@ -1,6 +1,6 @@
 {
   "name": "@cogx/i18n",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "CogX — 中英文共享字典（Rust 与前端共用）",
   "type": "module",

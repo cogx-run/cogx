@@ -570,7 +570,7 @@ useActivePage({
         }
       "
     >
-      <DialogContent class="cogx-page-workspace-dock__hidden-dialog sm:max-w-lg">
+      <DialogContent bem="cogx-page-workspace-dock__hidden-dialog" class="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{{ t("workspaceDock.hiddenDialogTitle") }}</DialogTitle>
           <DialogDescription>{{ t("workspaceDock.hiddenDialogDesc") }}</DialogDescription>
@@ -646,7 +646,7 @@ useActivePage({
         }
       "
     >
-      <DialogContent class="cogx-page-workspace-dock__category-dialog sm:max-w-md">
+      <DialogContent bem="cogx-page-workspace-dock__category-dialog" class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{{ t("workspaceDock.categoryAddTitle") }}</DialogTitle>
           <DialogDescription>{{ t("workspaceDock.categoryAddDesc") }}</DialogDescription>

@@ -382,7 +382,7 @@ defineExpose({ refresh, rootLoading, focus });
         }
       "
     >
-      <DialogContent class="cogx-workspace-explorer__create-dialog sm:max-w-md">
+      <DialogContent bem="cogx-workspace-explorer__create-dialog" class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{{ t("workspaceExplorer.createFileTitle") }}</DialogTitle>
           <DialogDescription>
