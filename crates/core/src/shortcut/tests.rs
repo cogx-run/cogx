@@ -1,4 +1,9 @@
+use std::collections::HashSet;
+
 use super::*;
+use crate::contract::ErrorCode;
+use crate::contract::ShortcutBinding;
+use crate::contract::ShortcutScope;
 use crate::test_support::create_temp_root;
 use cogx_fs as fs;
 

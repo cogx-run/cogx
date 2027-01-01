@@ -72,18 +72,27 @@ cogx/
 │   └── core/                        # 核心层：规则、契约与运行时
 │       └── src/
 │           ├── contract/            # 契约类型与 Host API 方法表
-│           └── runtime/             # CoreRuntime、端口与运行时服务（Tokio 保留在此）
+│           ├── runtime/             # CoreRuntime、端口与运行时服务（Tokio 保留在此）
+│           ├── identity/            # 身份令牌与内存令牌表
+│           └── ...                  # 平台无关业务模块：workspace/ plugin/ theme/ import/ storage/ permission/ logs/ timer/ launcher/ preset/ shortcut/ 等
 ├── src-tauri/                       # 宿主适配层
 │   ├── tauri.conf.json              # 应用标识、窗口、构建与安全配置
 │   └── src/
+│       ├── lib.rs / main.rs         # 组合根：应用启动、后台服务与窗口调度
+│       ├── ipc.rs / reload.rs / shortcut.rs / tray.rs / i18n.rs / notify.rs / assets.rs
+│       ├── host/                    # 宿主 API 分发薄适配
+│       ├── state/                   # Web 服务层状态包装
 │       ├── platform/                # 平台能力层：OS 差异收口
 │       ├── server/                  # Web 服务层：静态资源、WS/IPC、事件与注入投递
+│       ├── tray/                    # 系统托盘
 │       └── window/                  # 窗口层：Tauri 窗口与 WindowPort 实现
 └── frontend/
     ├── plugin-api/                  # 注入脚本源码
     ├── shared/                      # 共享包 导入路径 @cogx/shared
     │   ├── types/                   # ts-rs 生成的共享 TS 类型，禁止手改，不纳入版本管理
     │   └── protocol/                # 手写共享协议层：二进制帧编解码与重连退避
+    ├── i18n/                        # 中英文共享字典唯一来源
+    ├── origin-themes/               # 内置 origin 主题与基础样式生成器
     ├── ui-api/                      # UI层API封装
     └── ui-origin/                   # UI层，Vite 多页面项目
 ```
@@ -161,4 +170,4 @@ bun run check:rust
 bun run check
 ```
 
-`bun run dev` 会先预编译（i18n、typegen、内置主题、plugin-api、ui-origin）并监听 ui-origin 源码增量重建（修改后手动刷新窗口）；`bun run precompile` 单独生成全部随包资源与前端产物，供 dev、check、f-update 与构建钩子复用；`bun run build` 执行 `tauri build`，构建前由 Tauri 钩子调用 `bun run precompile`；`bun run check` 是只读校验，依次执行内置主题校验、预编译、oxlint、oxfmt 检查、单测、类型检查与 Rust 检查（fmt / test / clippy），不自动改文件；需要自动修复时执行 `bun run fix`。所有生成物（`assets/i18n/`、`assets/plugin-api/`、`assets/themes/`、`assets/ui/`、`frontend/plugin-api/cogx.d.ts`、`frontend/shared/types/`）均不纳入版本管理；契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。
+`bun run dev` 会先预编译（i18n、typegen、内置主题、plugin-api、ui-origin）并监听 ui-origin 源码增量重建（修改后手动刷新窗口）；`bun run precompile` 单独生成全部随包资源与前端产物，供 dev、check、f-update 与构建钩子复用；`bun run build` 执行 `tauri build`，构建前由 Tauri 钩子调用 `bun run precompile`；`bun run check` 是不改源码的校验，会重新生成生成物，依次执行内置主题校验、预编译、oxlint、oxfmt 检查、单测、类型检查与 Rust 检查（fmt / test / clippy），不自动修复源码；需要自动修复时执行 `bun run fix`。所有生成物（`assets/i18n/`、`assets/plugin-api/`、`assets/themes/`、`assets/ui/`、`frontend/plugin-api/cogx.d.ts`、`frontend/shared/types/`）均不纳入版本管理；契约类型定义在 `crates/core/src/contract/`，生成物位于 `frontend/shared/types/`，由 `frontend` 中的项目共用。

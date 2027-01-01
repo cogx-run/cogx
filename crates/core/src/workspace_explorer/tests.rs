@@ -1,12 +1,12 @@
 use super::MAX_PREVIEW_FILE_BYTES;
-use super::WorkspaceFilePreviewKind;
-use super::WorkspaceFileSearchKind;
 use super::create_workspace_file;
 use super::list_workspace_entries;
 use super::read_workspace_preview;
 use super::search_workspace_files;
 use super::unsupported_workspace_preview;
 use crate::contract::ErrorCode;
+use crate::contract::WorkspaceFilePreviewKind;
+use crate::contract::WorkspaceFileSearchKind;
 use crate::test_support::create_temp_root;
 use crate::test_support::error_code;
 use cogx_fs as fs;
