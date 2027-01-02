@@ -25,6 +25,8 @@ use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkshopGithubSourceView;
 use crate::contract::WorkshopPublishCandidate;
+use crate::contract::WorkshopPublishManifestResult;
+use crate::contract::WorkshopPublishPackage;
 use crate::contract::WorkshopPublishPrepareResult;
 use crate::contract::WorkshopPublishViewResult;
 use crate::contract::WorkshopSourceOption;
@@ -62,6 +64,57 @@ fn icon_media_type(relative: &str) -> Option<&'static str> {
         return Some("image/x-icon");
     }
     None
+}
+
+// 计算字节内容的 sha256 十六进制小写字符串。
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+// 生成本次 Release 的 Tag 与标题：单插件沿用插件名与版本，多插件使用时间戳批次信息。
+fn release_metadata(
+    source_title: &str,
+    source_repo: &str,
+    packages: &[ResolvedPublishPlugin],
+) -> (String, String) {
+    if packages.len() == 1 {
+        let item = &packages[0];
+        let version = item.scanned.meta.version.trim();
+        let plugin_name = item.scanned.plugin_name.as_str();
+        let display_title = if item.scanned.meta.title.trim().is_empty() {
+            plugin_name
+        } else {
+            item.scanned.meta.title.trim()
+        };
+        let tag = format!("{plugin_name}-v{version}");
+        let title = format!("{display_title} v{version}");
+        return (tag, title);
+    }
+    let (_, timestamp) = format_timestamp(SystemTime::now());
+    let digits: String = timestamp
+        .chars()
+        .filter(|item| item.is_ascii_digit())
+        .collect();
+    let tag = if digits.len() >= 14 {
+        format!("release-{}-{}", &digits[0..8], &digits[8..14])
+    } else {
+        format!("release-{}", now_unix_ms())
+    };
+    let display_time = timestamp.get(0..16).unwrap_or("").replace('T', " ");
+    let label = if source_title.trim().is_empty() {
+        source_repo
+    } else {
+        source_title.trim()
+    };
+    (tag, format!("{label} {display_time}"))
+}
+
+// 解析后的待发布插件：工作区定位、插件标识与扫描结果。
+struct ResolvedPublishPlugin {
+    workspace_id: Option<WorkspaceId>,
+    plugin_id: PluginId,
+    scanned: ScannedPlugin,
 }
 
 // 在插件根目录中按插件名定位扫描结果；不存在时返回 NOT_FOUND。
@@ -287,100 +340,230 @@ impl CoreRuntime {
         source_id: &SourceId,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PathBuf> {
+        Ok(self
+            .publish_source_staging_dir(source_id)?
+            .join(plugin_id.as_str()))
+    }
+
+    // 单个发布源的暂存根：`~/.cogx_global/cache/publish/<source_id>/`。
+    fn publish_source_staging_dir(&self, source_id: &SourceId) -> anyhow::Result<PathBuf> {
         let global_root = self
             .global_root()
             .ok_or_else(|| CogxError::internal("global root is unavailable"))?;
         Ok(global_root
             .join("cache")
             .join("publish")
-            .join(source_id.as_str())
-            .join(plugin_id.as_str()))
+            .join(source_id.as_str()))
     }
 
-    /// 生成发布产物：校验候选、打包 zip、计算 sha256、合并远程 cogx-source.json 并写入暂存目录。
+    /// 生成一个或多个插件包：校验候选、打包 zip、计算 sha256、合并远程 cogx-source.json 并写入暂存目录。
     pub fn prepare_publish(
         &self,
-        workspace_id: Option<&WorkspaceId>,
-        plugin_id: &PluginId,
         source_id: &SourceId,
+        plugins: &[(Option<WorkspaceId>, PluginId)],
         remote_manifest: &str,
     ) -> anyhow::Result<WorkshopPublishPrepareResult> {
+        if plugins.is_empty() {
+            return Err(CogxError::invalid_argument("至少选择一个要发布的插件").into());
+        }
         let source = self
             .mount_sources()
             .github_source(source_id)
             .ok_or_else(|| {
                 CogxError::not_found(format!("github source not found: {}", source_id.as_str()))
             })?;
-        let (scanned, source_title) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
-        let candidate = build_publish_candidate(
-            workspace_id.cloned(),
-            plugin_id.clone(),
-            plugin_id.source()?,
-            source_title,
-            &scanned,
-        );
-        if let Some(problem) = candidate.problems.first() {
-            return Err(CogxError::invalid_argument(format!(
-                "plugin is not publishable: {} ({})",
-                problem.field, problem.code
-            ))
-            .into());
+        let mut resolved: Vec<ResolvedPublishPlugin> = Vec::new();
+        let mut seen_names: Vec<String> = Vec::new();
+        for (workspace_id, plugin_id) in plugins {
+            let (scanned, source_title) =
+                self.resolve_publish_plugin(workspace_id.as_ref(), plugin_id)?;
+            let candidate = build_publish_candidate(
+                workspace_id.clone(),
+                plugin_id.clone(),
+                plugin_id.source()?,
+                source_title,
+                &scanned,
+            );
+            if let Some(problem) = candidate.problems.first() {
+                return Err(CogxError::invalid_argument(format!(
+                    "plugin is not publishable: {} ({})",
+                    problem.field, problem.code
+                ))
+                .into());
+            }
+            let plugin_name = scanned.plugin_name.as_str().to_string();
+            if seen_names.contains(&plugin_name) {
+                return Err(CogxError::invalid_argument(format!(
+                    "duplicate plugin in publish batch: {plugin_name}"
+                ))
+                .into());
+            }
+            seen_names.push(plugin_name);
+            resolved.push(ResolvedPublishPlugin {
+                workspace_id: workspace_id.clone(),
+                plugin_id: plugin_id.clone(),
+                scanned,
+            });
         }
 
         let mut manifest = SourceManifest::parse(remote_manifest)?;
         if manifest.title.trim().is_empty() {
             manifest.title = source.title.clone();
         }
-        let version = scanned.meta.version.clone();
-        let plugin_name = scanned.plugin_name.clone();
-        let tag = format!("{}-v{}", plugin_name.as_str(), version);
-        let asset_name = format!("{}-{}.zip", plugin_name.as_str(), version);
-        let asset_url = format!(
-            "https://github.com/{}/releases/download/{}/{}",
-            source.repo, tag, asset_name
-        );
-
-        let staging_dir = self.publish_staging_dir(source_id, plugin_id)?;
-        if staging_dir.exists() {
-            fs::remove_dir_all(&staging_dir)?;
+        let (release_tag, release_title) = release_metadata(&source.title, &source.repo, &resolved);
+        // 重复生成完全覆盖：先清空该源旧的暂存目录，再写入本次全部插件包。
+        let source_staging_dir = self.publish_source_staging_dir(source_id)?;
+        if source_staging_dir.exists() {
+            fs::remove_dir_all(&source_staging_dir)?;
         }
-        fs::create_dir_all(&staging_dir)?;
-        let zip_path = staging_dir.join(&asset_name);
-        let zip_size = build_plugin_zip(&scanned.directory, &plugin_name, &zip_path)?;
-        let zip_bytes = fs::read(&zip_path)?;
-        let digest = Sha256::digest(&zip_bytes);
-        let sha256: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-
-        let entry = SourceManifestEntry {
-            kind: "plugin".to_string(),
-            id: plugin_name.clone(),
-            title: scanned.meta.title.clone(),
-            description: scanned.meta.description.clone(),
-            version: version.clone(),
-            url: asset_url.clone(),
-            sha256: sha256.clone(),
-            keywords: scanned.meta.keywords.clone(),
-            platforms: Vec::new(),
-        };
-        manifest.upsert_plugin(entry)?;
+        fs::create_dir_all(&source_staging_dir)?;
+        let mut packages: Vec<WorkshopPublishPackage> = Vec::new();
+        let mut staging_dirs: Vec<PathBuf> = Vec::new();
+        for item in &resolved {
+            let scanned = &item.scanned;
+            let version = scanned.meta.version.clone();
+            let plugin_name = scanned.plugin_name.clone();
+            let asset_name = format!("{}-{}.zip", plugin_name.as_str(), version);
+            let asset_url = format!(
+                "https://github.com/{}/releases/download/{}/{}",
+                source.repo, release_tag, asset_name
+            );
+            let staging_dir = self.publish_staging_dir(source_id, &item.plugin_id)?;
+            fs::create_dir_all(&staging_dir)?;
+            let zip_path = staging_dir.join(&asset_name);
+            let zip_size = build_plugin_zip(&scanned.directory, &plugin_name, &zip_path)?;
+            let zip_bytes = fs::read(&zip_path)?;
+            let sha256 = sha256_hex(&zip_bytes);
+            let entry = SourceManifestEntry {
+                kind: "plugin".to_string(),
+                id: plugin_name.clone(),
+                title: scanned.meta.title.clone(),
+                description: scanned.meta.description.clone(),
+                version: version.clone(),
+                url: asset_url.clone(),
+                sha256: sha256.clone(),
+                keywords: scanned.meta.keywords.clone(),
+                platforms: Vec::new(),
+            };
+            manifest.upsert_plugin(entry)?;
+            packages.push(WorkshopPublishPackage {
+                workspace_id: item.workspace_id.clone(),
+                plugin_id: item.plugin_id.clone(),
+                plugin_name,
+                title: scanned.meta.title.clone(),
+                version,
+                asset_name,
+                asset_url,
+                staging_dir: path_to_text(&staging_dir)?,
+                zip_path: path_to_text(&zip_path)?,
+                zip_size,
+                sha256,
+            });
+            staging_dirs.push(staging_dir);
+        }
         let (_, timestamp) = format_timestamp(SystemTime::now());
         manifest.updated_at = Some(timestamp);
         let source_json = manifest.to_json_string()?;
-        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
-
+        for staging_dir in &staging_dirs {
+            fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
+        }
         Ok(WorkshopPublishPrepareResult {
             source_id: source_id.clone(),
             source_title: source.title.clone(),
-            plugin_id: plugin_id.clone(),
-            plugin_name,
-            version,
-            tag,
-            asset_name,
-            asset_url,
-            staging_dir: path_to_text(&staging_dir)?,
-            zip_path: path_to_text(&zip_path)?,
-            zip_size,
-            sha256,
+            release_tag,
+            release_title,
+            packages,
+            source_json,
+            entry_count: manifest.list.len() as u64,
+        })
+    }
+
+    /// 按用户填写并检测通过的下载地址刷新本地 cogx-source.json，并写回各插件包暂存目录。
+    pub fn publish_manifest_with_urls(
+        &self,
+        source_id: &SourceId,
+        packages: &[(Option<WorkspaceId>, PluginId, String)],
+        remote_manifest: &str,
+    ) -> anyhow::Result<WorkshopPublishManifestResult> {
+        if packages.is_empty() {
+            return Err(CogxError::invalid_argument("至少选择一个要发布的插件").into());
+        }
+        let source = self
+            .mount_sources()
+            .github_source(source_id)
+            .ok_or_else(|| {
+                CogxError::not_found(format!("github source not found: {}", source_id.as_str()))
+            })?;
+        let mut manifest = SourceManifest::parse(remote_manifest)?;
+        if manifest.title.trim().is_empty() {
+            manifest.title = source.title.clone();
+        }
+        let mut seen_names: Vec<String> = Vec::new();
+        let mut staging_dirs: Vec<PathBuf> = Vec::new();
+        for (workspace_id, plugin_id, asset_url) in packages {
+            let url = asset_url.trim();
+            if !url.starts_with("https://") {
+                return Err(CogxError::invalid_argument(
+                    "插件包下载地址必须是 https 开头的完整地址",
+                )
+                .into());
+            }
+            crate::source_manifest::validate_entry_url(url)?;
+            let (scanned, source_title) =
+                self.resolve_publish_plugin(workspace_id.as_ref(), plugin_id)?;
+            let candidate = build_publish_candidate(
+                workspace_id.clone(),
+                plugin_id.clone(),
+                plugin_id.source()?,
+                source_title,
+                &scanned,
+            );
+            if let Some(problem) = candidate.problems.first() {
+                return Err(CogxError::invalid_argument(format!(
+                    "plugin is not publishable: {} ({})",
+                    problem.field, problem.code
+                ))
+                .into());
+            }
+            let plugin_name = scanned.plugin_name.clone();
+            let name_text = plugin_name.as_str().to_string();
+            if seen_names.contains(&name_text) {
+                return Err(CogxError::invalid_argument(format!(
+                    "duplicate plugin in publish batch: {name_text}"
+                ))
+                .into());
+            }
+            seen_names.push(name_text);
+            let version = scanned.meta.version.clone();
+            let asset_name = format!("{}-{}.zip", plugin_name.as_str(), version);
+            let staging_dir = self.publish_staging_dir(source_id, plugin_id)?;
+            let zip_path = staging_dir.join(&asset_name);
+            if !zip_path.is_file() {
+                return Err(CogxError::not_found("插件包不存在，请先生成插件包").into());
+            }
+            let zip_bytes = fs::read(&zip_path)?;
+            let sha256 = sha256_hex(&zip_bytes);
+            let entry = SourceManifestEntry {
+                kind: "plugin".to_string(),
+                id: plugin_name,
+                title: scanned.meta.title.clone(),
+                description: scanned.meta.description.clone(),
+                version,
+                url: url.to_string(),
+                sha256,
+                keywords: scanned.meta.keywords.clone(),
+                platforms: Vec::new(),
+            };
+            manifest.upsert_plugin(entry)?;
+            staging_dirs.push(staging_dir);
+        }
+        let (_, timestamp) = format_timestamp(SystemTime::now());
+        manifest.updated_at = Some(timestamp);
+        let source_json = manifest.to_json_string()?;
+        for staging_dir in &staging_dirs {
+            fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
+        }
+        Ok(WorkshopPublishManifestResult {
             source_json,
             entry_count: manifest.list.len() as u64,
         })

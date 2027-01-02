@@ -1,6 +1,8 @@
 // 工坊发布视图测试：跨工作区与挂载源扫描候选、只返回 GitHub 发布源，并校验来源标题回退。
 
 use super::create_state;
+use crate::contract::PluginId;
+use crate::contract::WorkspaceId;
 use crate::identity::github_source_id_for_repo;
 use crate::source_manifest::SourceManifest;
 use crate::test_support::create_temp_root;
@@ -111,6 +113,70 @@ fn publish_view_scans_all_workspaces_and_mount_sources() -> anyhow::Result<()> {
     assert!(state.github_sources_view().is_empty());
     assert!(!state.mount_sources().remove_github_source(&source_id)?);
     assert_eq!(state.publish_view()?.candidates.len(), 2);
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：批量生成插件包完全覆盖旧暂存、共享 Release 信息，并按最终下载地址刷新 cogx-source.json。
+#[test]
+fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
+    let root = create_temp_root("workshop-publish-batch")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(&workspace_dir)?;
+    state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("批量工作区"))?;
+    let plugins_root = workspace_dir.join(".cogx").join("plugins");
+    write_plugin(&plugins_root.join("alpha"), "Alpha", None)?;
+    write_plugin(&plugins_root.join("beta"), "Beta", None)?;
+    let (repo, source_id) = github_source_id_for_repo("mo7/batch")?;
+    let manifest = SourceManifest::new_initial("批量源", "", "", "2027-01-01T00:00:00Z");
+    state.register_github_source(&source_id, &repo, &manifest)?;
+
+    let view = state.publish_view()?;
+    let mut targets: Vec<(Option<WorkspaceId>, PluginId)> = Vec::new();
+    for candidate in &view.candidates {
+        targets.push((candidate.workspace_id.clone(), candidate.plugin_id.clone()));
+    }
+    assert_eq!(targets.len(), 2);
+    let remote = manifest.to_json_string()?;
+    let prepared = state.prepare_publish(&source_id, &targets, &remote)?;
+    assert_eq!(prepared.packages.len(), 2);
+    assert!(prepared.release_tag.starts_with("release-"));
+    assert!(prepared.release_title.contains("批量源"));
+    for pkg in &prepared.packages {
+        assert!(Path::new(&pkg.zip_path).is_file());
+        assert!(pkg.asset_url.contains(&prepared.release_tag));
+    }
+
+    // 重复生成完全覆盖：旧版本遗留文件会被清理。
+    let stale = state
+        .publish_staging_dir(&source_id, &targets[0].1)?
+        .join("stale.txt");
+    fs::write(&stale, b"old")?;
+    let again = state.prepare_publish(&source_id, &targets, &remote)?;
+    assert_eq!(again.packages.len(), 2);
+    assert!(!stale.exists());
+
+    let final_urls: Vec<(Option<WorkspaceId>, PluginId, String)> = again
+        .packages
+        .iter()
+        .map(|pkg| {
+            (
+                pkg.workspace_id.clone(),
+                pkg.plugin_id.clone(),
+                format!(
+                    "https://example.com/{}/{}",
+                    pkg.plugin_id.as_str(),
+                    pkg.asset_name
+                ),
+            )
+        })
+        .collect();
+    let built = state.publish_manifest_with_urls(&source_id, &final_urls, &remote)?;
+    let parsed = SourceManifest::parse(&built.source_json)?;
+    assert_eq!(parsed.list.len(), 2);
+    assert!(built.source_json.contains("https://example.com/"));
 
     let _ = fs::remove_dir_all(&root);
     Ok(())

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 工坊本地插件选择器：带搜索的下拉面板，按标题、标识与来源过滤候选插件。
+// 工坊本地插件选择器：可搜索、可多选的下拉面板，固定定位挂到 body，避免被卡片或滚动容器裁切。
 
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { PhCaretDown, PhMagnifyingGlass } from "@phosphor-icons/vue";
 import type { WorkshopPublishCandidate } from "@cogx/shared/types/WorkshopPublishCandidate";
@@ -12,21 +12,34 @@ import { candidateKeyOf } from "@src/control/workshop-candidate";
 
 const props = defineProps<{
   candidates: WorkshopPublishCandidate[];
-  modelValue: string;
+  modelValue: string[];
   disabled?: boolean;
   placeholder: string;
 }>();
-const emit = defineEmits<{ (event: "update:modelValue", value: string): void }>();
+const emit = defineEmits<{ (event: "update:modelValue", value: string[]): void }>();
 
 const { t } = useI18n();
 const open = ref(false);
 const search = ref("");
 const searchInput = ref<{ focus: () => void } | null>(null);
+const triggerWrap = ref<HTMLElement | null>(null);
+const panelStyle = ref<Record<string, string>>({});
 
-const selected = computed(
-  () =>
-    props.candidates.find((candidate) => candidateKeyOf(candidate) === props.modelValue) ?? null,
-);
+const selectedCandidates = computed(() => {
+  const selected = new Set(props.modelValue);
+  return props.candidates.filter((candidate) => selected.has(candidateKeyOf(candidate)));
+});
+const triggerLabel = computed(() => {
+  const count = selectedCandidates.value.length;
+  if (count === 0) {
+    return props.placeholder;
+  }
+  if (count === 1) {
+    const only = selectedCandidates.value[0];
+    return `${only.title || only.plugin_name} (${only.version})`;
+  }
+  return t("workshopPublish.pluginPickerSelectedCount", { count });
+});
 const filtered = computed(() => {
   const keyword = search.value.trim().toLowerCase();
   if (keyword.length === 0) {
@@ -46,6 +59,26 @@ const filtered = computed(() => {
   });
 });
 
+// 按触发按钮位置计算固定面板坐标，避免随着卡片滚动或溢出被裁切。
+function updatePosition(): void {
+  const element = triggerWrap.value;
+  if (element === null) {
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  const width = Math.max(rect.width, 280);
+  const maxLeft = Math.max(8, window.innerWidth - width - 8);
+  const left = Math.min(Math.max(8, rect.left), maxLeft);
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const maxHeight = Math.min(320, Math.max(180, spaceBelow));
+  panelStyle.value = {
+    top: `${Math.round(rect.bottom + 4)}px`,
+    left: `${Math.round(left)}px`,
+    width: `${Math.round(width)}px`,
+    maxHeight: `${Math.round(maxHeight)}px`,
+  };
+}
+
 function toggle(): void {
   if (props.disabled === true) {
     return;
@@ -53,6 +86,7 @@ function toggle(): void {
   open.value = !open.value;
   if (open.value) {
     search.value = "";
+    updatePosition();
     void nextTick(() => {
       searchInput.value?.focus();
     });
@@ -63,14 +97,41 @@ function close(): void {
   open.value = false;
 }
 
-function choose(candidate: WorkshopPublishCandidate): void {
-  emit("update:modelValue", candidateKeyOf(candidate));
-  open.value = false;
+function toggleCandidate(candidate: WorkshopPublishCandidate): void {
+  const key = candidateKeyOf(candidate);
+  const next = props.modelValue.includes(key)
+    ? props.modelValue.filter((item) => item !== key)
+    : [...props.modelValue, key];
+  emit("update:modelValue", next);
 }
+
+function handleKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && open.value) {
+    close();
+  }
+}
+
+watch(open, (value) => {
+  if (value) {
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("keydown", handleKeydown);
+  } else {
+    window.removeEventListener("resize", updatePosition);
+    window.removeEventListener("scroll", updatePosition, true);
+    window.removeEventListener("keydown", handleKeydown);
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", updatePosition);
+  window.removeEventListener("scroll", updatePosition, true);
+  window.removeEventListener("keydown", handleKeydown);
+});
 </script>
 
 <template>
-  <div class="cogx-workshop-plugin-picker relative">
+  <div ref="triggerWrap" class="cogx-workshop-plugin-picker relative">
     <Button
       variant="outline"
       bem="cogx-workshop-plugin-picker__trigger"
@@ -81,20 +142,19 @@ function choose(candidate: WorkshopPublishCandidate): void {
     >
       <span
         class="cogx-workshop-plugin-picker__value truncate text-left"
-        :class="selected === null ? 'text-muted-foreground' : ''"
+        :class="selectedCandidates.length === 0 ? 'text-muted-foreground' : ''"
       >
-        {{
-          selected !== null
-            ? `${selected.title || selected.plugin_name} (${selected.version})`
-            : placeholder
-        }}
+        {{ triggerLabel }}
       </span>
       <PhCaretDown class="size-4 shrink-0 opacity-60" aria-hidden="true" />
     </Button>
+  </div>
+  <Teleport to="body">
     <template v-if="open">
-      <div class="cogx-workshop-plugin-picker__backdrop fixed inset-0 z-40" @click="close" />
+      <div class="cogx-workshop-plugin-picker__backdrop fixed inset-0 z-[60]" @click="close" />
       <div
-        class="cogx-workshop-plugin-picker__panel absolute top-full left-0 z-50 mt-1 flex max-h-80 w-full flex-col gap-1 rounded-md border border-border bg-popover p-1 shadow-md"
+        class="cogx-workshop-plugin-picker__panel fixed z-[61] flex flex-col gap-1 rounded-md border border-border bg-popover p-1 shadow-md"
+        :style="panelStyle"
       >
         <div class="cogx-workshop-plugin-picker__search relative px-1 pt-1">
           <PhMagnifyingGlass
@@ -120,10 +180,21 @@ function choose(candidate: WorkshopPublishCandidate): void {
             :key="candidateKeyOf(candidate)"
             type="button"
             class="cogx-workshop-plugin-picker__option flex w-full flex-col gap-0.5 rounded-sm px-2 py-1.5 text-left hover:bg-accent"
-            :class="candidateKeyOf(candidate) === modelValue ? 'bg-accent' : ''"
-            @click="choose(candidate)"
+            :class="modelValue.includes(candidateKeyOf(candidate)) ? 'bg-accent' : ''"
+            @click="toggleCandidate(candidate)"
           >
             <span class="flex flex-wrap items-center gap-1.5">
+              <span
+                class="cogx-workshop-plugin-picker__check inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm border text-[10px]"
+                :class="
+                  modelValue.includes(candidateKeyOf(candidate))
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-muted-foreground/50'
+                "
+                aria-hidden="true"
+              >
+                {{ modelValue.includes(candidateKeyOf(candidate)) ? "✓" : "" }}
+              </span>
               <span class="text-sm font-medium text-foreground">
                 {{ candidate.title || candidate.plugin_name }}
               </span>
@@ -136,10 +207,10 @@ function choose(candidate: WorkshopPublishCandidate): void {
                 }}
               </Badge>
             </span>
-            <span class="text-xs text-muted-foreground">{{ candidate.source_title }}</span>
+            <span class="pl-5 text-xs text-muted-foreground">{{ candidate.source_title }}</span>
           </button>
         </div>
       </div>
     </template>
-  </div>
+  </Teleport>
 </template>

@@ -629,14 +629,22 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
   - 行为：重新拉取并校验仓库 `cogx-source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源与侧边栏 GitHub 源列表项）。
-- `workshop.publish_prepare({ workspace_id?, plugin_id, source_id })`
-  - 入参：`plugin_id` 与 `source_id` 必填；`workspace_id` 仅工作区私有插件需要，挂载源插件省略或传 `null`；`source_id` 必须是已登记的 GitHub 源。
-  - 返回：`WorkshopPublishPrepareResult`（含暂存目录、zip 路径、sha256、Release tag、资产名与地址、合并后的 `cogx-source.json`）。
-  - 行为：校验候选无阻塞问题，按顶层 `<插件名>/` 规范化打包 zip、计算 sha256，拉取远程最新 `cogx-source.json` 按 `(type=plugin, id)` 合并（同版本内容不同拒绝），全部写入 `~/.cogx_global/cache/publish/<source_id>/<plugin_id>/` 暂存目录。
+- `workshop.publish_prepare({ source_id, plugins })`
+  - 入参：`source_id` 必填且必须是已登记的 GitHub 源；`plugins` 为要发布的本地插件数组（至少一个），每项含 `plugin_id` 与可选的 `workspace_id`（仅工作区私有插件需要）。
+  - 返回：`{ source_id, source_title, release_tag, release_title, packages, source_json, entry_count }`；每个 `package` 含 `workspace_id`、`plugin_id`、`plugin_name`、`title`、`version`、`asset_name`、`asset_url`（默认预期下载地址）、`staging_dir`、`zip_path`、`zip_size` 与 `sha256`。
+  - 行为：校验所有候选插件无阻塞问题且插件名不重复；单插件时 `release_tag` 为 `<插件名>-v<版本>`、`release_title` 为 `<标题> v<版本>`，多插件时使用时间戳批次 Tag 与标题；逐个按顶层 `<插件名>/` 打包 zip、计算 sha256，合并远程最新 `cogx-source.json`（同版本内容不同拒绝）并把包含默认预期下载地址的清单写入各插件包暂存目录 `~/.cogx_global/cache/publish/<source_id>/<plugin_id>/`；重复生成先清空该源旧暂存目录再完全覆盖。
+- `workshop.publish_check_asset({ url })`
+  - 入参：`url` 必填，必须是 `https://` 完整地址。
+  - 返回：`{ reachable: boolean }`。
+  - 行为：向该地址发起只读首个字节的请求检测是否可访问；不下载整包、不修改本地文件。
+- `workshop.publish_manifest({ source_id, packages })`
+  - 入参：`source_id` 必填；`packages` 每项含 `plugin_id`、可选 `workspace_id` 与用户填写检测通过的 `asset_url`。
+  - 返回：`{ source_json, entry_count }`。
+  - 行为：校验 `asset_url` 为 https 完整地址，读取已生成的插件包文件重新计算 sha256，合并远程最新 `cogx-source.json` 并按最终下载地址写回各插件包暂存目录。
 - `workshop.publish_verify({ source_id, plugin_id, version, sha256 })`
   - 入参：四项必填。
   - 返回：`{ source_id, entry_found, version_matches, sha256_matches, asset_reachable, entry_version, entry_sha256 }`。
-  - 行为：重新拉取远程 `cogx-source.json` 核对插件条目版本与 sha256，并检查 Release 资产地址可访问；同时刷新来源快照。
+  - 行为：重新拉取远程 `cogx-source.json` 核对单个插件条目版本与 sha256，并检查清单中的资产地址可访问；同时刷新来源快照；批量发布时前端对每个插件包分别调用。
 - `workshop.open_publish_dir({ source_id, plugin_id })`
   - 入参：两项均必填。
   - 返回：`{ ok: true }`。

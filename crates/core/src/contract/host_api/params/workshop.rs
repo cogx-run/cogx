@@ -3,6 +3,8 @@
 pub use crate::contract::workshop::WorkshopGithubSourceIdParams;
 pub use crate::contract::workshop::WorkshopOpenPublishDirParams;
 pub use crate::contract::workshop::WorkshopPluginTargetParams;
+pub use crate::contract::workshop::WorkshopPublishAssetCheckParams;
+pub use crate::contract::workshop::WorkshopPublishManifestParams;
 pub use crate::contract::workshop::WorkshopPublishPrepareParams;
 pub use crate::contract::workshop::WorkshopPublishVerifyParams;
 pub use crate::contract::workshop::WorkshopSourcePrepareParams;

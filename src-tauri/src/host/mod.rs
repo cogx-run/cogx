@@ -278,6 +278,12 @@ async fn dispatch_host_request(
         HostRequest::WorkshopPublishPrepare(parsed) => {
             workshop::handle_workshop_publish_prepare(state, parsed).await
         }
+        HostRequest::WorkshopPublishCheckAsset(parsed) => {
+            workshop::handle_workshop_publish_check_asset(state, parsed).await
+        }
+        HostRequest::WorkshopPublishManifest(parsed) => {
+            workshop::handle_workshop_publish_manifest(state, parsed).await
+        }
         HostRequest::WorkshopPublishVerify(parsed) => {
             workshop::handle_workshop_publish_verify(state, parsed).await
         }

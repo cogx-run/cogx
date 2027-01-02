@@ -16,6 +16,9 @@ use cogx_core::contract::WorkshopGithubSourceView;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPluginIconResult;
 use cogx_core::contract::WorkshopPluginTargetParams;
+use cogx_core::contract::WorkshopPublishAssetCheckParams;
+use cogx_core::contract::WorkshopPublishAssetCheckResult;
+use cogx_core::contract::WorkshopPublishManifestParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
 use cogx_core::contract::WorkshopSourcePrepareParams;
@@ -256,7 +259,7 @@ pub(super) async fn handle_workshop_source_register(
     result_value(result)
 }
 
-/// 打包选中插件并生成合并后的 cogx-source.json；网络拉取当前清单在宿主层完成。
+/// 生成一个或多个插件包并合并本地 cogx-source.json；网络拉取当前清单在宿主层完成。
 pub(super) async fn handle_workshop_publish_prepare(
     state: &Arc<ServerState>,
     parsed: WorkshopPublishPrepareParams,
@@ -275,12 +278,18 @@ pub(super) async fn handle_workshop_publish_prepare(
         "目标源还没有 cogx-source.json，请先完成「建立我的插件源」",
     )
     .await?;
-    let workspace_id = parsed.workspace_id;
-    let plugin_id = parsed.plugin_id;
+    let plugins: Vec<(
+        Option<cogx_core::contract::WorkspaceId>,
+        cogx_core::contract::PluginId,
+    )> = parsed
+        .plugins
+        .into_iter()
+        .map(|item| (item.workspace_id, item.plugin_id))
+        .collect();
     let source_id = parsed.source_id;
     let result = state
         .core
-        .call(move |core| core.prepare_publish(workspace_id.as_ref(), &plugin_id, &source_id, &raw))
+        .call(move |core| core.prepare_publish(&source_id, &plugins, &raw))
         .await??;
     state.logger().log_system(
         "info",
@@ -290,11 +299,83 @@ pub(super) async fn handle_workshop_publish_prepare(
         "PREPARED",
         Some(
             format!(
-                "source={} plugin={} version={} sha256={}",
+                "source={} packages={} tag={} entries={}",
                 result.source_id.as_str(),
-                result.plugin_id.as_str(),
-                result.version,
-                result.sha256
+                result.packages.len(),
+                result.release_tag,
+                result.entry_count
+            )
+            .as_str(),
+        ),
+    );
+    result_value(result)
+}
+
+/// 检测用户填写的插件包下载地址是否可访问；只接受 https 完整地址。
+pub(super) async fn handle_workshop_publish_check_asset(
+    _state: &Arc<ServerState>,
+    parsed: WorkshopPublishAssetCheckParams,
+) -> anyhow::Result<Value> {
+    let url = parsed.url.trim();
+    if !url.starts_with("https://") {
+        return Err(
+            CogxError::invalid_argument("插件包下载地址必须是 https 开头的完整地址").into(),
+        );
+    }
+    let parsed_url = reqwest::Url::parse(url)
+        .map_err(|error| CogxError::invalid_argument(format!("插件包下载地址格式无效：{error}")))?;
+    if parsed_url.host_str().is_none() {
+        return Err(CogxError::invalid_argument("插件包下载地址缺少主机名").into());
+    }
+    let reachable = asset_reachable(url).await;
+    result_value(WorkshopPublishAssetCheckResult { reachable })
+}
+
+/// 按最终下载地址刷新本地 cogx-source.json，并写回各插件包暂存目录。
+pub(super) async fn handle_workshop_publish_manifest(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPublishManifestParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id.clone();
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let raw = fetch_manifest_required(
+        &record.repo,
+        "目标源还没有 cogx-source.json，请先完成「建立我的插件源」",
+    )
+    .await?;
+    let packages: Vec<(
+        Option<cogx_core::contract::WorkspaceId>,
+        cogx_core::contract::PluginId,
+        String,
+    )> = parsed
+        .packages
+        .into_iter()
+        .map(|item| (item.workspace_id, item.plugin_id, item.asset_url))
+        .collect();
+    let package_count = packages.len();
+    let source_id = parsed.source_id;
+    let log_source_id = source_id.as_str().to_string();
+    let result = state
+        .core
+        .call(move |core| core.publish_manifest_with_urls(&source_id, &packages, &raw))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.publish",
+        "MANIFEST_BUILT",
+        Some(
+            format!(
+                "source={} packages={} entries={}",
+                log_source_id, package_count, result.entry_count
             )
             .as_str(),
         ),
@@ -379,7 +460,7 @@ pub(super) async fn handle_workshop_open_publish_dir(
         .call(move |core| core.publish_staging_dir(&source_id, &plugin_id))
         .await??;
     if !directory.is_dir() {
-        return Err(CogxError::not_found("发布暂存目录不存在，请先生成发布产物").into());
+        return Err(CogxError::not_found("插件包暂存目录不存在，请先生成插件包").into());
     }
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     result_value(OkResult { ok: true })

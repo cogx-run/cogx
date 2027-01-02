@@ -166,8 +166,10 @@ pub use wallpaper::{
 pub use workshop::{
     WorkshopGithubEntryView, WorkshopGithubSourceDetailResult, WorkshopGithubSourceIdParams,
     WorkshopGithubSourceListResult, WorkshopGithubSourceView, WorkshopOpenPublishDirParams,
-    WorkshopPluginIconResult, WorkshopPluginTargetParams, WorkshopPublishCandidate,
-    WorkshopPublishLineHints, WorkshopPublishPrepareParams, WorkshopPublishPrepareResult,
+    WorkshopPluginIconResult, WorkshopPluginTargetParams, WorkshopPublishAssetCheckParams,
+    WorkshopPublishAssetCheckResult, WorkshopPublishCandidate, WorkshopPublishLineHints,
+    WorkshopPublishManifestPackage, WorkshopPublishManifestParams, WorkshopPublishManifestResult,
+    WorkshopPublishPackage, WorkshopPublishPrepareParams, WorkshopPublishPrepareResult,
     WorkshopPublishProblem, WorkshopPublishVerifyParams, WorkshopPublishVerifyResult,
     WorkshopPublishViewResult, WorkshopSourceOption, WorkshopSourcePrepareParams,
     WorkshopSourcePrepareResult, WorkshopSourceRepoParams, WorkshopSourceTestResult,

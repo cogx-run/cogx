@@ -12,6 +12,8 @@ use crate::contract::shortcut::ShortcutUpdateParams;
 use crate::contract::workshop::WorkshopGithubSourceIdParams;
 use crate::contract::workshop::WorkshopOpenPublishDirParams;
 use crate::contract::workshop::WorkshopPluginTargetParams;
+use crate::contract::workshop::WorkshopPublishAssetCheckParams;
+use crate::contract::workshop::WorkshopPublishManifestParams;
 use crate::contract::workshop::WorkshopPublishPrepareParams;
 use crate::contract::workshop::WorkshopPublishVerifyParams;
 use crate::contract::workshop::WorkshopSourcePrepareParams;
@@ -215,7 +217,9 @@ host_events! {
     "workshop.github_source_detail" => WorkshopGithubSourceDetail(WorkshopGithubSourceIdParams) -> WorkshopGithubSourceDetailResult, Business, "读取 GitHub 源最新清单作为详情视图";
     "workshop.source_unregister" => WorkshopSourceUnregister(WorkshopGithubSourceIdParams) -> RemovedResult, Business, "取消登记已登记的 GitHub 源";
     "workshop.open_source_releases" => WorkshopOpenSourceReleases(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库的 Releases 页面";
-    "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "打包发布插件并生成发布产物";
+    "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "生成一个或多个插件包并合并本地源清单";
+    "workshop.publish_check_asset" => WorkshopPublishCheckAsset(WorkshopPublishAssetCheckParams) -> WorkshopPublishAssetCheckResult, Business, "检测用户填写的插件包下载地址是否可访问";
+    "workshop.publish_manifest" => WorkshopPublishManifest(WorkshopPublishManifestParams) -> WorkshopPublishManifestResult, Business, "按最终下载地址刷新本地 cogx-source.json";
     "workshop.publish_verify" => WorkshopPublishVerify(WorkshopPublishVerifyParams) -> WorkshopPublishVerifyResult, Business, "验证 GitHub 源上的插件发布是否成功";
     "workshop.open_publish_dir" => WorkshopOpenPublishDir(WorkshopOpenPublishDirParams) -> OkResult, Business, "打开发布暂存目录";
     "helper.docs" => HelperDocs(NoParams) -> HelperDocsResult, Business, "读取 AI 助手内置文档";
@@ -311,6 +315,7 @@ pub const HOST_AUDIT_EVENTS: &[&str] = &[
     "workshop.source_register",
     "workshop.source_unregister",
     "workshop.publish_prepare",
+    "workshop.publish_manifest",
     "workshop.publish_verify",
     "shortcut.update",
     "shortcut.reset",

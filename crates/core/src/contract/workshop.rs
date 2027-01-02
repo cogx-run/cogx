@@ -1,4 +1,4 @@
-//! CogX 工坊发布流程的契约类型：发布视图、建源测试与发布产物结果。
+//! CogX 工坊发布流程的契约类型：发布视图、建源测试、插件包生成与 manifest 提交结果。
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -167,38 +167,33 @@ pub struct WorkshopSourceTestResult {
     pub updated_at: Option<String>,
 }
 
-/// `workshop.publish_prepare` 请求。
+/// `workshop.publish_prepare` 请求：生成一个或多个插件包并合并本地源清单。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishPrepareParams {
-    /// 工作区短 ID；仅工作区私有插件需要，挂载源插件为空。
-    #[serde(default)]
-    pub workspace_id: Option<WorkspaceId>,
-    /// 要发布的插件标识。
-    pub plugin_id: PluginId,
     /// 发布目标 GitHub 源标识。
     pub source_id: SourceId,
+    /// 要发布的本地插件列表，可一次选择多个。
+    pub plugins: Vec<WorkshopPluginTargetParams>,
 }
 
-/// `workshop.publish_prepare` 响应：暂存目录、zip、sha256 与合并后的 cogx-source.json。
+/// 单个已生成的插件包信息。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct WorkshopPublishPrepareResult {
-    /// 目标源标识。
-    pub source_id: SourceId,
-    /// 目标源名称。
-    pub source_title: String,
+pub struct WorkshopPublishPackage {
+    /// 工作区短 ID；仅工作区私有插件有值。
+    pub workspace_id: Option<WorkspaceId>,
     /// 插件标识。
     pub plugin_id: PluginId,
     /// 插件名。
     pub plugin_name: PluginName,
+    /// 插件标题。
+    pub title: String,
     /// 发布版本。
     pub version: String,
-    /// Release tag。
-    pub tag: String,
     /// Release 资产文件名。
     pub asset_name: String,
-    /// 发布后的资产 URL。
+    /// 默认预期的资产下载地址。
     pub asset_url: String,
     /// 暂存目录绝对路径（位于 `~/.cogx_global/cache/publish/` 下）。
     pub staging_dir: String,
@@ -208,10 +203,75 @@ pub struct WorkshopPublishPrepareResult {
     pub zip_size: u64,
     /// zip 的 sha256（64 位小写十六进制）。
     pub sha256: String,
+}
+
+/// `workshop.publish_prepare` 响应：本次 Release 信息、多个插件包与本地生成的 cogx-source.json。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishPrepareResult {
+    /// 目标源标识。
+    pub source_id: SourceId,
+    /// 目标源名称。
+    pub source_title: String,
+    /// 本次 Release 的 Tag；可直接复制粘贴到 GitHub「Create new tag」。
+    pub release_tag: String,
+    /// 本次 Release 的标题；可直接复制粘贴到 GitHub「Release title」。
+    pub release_title: String,
+    /// 本次生成的插件包列表。
+    pub packages: Vec<WorkshopPublishPackage>,
+    /// 合并后的完整 cogx-source.json 内容（使用默认预期下载地址）。
+    pub source_json: String,
+    /// 已合并的清单条目数量。
+    pub entry_count: u64,
+}
+
+/// `workshop.publish_manifest` 请求：按用户填写并检测通过的下载地址刷新本地 cogx-source.json。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishManifestParams {
+    /// 目标源标识。
+    pub source_id: SourceId,
+    /// 本次发布插件包及其最终下载地址。
+    pub packages: Vec<WorkshopPublishManifestPackage>,
+}
+
+/// 插件包最终下载地址项。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishManifestPackage {
+    /// 工作区短 ID；仅工作区私有插件需要。
+    #[serde(default)]
+    pub workspace_id: Option<WorkspaceId>,
+    /// 插件标识。
+    pub plugin_id: PluginId,
+    /// 用户填写并检测通过的 zip 下载地址。
+    pub asset_url: String,
+}
+
+/// `workshop.publish_manifest` 响应：更新后的 cogx-source.json 与条目数量。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishManifestResult {
     /// 合并后的完整 cogx-source.json 内容。
     pub source_json: String,
     /// 已合并的清单条目数量。
     pub entry_count: u64,
+}
+
+/// `workshop.publish_check_asset` 请求：检测用户填写的 zip 下载地址是否可访问。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishAssetCheckParams {
+    /// 待检测的 zip 下载地址。
+    pub url: String,
+}
+
+/// `workshop.publish_check_asset` 响应：地址是否可访问。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPublishAssetCheckResult {
+    /// 地址是否可访问。
+    pub reachable: bool,
 }
 
 /// `workshop.publish_verify` 请求：验证发布是否成功。
