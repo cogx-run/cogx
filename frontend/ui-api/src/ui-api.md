@@ -36,7 +36,7 @@
 - 请求头：`{ id, token, event, data }`。
 - 响应头：`{ id, ok: true, data }` 或 `{ id, ok: false, error: { code, message } }`。
 - 推送头：`{ event, sender, data, binary }`；宿主推送的 `sender` 固定为 `"CogX"`；`binary` 为 `true` 时 `data` 为 `null`，原始载荷在帧载荷区。
-- 所有通信字段统一 snake_case；错误结构统一为 `{ code, message }`。TS 侧统一抛出 `HostApiError`（`Error` 子类，带 `code`）；展示文案用 `errorMessage(error)` 获取，已知错误码由宿主前端注册的翻译器查字典，未知错误回退后端诊断文本。
+- 所有通信字段统一 snake_case；错误结构统一为 `{ code, message }`。TS 侧统一抛出 `HostApiError`（`Error` 子类，带 `code`）；展示文案用 `errorMessage(error)` 获取，已知错误码由宿主前端注册的翻译器查字典，未知错误回退后端诊断文本；需要优先展示后端诊断细节（如网络地址、HTTP 状态与清单校验错误）时用 `errorDetail(error)`，它在 `message` 非空时直接返回诊断文本，否则回退 `errorMessage(error)`。
 - 本地文件读取走插件域无状态 HTTP 静态资源服务，不走宿主 API；插件导入的文件字节走宿主域上传端点，见「文件传输」。
 - 同一连接上的请求并发执行，慢调用不阻塞其它请求；写入同一文件的请求由文件层串行化。
 - 推送事件名、插件保留事件名与出网限额常量由 Rust 契约生成到 `frontend/shared/types/events.ts` 与 `frontend/shared/types/limits.ts`，`ui-api` 直接引用，不手写副本。
@@ -617,10 +617,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`source_id` 必填。
   - 返回：`{ source: WorkshopGithubSourceView, entries: WorkshopGithubEntryView[] }`；条目含 `kind`（`plugin` / `theme` / `ui`）、`id`、`title`、`description`、`version`、`url` 与 `sha256`。
   - 行为：重新拉取该源仓库的 `cogx-source.json` 并校验，刷新来源快照后返回最新条目列表；源不存在返回 `NOT_FOUND`，拉取或校验失败返回诊断错误。
-- `workshop.source_prepare({ repo, title?, description?, author? })`
-  - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），其余为源信息（标题留空取仓库名）。
+- `workshop.source_prepare({ repo, title, description?, author? })`
+  - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），`title` 为源名称且必填；`description`、`author` 选填。
   - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
-  - 行为：归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `cogx-source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
+  - 行为：校验必填项与仓库格式（空值或格式非法返回 `INVALID_ARGUMENT`），归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `cogx-source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
 - `workshop.source_test({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。

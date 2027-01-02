@@ -30,6 +30,7 @@ mod shortcuts;
 mod theme;
 mod theme_schedule;
 mod tokens;
+mod workshop;
 mod workspace;
 
 // 组装最小 CoreRuntime，避免单测启动真实网络与运行时；预签发控制中心窗口令牌。

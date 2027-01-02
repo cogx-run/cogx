@@ -15,5 +15,5 @@ export type {
   ImportUploadOptions,
   ImportUploadProgress,
 } from "./import-upload";
-export { createHostError, errorMessage, setHostErrorTranslator } from "./error";
+export { createHostError, errorDetail, errorMessage, setHostErrorTranslator } from "./error";
 export type { HostApiError, HostErrorTranslator } from "./error";

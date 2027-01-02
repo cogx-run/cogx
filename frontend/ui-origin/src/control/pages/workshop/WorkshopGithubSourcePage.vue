@@ -3,7 +3,7 @@
 
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { errorMessage } from "@cogx/ui-api";
+import { errorDetail } from "@cogx/ui-api";
 import type { WorkshopGithubSourceDetailResult } from "@cogx/shared/types/WorkshopGithubSourceDetailResult";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
@@ -21,13 +21,6 @@ const { api } = store.client;
 const loading = ref(false);
 const detail = ref<WorkshopGithubSourceDetailResult | null>(null);
 const loadError = ref("");
-
-function errorDetail(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return errorMessage(error);
-}
 
 async function load(): Promise<void> {
   if (props.sourceId.length === 0) {

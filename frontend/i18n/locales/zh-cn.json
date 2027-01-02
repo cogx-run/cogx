@@ -472,10 +472,7 @@
   },
   "workshopPlaceholder": {
     "badge": "开发中",
-    "desc": "该功能仍在开发中，敬请期待。",
-    "onlineTitle": "在线源",
-    "collectionsTitle": "CogX 合集",
-    "templatesTitle": "工作区模板"
+    "desc": "该功能仍在开发中，敬请期待。"
   },
   "workspacePrefs": {
     "title": "工作区设置",
@@ -1174,7 +1171,6 @@
     "sourcePlaceholderEmpty": "需要先登记一个插件源。",
     "sourceEmpty": "需要先添加插件源，请先建立并登记 Github 源。",
     "goCreateSource": "去建立我的插件源",
-    "sourceNotEligible": "该源是开发源，暂不支持作为发布目标；请选择 GitHub 源。",
     "pickPluginTitle": "选择要发布的本地插件",
     "filterLabel": "本地插件分类",
     "filterAll": "全部本地插件",
@@ -1233,7 +1229,6 @@
     "sourceRepoPlaceholder": "例如 owner/repo 或 https://github.com/owner/repo",
     "sourceRepoHint": "需先在 GitHub 新建公开仓库（Private 私有仓库无法读取），填写 owner/repo。",
     "sourceRepoRequired": "请填写 GitHub 仓库地址",
-    "sourceRepoInvalid": "仓库地址格式应为 owner/repo 或 https://github.com/owner/repo",
     "sourceTitleLabel": "源名称",
     "sourceTitlePlaceholder": "例如：mo7 的插件源",
     "sourceTitleRequired": "请填写源名称",

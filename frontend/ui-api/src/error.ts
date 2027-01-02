@@ -45,3 +45,11 @@ export function errorMessage(error: unknown): string {
   }
   return String(error);
 }
+
+// 优先展示底层诊断文本（网络地址、HTTP 状态或校验细节），空文本时回退 errorMessage。
+export function errorDetail(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return errorMessage(error);
+}

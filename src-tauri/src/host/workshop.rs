@@ -5,18 +5,17 @@ use std::time::Duration;
 
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
+use cogx_core::contract::NoParams;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::WorkshopGithubEntryView;
 use cogx_core::contract::WorkshopGithubSourceDetailParams;
 use cogx_core::contract::WorkshopGithubSourceDetailResult;
 use cogx_core::contract::WorkshopGithubSourceListResult;
 use cogx_core::contract::WorkshopGithubSourceView;
-use cogx_core::contract::WorkshopGithubSourcesParams;
 use cogx_core::contract::WorkshopOpenPluginCodeDirParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
-use cogx_core::contract::WorkshopPublishViewParams;
 use cogx_core::contract::WorkshopSourcePrepareParams;
 use cogx_core::contract::WorkshopSourceRepoParams;
 use cogx_core::github_source_id_for_repo;
@@ -85,21 +84,37 @@ fn parse_manifest_with_source(raw: &str, repo: &str) -> anyhow::Result<SourceMan
     })
 }
 
-// 用已校验的清单构造测试结果视图（不落盘登记）。
+// 用已校验的清单构造测试结果视图（不落盘登记）；清单缺标题时回退仓库名。
 fn source_result_from_manifest(
     source_id: cogx_core::contract::SourceId,
     repo: &str,
     manifest: &SourceManifest,
 ) -> cogx_core::contract::WorkshopSourceTestResult {
+    let title = if manifest.title.trim().is_empty() {
+        repo.to_string()
+    } else {
+        manifest.title.clone()
+    };
     cogx_core::contract::WorkshopSourceTestResult {
         source_id,
         repo: repo.to_string(),
-        title: manifest.title.clone(),
+        title,
         description: manifest.description.clone(),
         author: manifest.author.clone(),
         entry_count: manifest.list.len() as u64,
         updated_at: manifest.updated_at.clone(),
     }
+}
+
+// 拉取仓库 cogx-source.json；404 时按调用场景给出诊断提示，其它错误直接返回。
+async fn fetch_manifest_required(repo: &str, missing_hint: &str) -> anyhow::Result<String> {
+    let Some(raw) = fetch_manifest_raw(repo).await? else {
+        let url = manifest_url(repo);
+        return Err(
+            CogxError::not_found(format!("未找到 {url}（HTTP 404）：{missing_hint}")).into(),
+        );
+    };
+    Ok(raw)
 }
 
 // 检查 Release 资产地址是否可访问；不整包下载，只请求首个字节。
@@ -120,10 +135,10 @@ async fn asset_reachable(url: &str) -> bool {
     }
 }
 
-/// 列出工坊已添加源与当前工作区可发布的插件候选。
+/// 列出已登记 GitHub 发布源与全部本地可发布插件候选。
 pub(super) async fn handle_workshop_publish_view(
     state: &Arc<ServerState>,
-    _parsed: WorkshopPublishViewParams,
+    _parsed: NoParams,
 ) -> anyhow::Result<Value> {
     let view = state.core.call(|core| core.publish_view()).await??;
     result_value(view)
@@ -131,10 +146,13 @@ pub(super) async fn handle_workshop_publish_view(
 
 /// 生成 GitHub 建源指引内容：已有 cogx-source.json 则原样校验返回，否则按表单字段生成空清单。
 pub(super) async fn handle_workshop_source_prepare(
-    state: &Arc<ServerState>,
+    _state: &Arc<ServerState>,
     parsed: WorkshopSourcePrepareParams,
 ) -> anyhow::Result<Value> {
-    let _ = state;
+    let title = parsed.title.trim();
+    if title.is_empty() {
+        return Err(CogxError::invalid_argument("请填写源名称").into());
+    }
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
     let existing = fetch_manifest_raw(&repo).await?;
     if let Some(raw) = existing {
@@ -151,14 +169,9 @@ pub(super) async fn handle_workshop_source_prepare(
             entry_count: manifest.list.len() as u64,
         });
     }
-    let title = if parsed.title.trim().is_empty() {
-        repo.split('/').next_back().unwrap_or(&repo).to_string()
-    } else {
-        parsed.title.trim().to_string()
-    };
     let (_, timestamp) = cogx_core::time::format_timestamp(std::time::SystemTime::now());
     let manifest = SourceManifest::new_initial(
-        &title,
+        title,
         parsed.description.trim(),
         parsed.author.trim(),
         &timestamp,
@@ -168,7 +181,7 @@ pub(super) async fn handle_workshop_source_prepare(
         repo,
         has_existing: false,
         source_json: manifest.to_json_string()?,
-        title,
+        title: title.to_string(),
         description: parsed.description.trim().to_string(),
         author: parsed.author.trim().to_string(),
         entry_count: 0,
@@ -181,14 +194,11 @@ pub(super) async fn handle_workshop_source_test(
     parsed: WorkshopSourceRepoParams,
 ) -> anyhow::Result<Value> {
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
-    let row = fetch_manifest_raw(&repo).await?;
-    let Some(raw) = row else {
-        let url = manifest_url(&repo);
-        return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json"
-        ))
-        .into());
-    };
+    let raw = fetch_manifest_required(
+        &repo,
+        "请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json",
+    )
+    .await?;
     let manifest = parse_manifest_with_source(&raw, &repo)?;
     state.logger().log_system(
         "info",
@@ -215,14 +225,11 @@ pub(super) async fn handle_workshop_source_register(
     parsed: WorkshopSourceRepoParams,
 ) -> anyhow::Result<Value> {
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
-    let row = fetch_manifest_raw(&repo).await?;
-    let Some(raw) = row else {
-        let url = manifest_url(&repo);
-        return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json"
-        ))
-        .into());
-    };
+    let raw = fetch_manifest_required(
+        &repo,
+        "请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json",
+    )
+    .await?;
     let manifest = parse_manifest_with_source(&raw, &repo)?;
     let source_id_for_log = source_id.as_str().to_string();
     let repo_for_log = repo.clone();
@@ -261,13 +268,11 @@ pub(super) async fn handle_workshop_publish_prepare(
                 .ok_or_else(|| CogxError::not_found("github source not found"))
         })
         .await??;
-    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
-        let url = manifest_url(&record.repo);
-        return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：目标源还没有 cogx-source.json，请先完成「建立我的插件源」"
-        ))
-        .into());
-    };
+    let raw = fetch_manifest_required(
+        &record.repo,
+        "目标源还没有 cogx-source.json，请先完成「建立我的插件源」",
+    )
+    .await?;
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     let source_id = parsed.source_id;
@@ -309,13 +314,11 @@ pub(super) async fn handle_workshop_publish_verify(
                 .ok_or_else(|| CogxError::not_found("github source not found"))
         })
         .await??;
-    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
-        let url = manifest_url(&record.repo);
-        return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认已提交最新 cogx-source.json 到仓库默认分支"
-        ))
-        .into());
-    };
+    let raw = fetch_manifest_required(
+        &record.repo,
+        "请确认已提交最新 cogx-source.json 到仓库默认分支",
+    )
+    .await?;
     let manifest = parse_manifest_with_source(&raw, &record.repo)?;
     let plugin_name = parsed.plugin_id.plugin_name()?;
     let entry = manifest.find_plugin(&plugin_name);
@@ -398,7 +401,7 @@ pub(super) async fn handle_workshop_open_plugin_code_dir(
 /// 列出已登记的 GitHub 源，供工坊侧栏与 GitHub 源页展示。
 pub(super) async fn handle_workshop_github_sources(
     state: &Arc<ServerState>,
-    _parsed: WorkshopGithubSourcesParams,
+    _parsed: NoParams,
 ) -> anyhow::Result<Value> {
     let items = state
         .core
@@ -424,13 +427,8 @@ pub(super) async fn handle_workshop_github_source_detail(
             })
             .await??
     };
-    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
-        let url = manifest_url(&record.repo);
-        return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认已提交 cogx-source.json 到仓库默认分支"
-        ))
-        .into());
-    };
+    let raw = fetch_manifest_required(&record.repo, "请确认已提交 cogx-source.json 到仓库默认分支")
+        .await?;
     let manifest = parse_manifest_with_source(&raw, &record.repo)?;
     let source_for_register = source_id.clone();
     let repo_for_register = record.repo.clone();

@@ -13,12 +13,19 @@ use crate::contract::SourceId;
 use crate::contract::WorkshopPublishCandidate;
 use crate::contract::WorkshopPublishLineHints;
 use crate::contract::WorkshopPublishProblem;
-use crate::contract::WorkshopSourceKind;
+use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
 use crate::plugin::RESERVED_API_SEGMENT;
 use crate::plugin::ScannedPlugin;
 use crate::source_manifest::is_valid_semver;
+
+/// 权限用途未填写时的兜底说明。
+const REASON_FALLBACK: &str = "未填写用途";
+/// 发布校验问题代码：标题缺失。
+const PROBLEM_MISSING_TITLE: &str = "missing_title";
+/// 发布校验问题代码：版本不合 SemVer。
+const PROBLEM_INVALID_VERSION: &str = "invalid_version";
 
 /// 扫描 `index.html` 内 `#cogx-meta` 各字段所在行（1 起），供 UI 告知用户到源码对应行修改。
 fn index_line_hints(directory: &Path) -> WorkshopPublishLineHints {
@@ -65,15 +72,15 @@ fn index_line_hints(directory: &Path) -> WorkshopPublishLineHints {
 fn permission_lines(meta: &crate::contract::PluginMeta) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for item in &meta.permissions.network {
-        let reason = item.reason.as_deref().unwrap_or("未填写用途");
+        let reason = item.reason.as_deref().unwrap_or(REASON_FALLBACK);
         lines.push(format!("network · {} · {reason}", item.host));
     }
     for item in &meta.permissions.workspace {
-        let reason = item.reason.as_deref().unwrap_or("未填写用途");
+        let reason = item.reason.as_deref().unwrap_or(REASON_FALLBACK);
         lines.push(format!("workspace · {} · {reason}", item.access));
     }
     if let Some(item) = &meta.permissions.csp.static_assets {
-        let reason = item.reason.as_deref().unwrap_or("未填写用途");
+        let reason = item.reason.as_deref().unwrap_or(REASON_FALLBACK);
         lines.push(format!("csp.static · {reason}"));
     }
     lines
@@ -81,10 +88,10 @@ fn permission_lines(meta: &crate::contract::PluginMeta) -> Vec<String> {
 
 /// 由扫描信息构建发布候选视图：只读字段、行号与校验问题。
 pub(crate) fn build_publish_candidate(
+    workspace_id: Option<WorkspaceId>,
     plugin_id: PluginId,
     source_id: SourceId,
     source_title: String,
-    source_kind: WorkshopSourceKind,
     scanned: &ScannedPlugin,
 ) -> WorkshopPublishCandidate {
     let meta = &scanned.meta;
@@ -93,25 +100,24 @@ pub(crate) fn build_publish_candidate(
     if meta.title.trim().is_empty() {
         problems.push(WorkshopPublishProblem {
             field: "title".to_string(),
-            code: "missing_title".to_string(),
+            code: PROBLEM_MISSING_TITLE.to_string(),
             line: lines.title,
         });
     }
     if !is_valid_semver(&meta.version) {
         problems.push(WorkshopPublishProblem {
             field: "version".to_string(),
-            code: "invalid_version".to_string(),
+            code: PROBLEM_INVALID_VERSION.to_string(),
             line: lines.version,
         });
     }
     let publishable = problems.is_empty();
     WorkshopPublishCandidate {
-        workspace_id: None,
+        workspace_id,
         plugin_id,
         plugin_name: scanned.plugin_name.clone(),
         source_id,
         source_title,
-        source_kind,
         title: meta.title.clone(),
         version: meta.version.clone(),
         description: meta.description.clone(),

@@ -465,7 +465,7 @@ pub struct MarkReadyOutcome {
 pub fn normalize_github_repo(input: &str) -> anyhow::Result<String> {
     let trimmed = input.trim().trim_end_matches('/');
     if trimmed.is_empty() {
-        return Err(CogxError::invalid_argument("github repo must not be empty").into());
+        return Err(CogxError::invalid_argument("请填写 GitHub 仓库地址").into());
     }
     let lower = trimmed.to_ascii_lowercase();
     let path_part = if let Some(rest) = lower.strip_prefix("https://") {
@@ -482,13 +482,16 @@ pub fn normalize_github_repo(input: &str) -> anyhow::Result<String> {
     let path_part = path_part.strip_suffix(".git").unwrap_or(path_part);
     let segments: Vec<&str> = path_part.split('/').collect();
     if segments.len() != 2 {
-        return Err(CogxError::invalid_argument("github repo must be in owner/repo format").into());
+        return Err(CogxError::invalid_argument(
+            "GitHub 仓库地址格式应为 owner/repo 或 https://github.com/owner/repo",
+        )
+        .into());
     }
     let owner = segments[0];
     let repo = segments[1];
     if !is_valid_github_segment(owner) || !is_valid_github_segment(repo) {
         return Err(CogxError::invalid_argument(
-            "github repo owner and name may contain only lowercase letters, digits, hyphens, underscores and dots",
+            "GitHub 仓库地址的 owner 和仓库名只能包含字母、数字、连字符、下划线和点",
         )
         .into());
     }

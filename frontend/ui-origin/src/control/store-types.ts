@@ -16,18 +16,6 @@ import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type DomainKey = "global" | "workshop" | "workspace";
 
-/// 工坊占位页标题对应的翻译键。
-const WORKSHOP_TITLE_KEYS: Record<string, string> = {
-  online: "workshopPlaceholder.onlineTitle",
-  collections: "workshopPlaceholder.collectionsTitle",
-  templates: "workshopPlaceholder.templatesTitle",
-};
-
-/// 取工坊占位页标题的翻译键；未登记返回空实现标记。
-export function workshopTitleKey(menuId: string): string {
-  return WORKSHOP_TITLE_KEYS[menuId] ?? "shell.placeholderTitle";
-}
-
 /// 控制中心插件/预设面板定位请求：来自 settings-open 推送。
 export interface PluginSettingsFocus {
   workspace_id: string;

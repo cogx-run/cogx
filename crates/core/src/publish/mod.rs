@@ -8,6 +8,7 @@ mod verify;
 pub use verify::verify_manifest_entry;
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -19,12 +20,12 @@ use candidate::build_plugin_zip;
 use candidate::build_publish_candidate;
 
 use crate::contract::PluginId;
+use crate::contract::PluginName;
 use crate::contract::SourceId;
 use crate::contract::WorkshopGithubSourceView;
 use crate::contract::WorkshopPublishCandidate;
 use crate::contract::WorkshopPublishPrepareResult;
 use crate::contract::WorkshopPublishViewResult;
-use crate::contract::WorkshopSourceKind;
 use crate::contract::WorkshopSourceOption;
 use crate::contract::WorkshopSourceTestResult;
 use crate::contract::WorkspaceId;
@@ -38,6 +39,17 @@ use crate::source_manifest::SourceManifestEntry;
 use crate::time::format_timestamp;
 use crate::time::now_unix_ms;
 
+// 在插件根目录中按插件名定位扫描结果；不存在时返回 NOT_FOUND。
+fn scan_plugin_at(plugins_root: &Path, plugin_name: &PluginName) -> anyhow::Result<ScannedPlugin> {
+    let plugins = crate::plugin::scan_plugins(plugins_root)?;
+    for plugin in plugins {
+        if plugin.plugin_name == *plugin_name {
+            return Ok(plugin);
+        }
+    }
+    Err(CogxError::not_found("plugin code is unavailable").into())
+}
+
 impl CoreRuntime {
     /// 列出可作为发布目标的 GitHub 源；挂载源等开发源不出现在发布源列表中。
     pub fn publish_sources(&self) -> Vec<WorkshopSourceOption> {
@@ -46,10 +58,8 @@ impl CoreRuntime {
             options.push(WorkshopSourceOption {
                 source_id,
                 title: record.title,
-                kind: WorkshopSourceKind::Github,
-                eligible: true,
-                repo: Some(record.repo),
-                entry_count: Some(record.entry_count),
+                repo: record.repo,
+                entry_count: record.entry_count,
             });
         }
         options
@@ -61,7 +71,7 @@ impl CoreRuntime {
         workspace_id: Option<&WorkspaceId>,
         plugin_id: &PluginId,
     ) -> anyhow::Result<PathBuf> {
-        let (scanned, _, _) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
+        let (scanned, _) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
         Ok(scanned.directory)
     }
 
@@ -70,7 +80,7 @@ impl CoreRuntime {
         &self,
         workspace_id: Option<&WorkspaceId>,
         plugin_id: &PluginId,
-    ) -> anyhow::Result<(ScannedPlugin, String, WorkshopSourceKind)> {
+    ) -> anyhow::Result<(ScannedPlugin, String)> {
         let origin = plugin_id.source()?;
         let plugin_name = plugin_id.plugin_name()?;
         if origin.is_local() {
@@ -79,17 +89,13 @@ impl CoreRuntime {
             })?;
             let record = self.workspace_record(workspace_id)?;
             let plugins_root = PathBuf::from(&record.path).join(".cogx").join("plugins");
-            let plugins = crate::plugin::scan_plugins(&plugins_root)?;
-            let scanned = plugins
-                .into_iter()
-                .find(|plugin| plugin.plugin_name == plugin_name)
-                .ok_or_else(|| CogxError::not_found("plugin code is unavailable"))?;
+            let scanned = scan_plugin_at(&plugins_root, &plugin_name)?;
             let title = if record.name.trim().is_empty() {
                 origin.as_str().to_string()
             } else {
                 record.name
             };
-            return Ok((scanned, title, WorkshopSourceKind::Local));
+            return Ok((scanned, title));
         }
         if origin.is_mount() {
             let directory = self
@@ -99,11 +105,7 @@ impl CoreRuntime {
                 .find(|(source_id, _)| *source_id == origin)
                 .map(|(_, path)| path)
                 .ok_or_else(|| CogxError::not_found("mount source is unavailable"))?;
-            let plugins = crate::plugin::scan_plugins(&directory)?;
-            let scanned = plugins
-                .into_iter()
-                .find(|plugin| plugin.plugin_name == plugin_name)
-                .ok_or_else(|| CogxError::not_found("plugin code is unavailable"))?;
+            let scanned = scan_plugin_at(&directory, &plugin_name)?;
             let title = self
                 .mount_sources()
                 .list()
@@ -111,7 +113,7 @@ impl CoreRuntime {
                 .find(|source| source.source_id == origin)
                 .map(|source| source.title)
                 .unwrap_or_else(|| origin.as_str().to_string());
-            return Ok((scanned, title, WorkshopSourceKind::Mount));
+            return Ok((scanned, title));
         }
         Err(
             CogxError::invalid_argument("only local workspace or mount plugins can be published")
@@ -141,15 +143,13 @@ impl CoreRuntime {
             };
             for plugin in plugins {
                 let plugin_id = PluginId::from_parts(&source_id, &plugin.plugin_name);
-                let mut candidate = build_publish_candidate(
+                candidates.push(build_publish_candidate(
+                    Some(record.workspace_id.clone()),
                     plugin_id,
                     source_id.clone(),
                     source_title.clone(),
-                    WorkshopSourceKind::Local,
                     &plugin,
-                );
-                candidate.workspace_id = Some(record.workspace_id.clone());
-                candidates.push(candidate);
+                ));
             }
         }
         for (source_id, directory) in self.mount_sources().scan_entries() {
@@ -163,33 +163,34 @@ impl CoreRuntime {
             for plugin in plugins {
                 let plugin_id = PluginId::from_parts(&source_id, &plugin.plugin_name);
                 candidates.push(build_publish_candidate(
+                    None,
                     plugin_id,
                     source_id.clone(),
                     source_title.clone(),
-                    WorkshopSourceKind::Mount,
                     &plugin,
                 ));
             }
         }
         candidates.sort_by(|left, right| {
-            let left_key = (
-                left.source_title.clone(),
-                left.plugin_name.as_str().to_string(),
-                left.workspace_id
-                    .as_ref()
-                    .map(|item| item.as_str().to_string())
-                    .unwrap_or_default(),
-            );
-            let right_key = (
-                right.source_title.clone(),
-                right.plugin_name.as_str().to_string(),
-                right
-                    .workspace_id
-                    .as_ref()
-                    .map(|item| item.as_str().to_string())
-                    .unwrap_or_default(),
-            );
-            left_key.cmp(&right_key)
+            let by_source = left.source_title.cmp(&right.source_title);
+            if by_source != std::cmp::Ordering::Equal {
+                return by_source;
+            }
+            let by_name = left.plugin_name.as_str().cmp(right.plugin_name.as_str());
+            if by_name != std::cmp::Ordering::Equal {
+                return by_name;
+            }
+            let left_workspace = left
+                .workspace_id
+                .as_ref()
+                .map(|item| item.as_str())
+                .unwrap_or("");
+            let right_workspace = right
+                .workspace_id
+                .as_ref()
+                .map(|item| item.as_str())
+                .unwrap_or("");
+            left_workspace.cmp(right_workspace)
         });
         Ok(WorkshopPublishViewResult {
             sources: self.publish_sources(),
@@ -244,12 +245,12 @@ impl CoreRuntime {
             .ok_or_else(|| {
                 CogxError::not_found(format!("github source not found: {}", source_id.as_str()))
             })?;
-        let (scanned, source_title, kind) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
+        let (scanned, source_title) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
         let candidate = build_publish_candidate(
+            workspace_id.cloned(),
             plugin_id.clone(),
             plugin_id.source()?,
             source_title,
-            kind,
             &scanned,
         );
         if let Some(problem) = candidate.problems.first() {
@@ -328,8 +329,21 @@ impl CoreRuntime {
     ) -> anyhow::Result<WorkshopSourceTestResult> {
         let existing = self.mount_sources().github_source(source_id);
         let now = now_unix_ms();
+        // 远程清单标题为空时沿用已有名称，仍为空则回退仓库名，避免刷新快照把展示名清空。
+        let manifest_title = manifest.title.trim();
+        let existing_title = existing
+            .as_ref()
+            .map(|item| item.title.trim().to_string())
+            .unwrap_or_default();
+        let title = if !manifest_title.is_empty() {
+            manifest_title.to_string()
+        } else if !existing_title.is_empty() {
+            existing_title
+        } else {
+            repo.to_string()
+        };
         let record = GitHubSourceRecord {
-            title: manifest.title.clone(),
+            title: title.clone(),
             description: manifest.description.clone(),
             author: manifest.author.clone(),
             repo: repo.to_string(),
@@ -343,7 +357,7 @@ impl CoreRuntime {
         Ok(WorkshopSourceTestResult {
             source_id: source_id.clone(),
             repo: repo.to_string(),
-            title: record.title,
+            title,
             description: record.description,
             author: record.author,
             entry_count: record.entry_count,

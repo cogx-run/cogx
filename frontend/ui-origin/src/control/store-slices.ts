@@ -197,7 +197,7 @@ export function createStoreSlices(
 
   async function fetchGithubSources(): Promise<void> {
     try {
-      const result = await api.workshop.github_sources({});
+      const result = await api.workshop.github_sources();
       state.githubSources.value = result.items;
     } catch (error) {
       hooks.setNotice(errorMessage(error));

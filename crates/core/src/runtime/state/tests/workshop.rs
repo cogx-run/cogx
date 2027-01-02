@@ -1,0 +1,111 @@
+// 工坊发布视图测试：跨工作区与挂载源扫描候选、只返回 GitHub 发布源，并校验来源标题回退。
+
+use super::create_state;
+use crate::identity::github_source_id_for_repo;
+use crate::source_manifest::SourceManifest;
+use crate::test_support::create_temp_root;
+use cogx_fs as fs;
+use std::path::Path;
+
+// 写入一个最小可扫描插件（index.html + #cogx-meta），供发布候选扫描使用。
+fn write_plugin(directory: &Path, title: &str) -> anyhow::Result<()> {
+    fs::create_dir_all(directory)?;
+    let meta = serde_json::json!({
+        "title": title,
+        "version": "1.2.3",
+        "description": "desc",
+        "author": "mo7"
+    });
+    let html = format!(
+        "<!DOCTYPE html><html><head><title>{title}</title><script id=\"cogx-meta\" type=\"application/json\">{meta}</script></head><body></body></html>"
+    );
+    fs::write(directory.join("index.html"), html)?;
+    Ok(())
+}
+
+// 覆盖：publish_view 汇总全部工作区私有插件与挂载源插件，sources 只含已登记 GitHub 源。
+#[test]
+fn publish_view_scans_all_workspaces_and_mount_sources() -> anyhow::Result<()> {
+    let root = create_temp_root("workshop-publish-view")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(&workspace_dir)?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("我的工作区"))?;
+    write_plugin(
+        &workspace_dir
+            .join(".cogx")
+            .join("plugins")
+            .join("local-demo"),
+        "Local Demo",
+    )?;
+
+    let mount_dir = root.join("mount-source");
+    write_plugin(&mount_dir.join("mount-demo"), "Mount Demo")?;
+    let mount = state.mount_sources.register(&mount_dir, 1000)?;
+
+    let (repo, source_id) = github_source_id_for_repo("Mo7/Plugins")?;
+    let manifest = SourceManifest::new_initial("我的源", "简介", "mo7", "2027-01-01T00:00:00Z");
+    let registered = state.register_github_source(&source_id, &repo, &manifest)?;
+    assert_eq!(registered.title, "我的源");
+
+    let view = state.publish_view()?;
+    assert_eq!(view.sources.len(), 1);
+    assert_eq!(view.sources[0].source_id, source_id);
+    assert_eq!(view.sources[0].repo, "mo7/plugins");
+    assert_eq!(view.sources[0].entry_count, 0);
+    assert_eq!(view.candidates.len(), 2);
+
+    let local = view
+        .candidates
+        .iter()
+        .find(|item| item.plugin_name.as_str() == "local-demo")
+        .ok_or_else(|| anyhow::anyhow!("missing local candidate"))?;
+    assert_eq!(local.workspace_id.as_ref(), Some(&workspace.workspace_id));
+    assert_eq!(local.source_title, "我的工作区");
+    assert!(local.publishable);
+
+    let mount_candidate = view
+        .candidates
+        .iter()
+        .find(|item| item.plugin_name.as_str() == "mount-demo")
+        .ok_or_else(|| anyhow::anyhow!("missing mount candidate"))?;
+    assert!(mount_candidate.workspace_id.is_none());
+    assert_eq!(mount_candidate.source_title, mount.title);
+    assert!(mount_candidate.publishable);
+
+    let github_sources = state.github_sources_view();
+    assert_eq!(github_sources.len(), 1);
+    assert_eq!(github_sources[0].source_id, source_id);
+    assert_eq!(github_sources[0].repo, "mo7/plugins");
+    assert_eq!(github_sources[0].title, "我的源");
+    assert_eq!(
+        github_sources[0].updated_at.as_deref(),
+        Some("2027-01-01T00:00:00Z")
+    );
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：远程清单标题为空时不覆盖已登记名称；首次登记空标题回退仓库名。
+#[test]
+fn register_github_source_falls_back_and_preserves_title() -> anyhow::Result<()> {
+    let root = create_temp_root("workshop-github-title")?;
+    let state = create_state(root.join("logs"))?;
+    let (repo, source_id) = github_source_id_for_repo("mo7/plugins")?;
+
+    let empty = SourceManifest::new_initial("", "", "", "2027-01-01T00:00:00Z");
+    let first = state.register_github_source(&source_id, &repo, &empty)?;
+    assert_eq!(first.title, repo);
+
+    let named = SourceManifest::new_initial("我的源", "", "", "2027-01-02T00:00:00Z");
+    let renamed = state.register_github_source(&source_id, &repo, &named)?;
+    assert_eq!(renamed.title, "我的源");
+
+    let refreshed = state.register_github_source(&source_id, &repo, &empty)?;
+    assert_eq!(refreshed.title, "我的源");
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}

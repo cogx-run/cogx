@@ -9,20 +9,7 @@ use crate::contract::identifiers::PluginName;
 use crate::contract::identifiers::SourceId;
 use crate::contract::identifiers::WorkspaceId;
 
-/// 工坊已添加源的种类；当前仅挂载源与 GitHub 源。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum WorkshopSourceKind {
-    /// 工作区私有插件（开发源，用于标识发布候选来源）。
-    Local,
-    /// 本地挂载源（开发源，暂不支持作为发布目标）。
-    Mount,
-    /// GitHub 清单源（可通过手动复制粘贴发布）。
-    Github,
-}
-
-/// 可选的发布目标源选项：覆盖全部已添加的源。
+/// 可选的发布目标源选项：仅包含已登记的 GitHub 源。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopSourceOption {
@@ -30,14 +17,10 @@ pub struct WorkshopSourceOption {
     pub source_id: SourceId,
     /// 展示名称。
     pub title: String,
-    /// 源种类。
-    pub kind: WorkshopSourceKind,
-    /// 是否可作为发布目标；挂载源等开发源为 false。
-    pub eligible: bool,
-    /// GitHub 仓库全名 `owner/repo`；非 GitHub 源为空。
-    pub repo: Option<String>,
-    /// 源清单条目数量；挂载源为空。
-    pub entry_count: Option<u64>,
+    /// GitHub 仓库全名 `owner/repo`。
+    pub repo: String,
+    /// 源清单条目数量。
+    pub entry_count: u64,
 }
 
 /// 发布候选插件的字段行号提示：定位 `index.html` 中 `#cogx-meta` 各字段所在行。
@@ -84,8 +67,6 @@ pub struct WorkshopPublishCandidate {
     pub source_id: SourceId,
     /// 所属开发源展示名。
     pub source_title: String,
-    /// 开发源种类。
-    pub source_kind: WorkshopSourceKind,
     /// 标题。
     pub title: String,
     /// 语义化版本。
@@ -108,20 +89,15 @@ pub struct WorkshopPublishCandidate {
     pub publishable: bool,
 }
 
-/// `workshop.publish_view` 响应：全部已添加源与当前工作区可发布插件候选。
+/// `workshop.publish_view` 响应：已登记 GitHub 源与全部工作区私有插件、挂载源插件候选。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishViewResult {
-    /// 全部已添加的源。
+    /// 已登记的 GitHub 发布源。
     pub sources: Vec<WorkshopSourceOption>,
-    /// 当前工作区可发布插件候选。
+    /// 全部工作区私有插件与挂载源插件候选。
     pub candidates: Vec<WorkshopPublishCandidate>,
 }
-
-/// `workshop.publish_view` 请求：不绑定工作区，返回所有工作区私有插件与挂载源插件候选。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct WorkshopPublishViewParams {}
 
 /// `workshop.source_prepare` 请求：生成建源指引用的 cogx-source.json 内容。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
@@ -129,8 +105,7 @@ pub struct WorkshopPublishViewParams {}
 pub struct WorkshopSourcePrepareParams {
     /// GitHub 仓库地址（`owner/repo` 或仓库链接）。
     pub repo: String,
-    /// 源名称；为空时用仓库名。
-    #[serde(default)]
+    /// 源名称；必填。
     pub title: String,
     /// 源简介。
     #[serde(default)]
@@ -311,11 +286,6 @@ pub struct WorkshopGithubSourceView {
     /// 清单里的更新时间。
     pub updated_at: Option<String>,
 }
-
-/// `workshop.github_sources` 请求。
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct WorkshopGithubSourcesParams {}
 
 /// `workshop.github_sources` 响应：已登记 GitHub 源列表。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

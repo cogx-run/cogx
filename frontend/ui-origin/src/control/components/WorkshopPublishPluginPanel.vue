@@ -3,13 +3,14 @@
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { errorMessage } from "@cogx/ui-api";
+import { errorDetail } from "@cogx/ui-api";
 import type { WorkshopPublishCandidate } from "@cogx/shared/types/WorkshopPublishCandidate";
 import type { WorkshopPublishPrepareResult } from "@cogx/shared/types/WorkshopPublishPrepareResult";
 import type { WorkshopPublishVerifyResult } from "@cogx/shared/types/WorkshopPublishVerifyResult";
 import type { WorkshopPublishViewResult } from "@cogx/shared/types/WorkshopPublishViewResult";
 import type { WorkshopSourceOption } from "@cogx/shared/types/WorkshopSourceOption";
 import { useControlStore } from "@src/control/context";
+import { useCopyText } from "@src/control/composables/useCopyText";
 import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
@@ -37,6 +38,7 @@ const { api } = store.client;
 const selectedSourceId = useDraft("workshopPublish.selectedSourceId", "");
 const selectedCandidateKey = useDraft("workshopPublish.selectedCandidateKey", "");
 const filterKey = useDraft("workshopPublish.filterKey", "all");
+const copyText = useCopyText("workshopPublish.copied", "workshopPublish.noticeCopyFailed");
 const loading = ref(false);
 const view = ref<WorkshopPublishViewResult | null>(null);
 const preparing = ref(false);
@@ -84,7 +86,7 @@ const sourceSelectModel = computed<string | undefined>({
 });
 const canPrepare = computed(
   () =>
-    selectedSource.value?.eligible === true &&
+    selectedSource.value !== null &&
     selectedCandidate.value?.publishable === true &&
     !preparing.value,
 );
@@ -111,7 +113,7 @@ function filterValueOf(candidate: WorkshopPublishCandidate): string {
 }
 
 function sourceOptionLabel(source: WorkshopSourceOption): string {
-  return `${source.title} (${source.repo ?? source.source_id})`;
+  return `${source.title} (${source.repo})`;
 }
 
 function lineText(line: number | null | undefined): string {
@@ -133,21 +135,14 @@ function problemText(problem: WorkshopPublishCandidate["problems"][number]): str
   return t("workshopPublish.problemWithLine", { line: problem.line, message });
 }
 
-function errorDetail(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return errorMessage(error);
-}
-
 // 读取发布视图：包含全部已登记 GitHub 插件源与所有工作区/挂载源的可发布本地插件。
 async function loadView(): Promise<void> {
   loading.value = true;
   try {
-    const result = await api.workshop.publish_view({});
+    const result = await api.workshop.publish_view();
     view.value = result;
     if (!result.sources.some((item) => item.source_id === selectedSourceId.value)) {
-      selectedSourceId.value = result.sources.find((item) => item.eligible)?.source_id ?? "";
+      selectedSourceId.value = result.sources[0]?.source_id ?? "";
     }
     if (!result.candidates.some((item) => candidateKeyOf(item) === selectedCandidateKey.value)) {
       selectedCandidateKey.value = "";
@@ -162,15 +157,6 @@ async function loadView(): Promise<void> {
     showToast(errorDetail(error), "error");
   } finally {
     loading.value = false;
-  }
-}
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(t("workshopPublish.copied"), "success");
-  } catch {
-    showToast(t("workshopPublish.noticeCopyFailed"), "error");
   }
 }
 
@@ -303,12 +289,6 @@ watch([selectedSourceId, selectedCandidateKey], () => {
             {{ t("workshopPublish.goCreateSource") }}
           </Button>
         </div>
-        <span
-          v-else-if="selectedSource !== null && !selectedSource.eligible"
-          class="text-xs text-destructive"
-        >
-          {{ t("workshopPublish.sourceNotEligible") }}
-        </span>
       </div>
 
       <div

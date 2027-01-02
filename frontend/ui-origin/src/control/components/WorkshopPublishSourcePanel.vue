@@ -3,10 +3,11 @@
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { errorMessage } from "@cogx/ui-api";
+import { errorDetail } from "@cogx/ui-api";
 import type { WorkshopSourcePrepareResult } from "@cogx/shared/types/WorkshopSourcePrepareResult";
 import type { WorkshopSourceTestResult } from "@cogx/shared/types/WorkshopSourceTestResult";
 import { useControlStore } from "@src/control/context";
+import { useCopyText } from "@src/control/composables/useCopyText";
 import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
@@ -26,6 +27,7 @@ const repo = useDraft("workshopPublish.source.repo", "");
 const title = useDraft("workshopPublish.source.title", "");
 const description = useDraft("workshopPublish.source.description", "");
 const author = useDraft("workshopPublish.source.author", "");
+const copyText = useCopyText("workshopPublish.copied", "workshopPublish.noticeCopyFailed");
 const repoError = ref("");
 const titleError = ref("");
 const preparing = ref(false);
@@ -45,51 +47,22 @@ const sourceTypes = computed(() => [
   { key: "cloud", title: t("workshopPublish.sourceTypeCloud") },
 ]);
 
-function errorDetail(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return errorMessage(error);
-}
-
 function chooseType(key: string): void {
   activeType.value = key;
   futureNotice.value = key === "github" ? "" : t("workshopPublish.sourceTypeFuture");
 }
 
-// 仓库地址格式校验：接受 owner/repo 或 github.com 仓库链接。
-function isValidRepoInput(value: string): boolean {
-  const cleaned = value
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/\.git$/i, "");
-  return /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
-    cleaned,
-  );
-}
-
-// 校验必填项：仓库地址与源名称，错误就地展示在对应输入框下方。
+// 校验必填项：仓库地址与源名称；仓库格式规范化与校验由 Rust 边界统一完成。
 function validateForm(): boolean {
   repoError.value = "";
   titleError.value = "";
   if (repo.value.trim().length === 0) {
     repoError.value = t("workshopPublish.sourceRepoRequired");
-  } else if (!isValidRepoInput(repo.value)) {
-    repoError.value = t("workshopPublish.sourceRepoInvalid");
   }
   if (title.value.trim().length === 0) {
     titleError.value = t("workshopPublish.sourceTitleRequired");
   }
   return repoError.value.length === 0 && titleError.value.length === 0;
-}
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast(t("workshopPublish.copied"), "success");
-  } catch {
-    showToast(t("workshopPublish.noticeCopyFailed"), "error");
-  }
 }
 
 async function generate(): Promise<void> {

@@ -472,10 +472,7 @@
   },
   "workshopPlaceholder": {
     "badge": "In development",
-    "desc": "This feature is still in development. Stay tuned.",
-    "onlineTitle": "Online Sources",
-    "collectionsTitle": "CogX Collections",
-    "templatesTitle": "Workspace Templates"
+    "desc": "This feature is still in development. Stay tuned."
   },
   "workspacePrefs": {
     "title": "Workspace Settings",
@@ -1174,7 +1171,6 @@
     "sourcePlaceholderEmpty": "Register a plugin source first.",
     "sourceEmpty": "Add a plugin source first: create and register a GitHub source.",
     "goCreateSource": "Create My Plugin Source",
-    "sourceNotEligible": "This is a development source and cannot be a publish target; choose a GitHub source.",
     "pickPluginTitle": "Choose a Plugin to Publish",
     "filterLabel": "Local plugin filter",
     "filterAll": "All local plugins",
@@ -1233,7 +1229,6 @@
     "sourceRepoPlaceholder": "e.g. owner/repo or https://github.com/owner/repo",
     "sourceRepoHint": "Create a public GitHub repository first (private repositories cannot be read), then enter owner/repo.",
     "sourceRepoRequired": "Enter a GitHub repository",
-    "sourceRepoInvalid": "Repository format should be owner/repo or https://github.com/owner/repo",
     "sourceTitleLabel": "Source Name",
     "sourceTitlePlaceholder": "e.g. mo7's plugin source",
     "sourceTitleRequired": "Enter a source name",

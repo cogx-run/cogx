@@ -21,7 +21,6 @@ import { emptyDockConfig } from "@src/ui/dock-config";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 
 export type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
-export { workshopTitleKey } from "@src/control/store-types";
 
 /// 控制中心工作区域支持的菜单标识，用于校验 settings-open 的 panel 参数。
 const WORKSPACE_MENUS = new Set([
