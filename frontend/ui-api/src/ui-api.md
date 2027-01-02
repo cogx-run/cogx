@@ -608,7 +608,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.publish_view({ workspace_id })`
   - 入参：`workspace_id` 必填。
   - 返回：`{ sources: WorkshopSourceOption[], candidates: WorkshopPublishCandidate[] }`。
-  - 行为：列出全部已添加源（挂载源与 GitHub 源，挂载源标记为不可发布）与当前工作区可发布插件候选；候选只读读取 `#cogx-meta`、权限用途摘要与字段行号，不修改插件代码；无标题或版本不是 SemVer 的候选标记问题。
+  - 行为：列出已登记的 GitHub 发布源（开发源/挂载源不出现在发布源列表）与当前工作区可发布插件候选；候选只读读取 `#cogx-meta`、权限用途摘要与字段行号，不修改插件代码；无标题或版本不是 SemVer 的候选标记问题。
 - `workshop.source_prepare({ repo, title?, description?, author? })`
   - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），其余为源信息（标题留空取仓库名）。
   - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
@@ -616,7 +616,11 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.source_test({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
-  - 行为：匿名拉取公开仓库默认分支 `source.json` 并严格校验，成功后登记或刷新 `sources/github-<32hex>.json` 快照；不存在或格式错误返回明确错误。
+  - 行为：匿名拉取公开仓库默认分支 `source.json` 并严格校验，只返回测试结果，不落盘登记；失败返回包含访问 URL、HTTP 状态码或 JSON 校验细节的诊断错误。
+- `workshop.source_register({ repo })`
+  - 入参：`repo` 必填。
+  - 返回：`WorkshopSourceTestResult`。
+  - 行为：重新拉取并校验仓库 `source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源）。
 - `workshop.publish_prepare({ workspace_id, plugin_id, source_id })`
   - 入参：三项均必填；`source_id` 必须是已登记的 GitHub 源。
   - 返回：`WorkshopPublishPrepareResult`（含暂存目录、zip 路径、sha256、Release tag、资产名与地址、合并后的 `source.json`）。
@@ -629,6 +633,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：两项均必填。
   - 返回：`{ ok: true }`。
   - 行为：在系统文件管理器中打开该次发布的暂存目录；目录不存在返回 `NOT_FOUND`。
+- `workshop.open_plugin_code_dir({ workspace_id, plugin_id })`
+  - 入参：两项均必填；插件必须是当前工作区的私有插件或挂载源插件。
+  - 返回：`{ ok: true }`。
+  - 行为：在系统文件管理器中打开该发布候选的源码目录，供用户手动修改 `#cogx-meta` 后重新读取；不会修改任何代码。
 
 ### dialog
 

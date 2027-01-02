@@ -38,7 +38,7 @@ const activeTab = ref<"plugin" | "source">("plugin");
         {{ t("workshopPublish.tabCreateSource") }}
       </Button>
     </div>
-    <WorkshopPublishPluginPanel v-if="activeTab === 'plugin'" />
-    <WorkshopPublishSourcePanel v-else />
+    <WorkshopPublishPluginPanel v-if="activeTab === 'plugin'" @go-source="activeTab = 'source'" />
+    <WorkshopPublishSourcePanel v-else @go-publish="activeTab = 'plugin'" />
   </PageShell>
 </template>

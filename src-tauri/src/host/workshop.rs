@@ -6,6 +6,7 @@ use std::time::Duration;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::PluginScopedParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
@@ -34,15 +35,17 @@ fn http_client() -> anyhow::Result<reqwest::Client> {
         })
 }
 
-// 读取仓库默认分支根目录的 source.json；404 返回 None，其余非 2xx 转网络错误。
+// 拼出仓库默认分支根目录 source.json 的原始访问地址。
+fn manifest_url(repo: &str) -> String {
+    format!("{GITHUB_RAW_BASE}/{repo}/HEAD/source.json")
+}
+
+// 读取仓库默认分支根目录的 source.json；404 返回 None，其余非 2xx 转带地址与状态码的网络错误。
 async fn fetch_manifest_raw(repo: &str) -> anyhow::Result<Option<String>> {
-    let url = format!("{GITHUB_RAW_BASE}/{repo}/HEAD/source.json");
+    let url = manifest_url(repo);
     let client = http_client()?;
     let response = client.get(&url).send().await.map_err(|error| {
-        CogxError::new(
-            ErrorCode::NetworkError,
-            format!("failed to fetch source.json: {error}"),
-        )
+        CogxError::new(ErrorCode::NetworkError, format!("无法获取 {url}：{error}"))
     })?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
@@ -50,20 +53,47 @@ async fn fetch_manifest_raw(repo: &str) -> anyhow::Result<Option<String>> {
     if !response.status().is_success() {
         return Err(CogxError::new(
             ErrorCode::NetworkError,
-            format!("github returned {}", response.status()),
+            format!("请求 {url} 返回 HTTP {}", response.status()),
         )
         .into());
     }
     let text = response.text().await.map_err(|error| {
         CogxError::new(
             ErrorCode::NetworkError,
-            format!("failed to read source.json: {error}"),
+            format!("读取 {url} 响应失败：{error}"),
         )
     })?;
     if text.len() > MANIFEST_MAX_BYTES {
-        return Err(CogxError::new(ErrorCode::TooLarge, "source.json is too large").into());
+        return Err(
+            CogxError::new(ErrorCode::TooLarge, format!("{url} 内容超过 1 MB 上限")).into(),
+        );
     }
     Ok(Some(text))
+}
+
+// 把清单解析错误包装成包含访问地址的诊断信息。
+fn parse_manifest_with_source(raw: &str, repo: &str) -> anyhow::Result<SourceManifest> {
+    let url = manifest_url(repo);
+    SourceManifest::parse(raw).map_err(|error| {
+        CogxError::invalid_argument(format!("source.json 校验失败（{url}）：{error}")).into()
+    })
+}
+
+// 用已校验的清单构造测试结果视图（不落盘登记）。
+fn source_result_from_manifest(
+    source_id: cogx_core::contract::SourceId,
+    repo: &str,
+    manifest: &SourceManifest,
+) -> cogx_core::contract::WorkshopSourceTestResult {
+    cogx_core::contract::WorkshopSourceTestResult {
+        source_id,
+        repo: repo.to_string(),
+        title: manifest.title.clone(),
+        description: manifest.description.clone(),
+        author: manifest.author.clone(),
+        entry_count: manifest.list.len() as u64,
+        updated_at: manifest.updated_at.clone(),
+    }
 }
 
 // 检查 Release 资产地址是否可访问；不整包下载，只请求首个字节。
@@ -106,7 +136,7 @@ pub(super) async fn handle_workshop_source_prepare(
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
     let existing = fetch_manifest_raw(&repo).await?;
     if let Some(raw) = existing {
-        let manifest = SourceManifest::parse(&raw)?;
+        let manifest = parse_manifest_with_source(&raw, &repo)?;
         let source_json = manifest.to_json_string()?;
         return result_value(cogx_core::contract::WorkshopSourcePrepareResult {
             source_id,
@@ -143,7 +173,7 @@ pub(super) async fn handle_workshop_source_prepare(
     })
 }
 
-/// 测试 GitHub 源是否已建立成功；成功校验清单后登记或刷新来源记录。
+/// 测试 GitHub 源是否已建立成功：只拉取并校验清单，不落盘登记。
 pub(super) async fn handle_workshop_source_test(
     state: &Arc<ServerState>,
     parsed: WorkshopSourceRepoParams,
@@ -151,12 +181,47 @@ pub(super) async fn handle_workshop_source_test(
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
     let row = fetch_manifest_raw(&repo).await?;
     let Some(raw) = row else {
-        return Err(CogxError::not_found(
-            "source.json 不存在：请确认已在仓库默认分支根目录创建并提交",
-        )
+        let url = manifest_url(&repo);
+        return Err(CogxError::not_found(format!(
+            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 source.json"
+        ))
         .into());
     };
-    let manifest = SourceManifest::parse(&raw)?;
+    let manifest = parse_manifest_with_source(&raw, &repo)?;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.source",
+        "TESTED",
+        Some(
+            format!(
+                "source={} repo={} entries={}",
+                source_id.as_str(),
+                repo,
+                manifest.list.len()
+            )
+            .as_str(),
+        ),
+    );
+    result_value(source_result_from_manifest(source_id, &repo, &manifest))
+}
+
+/// 登记已建立并校验通过的 GitHub 源：写入来源记录并加入工坊源列表。
+pub(super) async fn handle_workshop_source_register(
+    state: &Arc<ServerState>,
+    parsed: WorkshopSourceRepoParams,
+) -> anyhow::Result<Value> {
+    let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
+    let row = fetch_manifest_raw(&repo).await?;
+    let Some(raw) = row else {
+        let url = manifest_url(&repo);
+        return Err(CogxError::not_found(format!(
+            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 source.json"
+        ))
+        .into());
+    };
+    let manifest = parse_manifest_with_source(&raw, &repo)?;
     let source_id_for_log = source_id.as_str().to_string();
     let repo_for_log = repo.clone();
     let result = state
@@ -168,7 +233,7 @@ pub(super) async fn handle_workshop_source_test(
         None,
         None,
         "workshop.source",
-        "TESTED",
+        "REGISTERED",
         Some(
             format!(
                 "source={} repo={} entries={}",
@@ -195,9 +260,11 @@ pub(super) async fn handle_workshop_publish_prepare(
         })
         .await??;
     let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
-        return Err(
-            CogxError::not_found("目标源还没有 source.json：请先完成「建立我的私有源」").into(),
-        );
+        let url = manifest_url(&record.repo);
+        return Err(CogxError::not_found(format!(
+            "未找到 {url}（HTTP 404）：目标源还没有 source.json，请先完成「建立我的私有源」"
+        ))
+        .into());
     };
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
@@ -241,11 +308,13 @@ pub(super) async fn handle_workshop_publish_verify(
         })
         .await??;
     let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
-        return Err(
-            CogxError::not_found("source.json 不存在：请确认已提交最新清单到仓库默认分支").into(),
-        );
+        let url = manifest_url(&record.repo);
+        return Err(CogxError::not_found(format!(
+            "未找到 {url}（HTTP 404）：请确认已提交最新 source.json 到仓库默认分支"
+        ))
+        .into());
     };
-    let manifest = SourceManifest::parse(&raw)?;
+    let manifest = parse_manifest_with_source(&raw, &record.repo)?;
     let plugin_name = parsed.plugin_id.plugin_name()?;
     let entry = manifest.find_plugin(&plugin_name);
     let reachable = match entry {
@@ -305,6 +374,21 @@ pub(super) async fn handle_workshop_open_publish_dir(
     if !directory.is_dir() {
         return Err(CogxError::not_found("发布暂存目录不存在，请先生成发布产物").into());
     }
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
+    result_value(OkResult { ok: true })
+}
+
+/// 在系统文件管理器中打开发布候选插件的代码目录（支持工作区私有插件与挂载源插件）。
+pub(super) async fn handle_workshop_open_plugin_code_dir(
+    state: &Arc<ServerState>,
+    parsed: PluginScopedParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let directory = state
+        .core
+        .call(move |core| core.publish_plugin_code_directory(&workspace_id, &plugin_id))
+        .await??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     result_value(OkResult { ok: true })
 }

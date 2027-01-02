@@ -232,19 +232,9 @@ fn build_plugin_zip(
 }
 
 impl CoreRuntime {
-    /// 列出全部已添加的源（挂载源与 GitHub 源）；只有 GitHub 源可作为发布目标。
+    /// 列出可作为发布目标的 GitHub 源；挂载源等开发源不出现在发布源列表中。
     pub fn publish_sources(&self) -> Vec<WorkshopSourceOption> {
         let mut options: Vec<WorkshopSourceOption> = Vec::new();
-        for source in self.mount_sources().list() {
-            options.push(WorkshopSourceOption {
-                source_id: source.source_id,
-                title: source.title,
-                kind: WorkshopSourceKind::Mount,
-                eligible: false,
-                repo: None,
-                entry_count: None,
-            });
-        }
         for (source_id, record) in self.mount_sources().github_sources() {
             options.push(WorkshopSourceOption {
                 source_id,
@@ -256,6 +246,29 @@ impl CoreRuntime {
             });
         }
         options
+    }
+
+    /// 打开发布候选的代码目录：支持工作区私有插件与挂载源插件。
+    pub fn publish_plugin_code_directory(
+        &self,
+        workspace_id: &WorkspaceId,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<PathBuf> {
+        let runtime = self.workspace_data_runtime(workspace_id)?;
+        runtime.rescan()?;
+        let source = plugin_id.source()?;
+        if !source.is_local() && !source.is_mount() {
+            return Err(CogxError::invalid_argument(
+                "only local workspace or mount plugins have a publishable code directory",
+            )
+            .into());
+        }
+        let scanned = runtime
+            .scanned_snapshot()
+            .get(plugin_id)
+            .cloned()
+            .ok_or_else(|| CogxError::not_found("plugin code is unavailable"))?;
+        Ok(scanned.directory)
     }
 
     /// 列出当前工作区可发布的本地插件候选与全部已添加源。

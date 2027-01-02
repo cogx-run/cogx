@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// 工坊发布页 → 建立我的私有源：选择源类型，填写 GitHub 仓库信息，生成 source.json 并测试建立是否成功。
+// 工坊发布页 → 建立我的私有源：选源类型、看建源步骤、填 GitHub 信息、生成 source.json 并测试与登记。
 
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { errorMessage } from "@cogx/ui-api";
 import type { WorkshopSourcePrepareResult } from "@cogx/shared/types/WorkshopSourcePrepareResult";
 import type { WorkshopSourceTestResult } from "@cogx/shared/types/WorkshopSourceTestResult";
 import { useControlStore } from "@src/control/context";
+import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -14,20 +15,26 @@ import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
+const emit = defineEmits<{ (event: "go-publish"): void }>();
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 
 const activeType = ref("github");
 const futureNotice = ref("");
-const repo = ref("");
-const title = ref("");
-const description = ref("");
-const author = ref("");
+const repo = useDraft("workshopPublish.source.repo", "");
+const title = useDraft("workshopPublish.source.title", "");
+const description = useDraft("workshopPublish.source.description", "");
+const author = useDraft("workshopPublish.source.author", "");
 const preparing = ref(false);
 const testing = ref(false);
+const registering = ref(false);
 const prepareResult = ref<WorkshopSourcePrepareResult | null>(null);
 const testResult = ref<WorkshopSourceTestResult | null>(null);
+const generateError = ref("");
+const testError = ref("");
+const registerError = ref("");
+const registered = ref(false);
 
 const sourceTypes = computed(() => [
   {
@@ -52,13 +59,21 @@ const sourceTypes = computed(() => [
   },
 ]);
 
+// 读取后端原始错误文本，保留仓库地址、HTTP 状态码与 JSON 校验细节，便于用户排查。
+function errorDetail(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return errorMessage(error);
+}
+
 // 选择源类型：非 GitHub 类型可点击，但只显示「后续支持」说明。
 function chooseType(key: string): void {
   activeType.value = key;
   futureNotice.value = key === "github" ? "" : t("workshopPublish.sourceTypeFuture");
 }
 
-// 复制文本到剪贴板并提示。
+// 复制文本到剪贴板并提示；source.json 文件名与清单内容都走这里。
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -68,7 +83,7 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-// 生成建源指引：Rust 会检测仓库是否已有 source.json，否则生成空清单模板。
+// 生成建源指引：Rust 检测仓库是否已有 source.json，否则生成空清单模板。
 async function generate(): Promise<void> {
   if (repo.value.trim().length === 0) {
     showToast(t("workshopPublish.noticeNoRepo"), "error");
@@ -78,7 +93,10 @@ async function generate(): Promise<void> {
     return;
   }
   preparing.value = true;
+  generateError.value = "";
+  testError.value = "";
   testResult.value = null;
+  registered.value = false;
   try {
     prepareResult.value = await api.workshop.source_prepare({
       repo: repo.value.trim(),
@@ -87,13 +105,14 @@ async function generate(): Promise<void> {
       author: author.value.trim(),
     });
   } catch (error) {
-    showToast(errorMessage(error), "error");
+    generateError.value = errorDetail(error);
+    showToast(generateError.value, "error");
   } finally {
     preparing.value = false;
   }
 }
 
-// 测试建源：拉取仓库 source.json 并校验，成功后自动登记到工坊源列表。
+// 测试建源：只拉取校验仓库 source.json，不自动登记；成功后提示用户去登记 Github 源。
 async function testSource(): Promise<void> {
   if (repo.value.trim().length === 0) {
     showToast(t("workshopPublish.noticeNoRepo"), "error");
@@ -103,15 +122,48 @@ async function testSource(): Promise<void> {
     return;
   }
   testing.value = true;
+  testError.value = "";
+  registerError.value = "";
+  registered.value = false;
   try {
     testResult.value = await api.workshop.source_test({ repo: repo.value.trim() });
-    showToast(t("workshopPublish.sourceTestSuccess"), "success");
+    showToast(t("workshopPublish.sourceTestPassedUnregistered"), "success");
   } catch (error) {
-    showToast(errorMessage(error), "error");
+    testError.value = errorDetail(error);
+    showToast(t("workshopPublish.sourceTestFailedToast"), "error");
   } finally {
     testing.value = false;
   }
 }
+
+// 显式登记 GitHub 源：校验通过后写入来源记录并加入工坊源列表。
+async function registerSource(): Promise<void> {
+  if (repo.value.trim().length === 0 || registering.value) {
+    return;
+  }
+  registering.value = true;
+  registerError.value = "";
+  try {
+    testResult.value = await api.workshop.source_register({ repo: repo.value.trim() });
+    registered.value = true;
+    showToast(t("workshopPublish.sourceRegistered"), "success");
+  } catch (error) {
+    registerError.value = errorDetail(error);
+    showToast(registerError.value, "error");
+  } finally {
+    registering.value = false;
+  }
+}
+
+// 修改仓库地址后清空上一次的测试/登记/生成结果，避免展示过期信息。
+watch(repo, () => {
+  prepareResult.value = null;
+  testResult.value = null;
+  registered.value = false;
+  generateError.value = "";
+  testError.value = "";
+  registerError.value = "";
+});
 </script>
 
 <template>
@@ -151,6 +203,46 @@ async function testSource(): Promise<void> {
 
     <template v-if="activeType === 'github'">
       <SectionCard
+        block="cogx-workshop-publish-source__steps-card"
+        :title="t('workshopPublish.sourceStepsTitle')"
+      >
+        <div class="cogx-workshop-publish-source__intro flex flex-col gap-2">
+          <p class="cogx-workshop-publish-source__intro-text text-xs text-muted-foreground">
+            {{ t("workshopPublish.sourceJsonExplain") }}
+          </p>
+          <div class="cogx-workshop-publish-source__file-row flex flex-wrap items-center gap-2">
+            <span class="cogx-workshop-publish-source__label text-xs text-muted-foreground">
+              {{ t("workshopPublish.sourceFileNameLabel") }}
+            </span>
+            <Input
+              class="cogx-workshop-publish-source__file-name cogx-selectable w-40"
+              model-value="source.json"
+              readonly
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              bem="cogx-workshop-publish-source__copy-file-button"
+              @click="copyText('source.json')"
+            >
+              {{ t("workshopPublish.copyAction") }}
+            </Button>
+          </div>
+        </div>
+        <div class="cogx-workshop-publish-source__steps flex flex-col gap-1">
+          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
+            1. {{ t("workshopPublish.sourceStepOne") }}
+          </span>
+          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
+            2. {{ t("workshopPublish.sourceStepTwo") }}
+          </span>
+          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
+            3. {{ t("workshopPublish.sourceStepThree") }}
+          </span>
+        </div>
+      </SectionCard>
+
+      <SectionCard
         block="cogx-workshop-publish-source__form-card"
         :title="t('workshopPublish.sourceTypeGithub')"
       >
@@ -168,6 +260,9 @@ async function testSource(): Promise<void> {
             />
             <span class="cogx-workshop-publish-source__hint text-xs text-muted-foreground">
               {{ t("workshopPublish.sourceRepoHint") }}
+            </span>
+            <span class="cogx-workshop-publish-source__public-warning text-xs text-destructive">
+              {{ t("workshopPublish.sourceRepoPublicWarning") }}
             </span>
           </div>
           <div class="cogx-workshop-publish-source__field-grid grid gap-3 sm:grid-cols-2">
@@ -230,6 +325,32 @@ async function testSource(): Promise<void> {
               {{ t("workshopPublish.sourceTestAction") }}
             </Button>
           </div>
+          <div
+            v-if="generateError.length > 0"
+            class="cogx-workshop-publish-source__error flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+          >
+            <span
+              class="cogx-workshop-publish-source__error-title text-xs font-medium text-destructive"
+            >
+              {{ t("workshopPublish.sourceGenerateErrorTitle") }}
+            </span>
+            <pre
+              class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
+              >{{ generateError }}</pre>
+          </div>
+          <div
+            v-if="testError.length > 0"
+            class="cogx-workshop-publish-source__error flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+          >
+            <span
+              class="cogx-workshop-publish-source__error-title text-xs font-medium text-destructive"
+            >
+              {{ t("workshopPublish.sourceTestErrorTitle") }}
+            </span>
+            <pre
+              class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
+              >{{ testError }}</pre>
+          </div>
         </div>
       </SectionCard>
 
@@ -263,22 +384,8 @@ async function testSource(): Promise<void> {
               </Button>
             </div>
             <pre
-              class="cogx-workshop-publish-source__json max-h-64 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs"
+              class="cogx-workshop-publish-source__json cogx-selectable max-h-64 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs"
               >{{ prepareResult.source_json }}</pre>
-          </div>
-          <div class="cogx-workshop-publish-source__steps flex flex-col gap-1">
-            <span class="cogx-workshop-publish-source__steps-title text-xs font-medium">
-              {{ t("workshopPublish.sourceStepsTitle") }}
-            </span>
-            <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-              1. {{ t("workshopPublish.sourceStepOne") }}
-            </span>
-            <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-              2. {{ t("workshopPublish.sourceStepTwo") }}
-            </span>
-            <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-              3. {{ t("workshopPublish.sourceStepThree") }}
-            </span>
           </div>
         </div>
       </SectionCard>
@@ -286,9 +393,15 @@ async function testSource(): Promise<void> {
       <SectionCard
         v-if="testResult !== null"
         block="cogx-workshop-publish-source__success-card"
-        :title="t('workshopPublish.sourceTestSuccess')"
+        :title="
+          t(
+            registered
+              ? 'workshopPublish.sourceRegistered'
+              : 'workshopPublish.sourceTestPassedUnregistered',
+          )
+        "
       >
-        <div class="cogx-workshop-publish-source__success flex flex-col gap-1 text-xs">
+        <div class="cogx-workshop-publish-source__success flex flex-col gap-2 text-xs">
           <span class="cogx-workshop-publish-source__success-title text-sm font-medium">
             {{ testResult.title }}
           </span>
@@ -301,6 +414,39 @@ async function testSource(): Promise<void> {
               })
             }}
           </span>
+          <div
+            v-if="!registered"
+            class="cogx-workshop-publish-source__register-callout flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3"
+          >
+            <span class="cogx-workshop-publish-source__register-hint text-muted-foreground">
+              {{ t("workshopPublish.sourceRegisterHint") }}
+            </span>
+            <Button
+              bem="cogx-workshop-publish-source__register-button"
+              :loading="registering"
+              @click="registerSource"
+            >
+              {{ t("workshopPublish.sourceRegisterAction") }}
+            </Button>
+          </div>
+          <div
+            v-else
+            class="cogx-workshop-publish-source__registered-row flex flex-wrap items-center gap-2"
+          >
+            <Badge variant="secondary">{{ t("workshopPublish.sourceRegistered") }}</Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              bem="cogx-workshop-publish-source__go-publish-button"
+              @click="emit('go-publish')"
+            >
+              {{ t("workshopPublish.goPublishPlugin") }}
+            </Button>
+          </div>
+          <pre
+            v-if="registerError.length > 0"
+            class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
+            >{{ registerError }}</pre>
         </div>
       </SectionCard>
     </template>

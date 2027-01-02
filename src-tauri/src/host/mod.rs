@@ -263,6 +263,12 @@ async fn dispatch_host_request(
         HostRequest::WorkshopSourceTest(parsed) => {
             workshop::handle_workshop_source_test(state, parsed).await
         }
+        HostRequest::WorkshopSourceRegister(parsed) => {
+            workshop::handle_workshop_source_register(state, parsed).await
+        }
+        HostRequest::WorkshopOpenPluginCodeDir(parsed) => {
+            workshop::handle_workshop_open_plugin_code_dir(state, parsed).await
+        }
         HostRequest::WorkshopPublishPrepare(parsed) => {
             workshop::handle_workshop_publish_prepare(state, parsed).await
         }

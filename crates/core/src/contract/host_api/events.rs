@@ -205,7 +205,9 @@ host_events! {
     "source.remove" => SourceRemove(SourceIdParams) -> RemovedResult, Business, "移除挂载源";
     "workshop.publish_view" => WorkshopPublishView(WorkshopPublishViewParams) -> WorkshopPublishViewResult, Business, "列出工坊已添加源与可发布插件候选";
     "workshop.source_prepare" => WorkshopSourcePrepare(WorkshopSourcePrepareParams) -> WorkshopSourcePrepareResult, Business, "生成 GitHub 建源 source.json 内容与指引";
-    "workshop.source_test" => WorkshopSourceTest(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "测试 GitHub 源是否建立成功并登记";
+    "workshop.source_test" => WorkshopSourceTest(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "测试 GitHub 源是否建立成功";
+    "workshop.source_register" => WorkshopSourceRegister(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "登记已建立的 GitHub 源";
+    "workshop.open_plugin_code_dir" => WorkshopOpenPluginCodeDir(PluginScopedParams) -> OkResult, Business, "在系统文件管理器中打开发布插件的代码目录";
     "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "打包发布插件并生成发布产物";
     "workshop.publish_verify" => WorkshopPublishVerify(WorkshopPublishVerifyParams) -> WorkshopPublishVerifyResult, Business, "验证 GitHub 源上的插件发布是否成功";
     "workshop.open_publish_dir" => WorkshopOpenPublishDir(WorkshopOpenPublishDirParams) -> OkResult, Business, "打开发布暂存目录";
@@ -299,6 +301,7 @@ pub const HOST_AUDIT_EVENTS: &[&str] = &[
     "source.rename",
     "source.remove",
     "workshop.source_test",
+    "workshop.source_register",
     "workshop.publish_prepare",
     "workshop.publish_verify",
     "shortcut.update",

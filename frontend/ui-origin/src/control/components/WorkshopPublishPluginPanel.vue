@@ -10,6 +10,7 @@ import type { WorkshopPublishViewResult } from "@cogx/shared/types/WorkshopPubli
 import type { WorkshopPublishVerifyResult } from "@cogx/shared/types/WorkshopPublishVerifyResult";
 import type { WorkshopSourceOption } from "@cogx/shared/types/WorkshopSourceOption";
 import { useControlStore } from "@src/control/context";
+import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -26,15 +27,16 @@ import { Spinner } from "@src/components/ui/spinner";
 import EmptyState from "@src/components/common/EmptyState.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
+const emit = defineEmits<{ (event: "go-source"): void }>();
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
 
-const workspaceId = ref("");
+const workspaceId = useDraft("workshopPublish.workspaceId", "");
+const selectedSourceId = useDraft("workshopPublish.selectedSourceId", "");
+const selectedPluginId = useDraft("workshopPublish.selectedPluginId", "");
 const loading = ref(false);
 const view = ref<WorkshopPublishViewResult | null>(null);
-const selectedSourceId = ref("");
-const selectedPluginId = ref("");
 const preparing = ref(false);
 const verifying = ref(false);
 const prepareResult = ref<WorkshopPublishPrepareResult | null>(null);
@@ -98,6 +100,14 @@ function problemText(problem: WorkshopPublishCandidate["problems"][number]): str
   return t("workshopPublish.problemWithLine", { line: problem.line, message });
 }
 
+// 读取后端原始错误文本，保留失败地址与状态码等诊断信息；无原始文本时退回统一错误文案。
+function errorDetail(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+  return errorMessage(error);
+}
+
 // 读取发布视图：包含全部已添加源与当前工作区可发布插件候选。
 async function loadView(): Promise<void> {
   if (workspaceId.value.length === 0) {
@@ -132,15 +142,15 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-// 打开选中插件的代码目录，由用户自行修改源码后重新读取。
+// 打开选中插件的代码目录（支持工作区私有插件与挂载源插件），由用户自行修改源码后重新读取。
 async function openPluginCodeDir(candidate: WorkshopPublishCandidate): Promise<void> {
   try {
-    await api.plugin.reveal({
+    await api.workshop.open_plugin_code_dir({
       workspace_id: workspaceId.value,
       plugin_id: candidate.plugin_id,
     });
   } catch (error) {
-    showToast(errorMessage(error), "error");
+    showToast(errorDetail(error), "error");
   }
 }
 
@@ -292,17 +302,27 @@ watch(selectedPluginId, () => {
           </Select>
         </div>
       </div>
+      <div
+        v-if="sources.length === 0"
+        class="cogx-workshop-publish-plugin__source-empty-block flex flex-wrap items-center gap-2"
+      >
+        <p class="cogx-workshop-publish-plugin__source-empty text-xs text-muted-foreground">
+          {{ t("workshopPublish.sourceEmpty") }}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          bem="cogx-workshop-publish-plugin__go-source-button"
+          @click="emit('go-source')"
+        >
+          {{ t("workshopPublish.goCreateSource") }}
+        </Button>
+      </div>
       <p
-        v-if="selectedSource !== null && !selectedSource.eligible"
+        v-else-if="selectedSource !== null && !selectedSource.eligible"
         class="cogx-workshop-publish-plugin__source-warning text-xs text-destructive"
       >
         {{ t("workshopPublish.sourceNotEligible") }}
-      </p>
-      <p
-        v-else-if="sources.length === 0"
-        class="cogx-workshop-publish-plugin__source-empty text-xs text-muted-foreground"
-      >
-        {{ t("workshopPublish.sourceEmpty") }}
       </p>
     </SectionCard>
 
