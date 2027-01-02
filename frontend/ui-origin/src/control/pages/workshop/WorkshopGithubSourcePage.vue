@@ -6,7 +6,6 @@ import { useI18n } from "vue-i18n";
 import { errorDetail } from "@cogx/ui-api";
 import type { WorkshopGithubSourceDetailResult } from "@cogx/shared/types/WorkshopGithubSourceDetailResult";
 import PageShell from "@src/components/common/PageShell.vue";
-import SectionCard from "@src/components/common/SectionCard.vue";
 import { useControlStore } from "@src/control/context";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
@@ -86,7 +85,7 @@ watch(
     :title="detail?.source.title ?? t('workshopNav.github')"
     :description="detail?.source.repo ?? ''"
   >
-    <SectionCard block="cogx-page-workshop-github-source__entries-card">
+    <div class="cogx-page-workshop-github-source flex flex-col gap-3">
       <div
         class="cogx-page-workshop-github-source__toolbar flex flex-wrap items-center justify-between gap-2"
       >
@@ -157,7 +156,7 @@ watch(
           </span>
         </div>
       </div>
-    </SectionCard>
+    </div>
     <AlertDialog
       :open="cancelOpen"
       @update:open="

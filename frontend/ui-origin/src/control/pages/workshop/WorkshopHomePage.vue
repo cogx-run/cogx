@@ -22,7 +22,7 @@ import SectionCard from "@src/components/common/SectionCard.vue";
 const { t } = useI18n();
 const store = useControlStore();
 
-// 打开发布我的插件页面：位于工坊首页底部的常驻入口。
+// 打开发布插件页面：位于工坊首页底部的常驻入口。
 function openPublish(): void {
   store.selectMenu("publish");
 }

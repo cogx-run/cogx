@@ -275,7 +275,7 @@ pub(super) async fn handle_workshop_publish_prepare(
         .await??;
     let raw = fetch_manifest_required(
         &record.repo,
-        "目标源还没有 cogx-source.json，请先完成「建立我的插件源」",
+        "目标源还没有 cogx-source.json，请先完成「创建一个插件源」",
     )
     .await?;
     let plugins: Vec<(
@@ -347,7 +347,7 @@ pub(super) async fn handle_workshop_publish_manifest(
         .await??;
     let raw = fetch_manifest_required(
         &record.repo,
-        "目标源还没有 cogx-source.json，请先完成「建立我的插件源」",
+        "目标源还没有 cogx-source.json，请先完成「创建一个插件源」",
     )
     .await?;
     let packages: Vec<(
@@ -454,10 +454,9 @@ pub(super) async fn handle_workshop_open_publish_dir(
     parsed: WorkshopOpenPublishDirParams,
 ) -> anyhow::Result<Value> {
     let source_id = parsed.source_id;
-    let plugin_id = parsed.plugin_id;
     let directory = state
         .core
-        .call(move |core| core.publish_staging_dir(&source_id, &plugin_id))
+        .call(move |core| core.publish_staging_dir(&source_id))
         .await??;
     if !directory.is_dir() {
         return Err(CogxError::not_found("插件包暂存目录不存在，请先生成插件包").into());

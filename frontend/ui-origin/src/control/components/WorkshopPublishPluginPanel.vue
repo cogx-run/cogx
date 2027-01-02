@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 发布本地插件：可多选插件，生成多个插件包，分两步完成上传检测与 cogx-source.json 提交验证。
+// 工坊发布页 → 发布插件：可多选插件，生成共用目录内的多个插件包，分两步完成上传检测与 cogx-source.json 提交验证。
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -25,7 +25,6 @@ import {
   SelectValue,
 } from "@src/components/ui/select";
 import { Spinner } from "@src/components/ui/spinner";
-import SectionCard from "@src/components/common/SectionCard.vue";
 import WorkshopPluginPicker from "@src/control/components/WorkshopPluginPicker.vue";
 
 const emit = defineEmits<{
@@ -41,14 +40,12 @@ interface PackageState {
   version: string;
   asset_name: string;
   asset_url: string;
-  staging_dir: string;
   zip_path: string;
   zip_size: number;
   sha256: string;
   url: string;
   checkState: "idle" | "checking" | "ok" | "failed";
   checkError: string;
-  opening: boolean;
   verifying: boolean;
   verifyResult: WorkshopPublishVerifyResult | null;
   verifyError: string;
@@ -64,12 +61,12 @@ const copyText = useCopyText("workshopPublish.copied", "workshopPublish.noticeCo
 const loading = ref(false);
 const view = ref<WorkshopPublishViewResult | null>(null);
 const selectedCandidateKeys = ref<string[]>([]);
-const activeCandidateKey = ref("");
 const expandedKeys = ref<string[]>([]);
 const iconDataUrls = ref<Record<string, string | null>>({});
 const preparing = ref(false);
 const prepared = ref<WorkshopPublishPrepareResult | null>(null);
 const packages = ref<PackageState[]>([]);
+const checkingAll = ref(false);
 const manifestLoading = ref(false);
 const manifestError = ref("");
 const manifestResult = ref<{ source_json: string; entry_count: number } | null>(null);
@@ -101,11 +98,6 @@ const selectedCandidates = computed(() => {
   const selected = new Set(selectedCandidateKeys.value);
   return filteredCandidates.value.filter((candidate) => selected.has(candidateKeyOf(candidate)));
 });
-const activeCandidate = computed(
-  () =>
-    selectedCandidates.value.find((item) => candidateKeyOf(item) === activeCandidateKey.value) ??
-    null,
-);
 const selectedSource = computed(
   () => sources.value.find((item) => item.source_id === selectedSourceId.value) ?? null,
 );
@@ -192,6 +184,15 @@ function problemText(problem: WorkshopPublishCandidate["problems"][number]): str
   return t("workshopPublish.problemWithLine", { line: problem.line, message });
 }
 
+function fieldProblemText(candidate: WorkshopPublishCandidate, field: string): string {
+  for (const problem of candidate.problems) {
+    if (problem.field === field) {
+      return problemText(problem);
+    }
+  }
+  return "";
+}
+
 function resetPrepared(): void {
   prepared.value = null;
   packages.value = [];
@@ -259,11 +260,7 @@ async function loadSelectedIcons(): Promise<void> {
   }
 }
 
-async function openPluginCodeDir(): Promise<void> {
-  const candidate = activeCandidate.value ?? selectedCandidates.value[0] ?? null;
-  if (candidate === null) {
-    return;
-  }
+async function openPluginCodeDir(candidate: WorkshopPublishCandidate): Promise<void> {
   try {
     await api.workshop.open_plugin_code_dir({
       workspace_id: candidate.workspace_id ?? null,
@@ -323,14 +320,12 @@ async function generate(): Promise<void> {
         version: pkg.version,
         asset_name: pkg.asset_name,
         asset_url: pkg.asset_url,
-        staging_dir: pkg.staging_dir,
         zip_path: pkg.zip_path,
         zip_size: pkg.zip_size,
         sha256: pkg.sha256,
         url: pkg.asset_url,
         checkState: "idle",
         checkError: "",
-        opening: false,
         verifying: false,
         verifyResult: null,
         verifyError: "",
@@ -344,21 +339,15 @@ async function generate(): Promise<void> {
   }
 }
 
-async function openPackageDir(pkg: PackageState): Promise<void> {
+async function openBatchDir(): Promise<void> {
   const current = prepared.value;
-  if (current === null || pkg.opening) {
+  if (current === null) {
     return;
   }
-  pkg.opening = true;
   try {
-    await api.workshop.open_publish_dir({
-      source_id: current.source_id,
-      plugin_id: pkg.plugin_id,
-    });
+    await api.workshop.open_publish_dir({ source_id: current.source_id });
   } catch (error) {
     showToast(errorDetail(error), "error");
-  } finally {
-    pkg.opening = false;
   }
 }
 
@@ -369,10 +358,7 @@ function onPackageUrlChange(pkg: PackageState): void {
   pkg.verifyError = "";
 }
 
-async function checkAsset(pkg: PackageState): Promise<void> {
-  if (pkg.checkState === "checking") {
-    return;
-  }
+async function checkPackage(pkg: PackageState): Promise<void> {
   const url = pkg.url.trim();
   pkg.verifyResult = null;
   pkg.verifyError = "";
@@ -395,6 +381,21 @@ async function checkAsset(pkg: PackageState): Promise<void> {
   } catch (error) {
     pkg.checkState = "failed";
     pkg.checkError = errorDetail(error);
+  }
+}
+
+// 一个按钮统一检测全部插件包下载地址。
+async function checkAllAssets(): Promise<void> {
+  if (checkingAll.value || packages.value.length === 0) {
+    return;
+  }
+  checkingAll.value = true;
+  try {
+    for (const pkg of packages.value) {
+      await checkPackage(pkg);
+    }
+  } finally {
+    checkingAll.value = false;
   }
 }
 
@@ -487,14 +488,6 @@ watch(selectedSourceId, () => {
 });
 watch(selectedCandidateKeys, (keys) => {
   expandedKeys.value = expandedKeys.value.filter((key) => keys.includes(key));
-  for (const key of keys) {
-    if (!expandedKeys.value.includes(key)) {
-      expandedKeys.value.push(key);
-    }
-  }
-  if (!keys.includes(activeCandidateKey.value)) {
-    activeCandidateKey.value = keys[keys.length - 1] ?? "";
-  }
   resetPrepared();
   void loadSelectedIcons();
 });
@@ -511,8 +504,8 @@ watch(manifestSignature, (signature) => {
 </script>
 
 <template>
-  <div class="cogx-workshop-publish-plugin flex flex-col gap-4">
-    <SectionCard block="cogx-workshop-publish-plugin__setup-card">
+  <div class="cogx-workshop-publish-plugin flex flex-col gap-5">
+    <section class="cogx-workshop-publish-plugin__form flex flex-col gap-4">
       <div class="cogx-workshop-publish-plugin__source-row flex flex-col gap-1">
         <span class="cogx-workshop-publish-plugin__label text-xs font-medium text-muted-foreground">
           {{ t("workshopPublish.sourceSelectTitle") }}
@@ -598,256 +591,278 @@ watch(manifestSignature, (signature) => {
           <span class="text-xs font-medium text-muted-foreground">
             {{ t("workshopPublish.pickPluginTitle") }}
           </span>
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="w-full sm:max-w-sm">
-              <WorkshopPluginPicker
-                :candidates="filteredCandidates"
-                :model-value="selectedCandidateKeys"
-                :disabled="filteredCandidates.length === 0"
-                :placeholder="pickerPlaceholder"
-                @update:model-value="selectedCandidateKeys = $event"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              bem="cogx-workshop-publish-plugin__open-code-button"
-              :disabled="selectedCandidates.length === 0"
-              @click="openPluginCodeDir"
-            >
-              {{ t("workshopPublish.openCodeDir") }}
-            </Button>
+          <div class="w-full sm:max-w-sm">
+            <WorkshopPluginPicker
+              :candidates="filteredCandidates"
+              :model-value="selectedCandidateKeys"
+              :disabled="filteredCandidates.length === 0"
+              :placeholder="pickerPlaceholder"
+              @update:model-value="selectedCandidateKeys = $event"
+            />
           </div>
         </div>
       </div>
 
       <div
         v-if="selectedCandidates.length > 0"
-        class="cogx-workshop-publish-plugin__details flex flex-col gap-2 border-t border-border/60 pt-3"
+        class="cogx-workshop-publish-plugin__details flex flex-col gap-1 border-t border-border/60 pt-3"
       >
-        <span class="text-xs font-medium text-muted-foreground">
-          {{ t("workshopPublish.detailsTitle") }}
-        </span>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ t("workshopPublish.detailsTitle") }}
+          </span>
+          <Button variant="ghost" size="sm" :loading="loading" @click="loadView">
+            {{ t("workshopPublish.reloadCandidate") }}
+          </Button>
+        </div>
         <div
-          v-for="candidate in selectedCandidates"
-          :key="candidateKeyOf(candidate)"
-          class="cogx-workshop-publish-plugin__detail-item flex flex-col gap-2 rounded-md border border-border/60 p-2"
+          class="cogx-workshop-publish-plugin__detail-list flex flex-col divide-y divide-border/50"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              class="cogx-workshop-publish-plugin__detail-toggle flex min-w-0 flex-wrap items-center gap-2 text-left"
-              :aria-expanded="isExpanded(candidate)"
-              @click="toggleExpanded(candidate)"
-            >
-              <span class="text-sm font-medium text-foreground">
-                {{ candidate.title || candidate.plugin_name }}
-              </span>
-              <Badge variant="secondary">{{ candidate.version }}</Badge>
-              <Badge :variant="candidate.publishable ? 'outline' : 'destructive'">
-                {{
-                  candidate.publishable
-                    ? t("workshopPublish.candidatePublishable")
-                    : t("workshopPublish.candidateProblems", { count: candidate.problems.length })
-                }}
-              </Badge>
-              <span class="text-xs text-muted-foreground">
-                {{
-                  isExpanded(candidate)
-                    ? t("workshopPublish.collapseDetails")
-                    : t("workshopPublish.expandDetails")
-                }}
-              </span>
-            </button>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                bem="cogx-workshop-publish-plugin__view-index-button"
-                @click="openPluginIndex(candidate)"
-              >
-                {{ t("workshopPublish.viewIndexAction") }}
-              </Button>
-              <Button variant="ghost" size="sm" :loading="loading" @click="loadView">
-                {{ t("workshopPublish.reloadCandidate") }}
-              </Button>
-            </div>
-          </div>
-          <table
-            v-if="isExpanded(candidate)"
-            class="cogx-workshop-publish-plugin__info-table w-full table-fixed border-collapse text-sm"
+          <div
+            v-for="candidate in selectedCandidates"
+            :key="candidateKeyOf(candidate)"
+            class="cogx-workshop-publish-plugin__detail-item flex flex-col gap-2 py-2"
           >
-            <tbody>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldTitle") }}</span>
-                    <span v-if="candidate.lines.title !== null" class="font-normal opacity-70">
-                      {{ lineText(candidate.lines.title) }}
-                    </span>
-                  </span>
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top break-words">
-                  {{ candidate.title || t("workshopPublish.fieldNotDeclared") }}
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  {{ t("workshopPublish.fieldPluginId") }}
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top break-all">
-                  <span class="block">{{ candidate.plugin_id }}</span>
-                  <span class="block text-xs text-muted-foreground">
-                    {{ candidate.code_directory }}
-                  </span>
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldVersion") }}</span>
-                    <span v-if="candidate.lines.version !== null" class="font-normal opacity-70">
-                      {{ lineText(candidate.lines.version) }}
-                    </span>
-                  </span>
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top">
-                  {{ candidate.version || t("workshopPublish.fieldNotDeclared") }}
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldAuthor") }}</span>
-                    <span v-if="candidate.lines.author !== null" class="font-normal opacity-70">
-                      {{ lineText(candidate.lines.author) }}
-                    </span>
-                  </span>
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top">
-                  {{ candidate.author || t("workshopPublish.fieldNotDeclared") }}
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldDescription") }}</span>
-                    <span
-                      v-if="candidate.lines.description !== null"
-                      class="font-normal opacity-70"
-                    >
-                      {{ lineText(candidate.lines.description) }}
-                    </span>
-                  </span>
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top break-words">
-                  {{ candidate.description || t("workshopPublish.fieldNotDeclared") }}
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldKeywords") }}</span>
-                    <span v-if="candidate.lines.keywords !== null" class="font-normal opacity-70">
-                      {{ lineText(candidate.lines.keywords) }}
-                    </span>
-                  </span>
-                </th>
-                <td class="cogx-selectable px-2 py-1.5 align-top break-words">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                class="cogx-workshop-publish-plugin__detail-toggle flex min-w-0 flex-wrap items-center gap-2 text-left"
+                :aria-expanded="isExpanded(candidate)"
+                @click="toggleExpanded(candidate)"
+              >
+                <span class="text-sm font-medium text-foreground">
+                  {{ candidate.title || candidate.plugin_name }}
+                </span>
+                <Badge variant="secondary">{{ candidate.version }}</Badge>
+                <Badge :variant="candidate.publishable ? 'outline' : 'destructive'">
                   {{
-                    candidate.keywords.length > 0
-                      ? candidate.keywords.join(", ")
-                      : t("workshopPublish.fieldNotDeclared")
+                    candidate.publishable
+                      ? t("workshopPublish.candidatePublishable")
+                      : t("workshopPublish.candidateProblems", { count: candidate.problems.length })
                   }}
-                </td>
-              </tr>
-              <tr class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                </Badge>
+                <span class="text-xs text-muted-foreground">
+                  {{
+                    isExpanded(candidate)
+                      ? t("workshopPublish.collapseDetails")
+                      : t("workshopPublish.expandDetails")
+                  }}
+                </span>
+              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  bem="cogx-workshop-publish-plugin__view-index-button"
+                  @click="openPluginIndex(candidate)"
                 >
-                  <span class="flex flex-col gap-0.5">
-                    <span>{{ t("workshopPublish.fieldIcon") }}</span>
-                    <span v-if="candidate.lines.icon !== null" class="font-normal opacity-70">
-                      {{ lineText(candidate.lines.icon) }}
+                  {{ t("workshopPublish.viewIndexAction") }}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  bem="cogx-workshop-publish-plugin__open-code-button"
+                  @click="openPluginCodeDir(candidate)"
+                >
+                  {{ t("workshopPublish.openCodeDir") }}
+                </Button>
+              </div>
+            </div>
+            <table
+              v-if="isExpanded(candidate)"
+              class="cogx-workshop-publish-plugin__info-table w-full table-fixed border-collapse text-sm"
+            >
+              <tbody>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium"
+                    :class="
+                      fieldProblemText(candidate, 'title').length > 0
+                        ? 'text-destructive'
+                        : 'text-muted-foreground'
+                    "
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldTitle") }}</span>
+                      <span v-if="candidate.lines.title !== null" class="font-normal opacity-70">
+                        {{ lineText(candidate.lines.title) }}
+                      </span>
                     </span>
-                  </span>
-                </th>
-                <td class="px-2 py-1.5 align-top">
-                  <div class="flex items-center gap-2">
-                    <div
-                      class="cogx-workshop-publish-plugin__icon-preview flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted/30"
+                  </th>
+                  <td
+                    class="cogx-selectable px-2 py-1.5 align-top break-words"
+                    :class="
+                      fieldProblemText(candidate, 'title').length > 0 ? 'text-destructive' : ''
+                    "
+                  >
+                    <span class="block">
+                      {{ candidate.title || t("workshopPublish.fieldNotDeclared") }}
+                    </span>
+                    <span
+                      v-if="fieldProblemText(candidate, 'title').length > 0"
+                      class="block text-xs text-destructive"
                     >
-                      <img
-                        v-if="iconDataUrls[candidateKeyOf(candidate)]"
-                        :src="iconDataUrls[candidateKeyOf(candidate)] ?? undefined"
-                        :alt="candidate.title"
-                        class="size-full object-cover"
-                      />
-                      <span v-else class="text-[10px] text-muted-foreground">
-                        {{
-                          candidate.icon === null
-                            ? t("workshopPublish.fieldNotDeclared")
-                            : t("workshopPublish.iconPreviewUnavailable")
-                        }}
+                      {{ fieldProblemText(candidate, "title") }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    {{ t("workshopPublish.fieldPluginId") }}
+                  </th>
+                  <td class="cogx-selectable px-2 py-1.5 align-top break-all">
+                    <span class="block">{{ candidate.plugin_id }}</span>
+                    <span class="block text-xs text-muted-foreground">
+                      {{ candidate.code_directory }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium"
+                    :class="
+                      fieldProblemText(candidate, 'version').length > 0
+                        ? 'text-destructive'
+                        : 'text-muted-foreground'
+                    "
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldVersion") }}</span>
+                      <span v-if="candidate.lines.version !== null" class="font-normal opacity-70">
+                        {{ lineText(candidate.lines.version) }}
+                      </span>
+                    </span>
+                  </th>
+                  <td
+                    class="cogx-selectable px-2 py-1.5 align-top"
+                    :class="
+                      fieldProblemText(candidate, 'version').length > 0 ? 'text-destructive' : ''
+                    "
+                  >
+                    <span class="block">
+                      {{ candidate.version || t("workshopPublish.fieldNotDeclared") }}
+                    </span>
+                    <span
+                      v-if="fieldProblemText(candidate, 'version').length > 0"
+                      class="block text-xs text-destructive"
+                    >
+                      {{ fieldProblemText(candidate, "version") }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldAuthor") }}</span>
+                      <span v-if="candidate.lines.author !== null" class="font-normal opacity-70">
+                        {{ lineText(candidate.lines.author) }}
+                      </span>
+                    </span>
+                  </th>
+                  <td class="cogx-selectable px-2 py-1.5 align-top">
+                    {{ candidate.author || t("workshopPublish.fieldNotDeclared") }}
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldDescription") }}</span>
+                      <span
+                        v-if="candidate.lines.description !== null"
+                        class="font-normal opacity-70"
+                      >
+                        {{ lineText(candidate.lines.description) }}
+                      </span>
+                    </span>
+                  </th>
+                  <td class="cogx-selectable px-2 py-1.5 align-top break-words">
+                    {{ candidate.description || t("workshopPublish.fieldNotDeclared") }}
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldKeywords") }}</span>
+                      <span v-if="candidate.lines.keywords !== null" class="font-normal opacity-70">
+                        {{ lineText(candidate.lines.keywords) }}
+                      </span>
+                    </span>
+                  </th>
+                  <td class="cogx-selectable px-2 py-1.5 align-top break-words">
+                    {{
+                      candidate.keywords.length > 0
+                        ? candidate.keywords.join(", ")
+                        : t("workshopPublish.fieldNotDeclared")
+                    }}
+                  </td>
+                </tr>
+                <tr>
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    <span class="flex flex-col gap-0.5">
+                      <span>{{ t("workshopPublish.fieldIcon") }}</span>
+                      <span v-if="candidate.lines.icon !== null" class="font-normal opacity-70">
+                        {{ lineText(candidate.lines.icon) }}
+                      </span>
+                    </span>
+                  </th>
+                  <td class="px-2 py-1.5 align-top">
+                    <div class="flex items-center gap-2">
+                      <div
+                        class="cogx-workshop-publish-plugin__icon-preview flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted/30"
+                      >
+                        <img
+                          v-if="iconDataUrls[candidateKeyOf(candidate)]"
+                          :src="iconDataUrls[candidateKeyOf(candidate)] ?? undefined"
+                          :alt="candidate.title"
+                          class="size-full object-cover"
+                        />
+                        <span v-else class="text-[10px] text-muted-foreground">
+                          {{
+                            candidate.icon === null
+                              ? t("workshopPublish.fieldNotDeclared")
+                              : t("workshopPublish.iconPreviewUnavailable")
+                          }}
+                        </span>
+                      </div>
+                      <span class="cogx-selectable break-all text-xs">
+                        {{ candidate.icon ?? t("workshopPublish.fieldNotDeclared") }}
                       </span>
                     </div>
-                    <span class="cogx-selectable break-all text-xs">
-                      {{ candidate.icon ?? t("workshopPublish.fieldNotDeclared") }}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="candidate.permission_lines.length > 0" class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
-                >
-                  {{ t("workshopPublish.fieldPermissions") }}
-                </th>
-                <td class="px-2 py-1.5 align-top">
-                  <div class="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    <span v-for="line in candidate.permission_lines" :key="line">{{ line }}</span>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="candidate.problems.length > 0" class="border-t border-border/40">
-                <th
-                  class="cogx-workshop-publish-plugin__info-label w-36 px-2 py-1.5 text-left align-top text-xs font-medium text-destructive"
-                >
-                  {{ t("workshopPublish.problemsTitle") }}
-                </th>
-                <td class="px-2 py-1.5 align-top">
-                  <div class="flex flex-col gap-0.5 text-xs text-destructive">
-                    <span
-                      v-for="problem in candidate.problems"
-                      :key="`${problem.field}:${problem.code}`"
-                    >
-                      {{ problemText(problem) }}
-                    </span>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  </td>
+                </tr>
+                <tr v-if="candidate.permission_lines.length > 0">
+                  <th
+                    class="cogx-workshop-publish-plugin__info-label w-36 px-0 py-1.5 text-left align-top text-xs font-medium text-muted-foreground"
+                  >
+                    {{ t("workshopPublish.fieldPermissions") }}
+                  </th>
+                  <td class="px-2 py-1.5 align-top">
+                    <div class="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                      <span v-for="line in candidate.permission_lines" :key="line">{{ line }}</span>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </SectionCard>
+    </section>
 
-    <SectionCard
-      block="cogx-workshop-publish-plugin__flow-card"
-      :title="t('workshopPublish.stepsTitle')"
+    <section
+      class="cogx-workshop-publish-plugin__flow flex flex-col gap-2 border-t border-border/60 pt-4"
     >
+      <span class="text-sm font-medium text-foreground">{{ t("workshopPublish.stepsTitle") }}</span>
       <div
         class="cogx-workshop-publish-plugin__steps cogx-selectable flex flex-col gap-2 text-xs text-muted-foreground"
       >
@@ -874,12 +889,14 @@ watch(manifestSignature, (signature) => {
           <span>2. {{ t("workshopPublish.flowTwoStepTwo") }}</span>
         </div>
       </div>
-    </SectionCard>
+    </section>
 
-    <SectionCard
-      block="cogx-workshop-publish-plugin__prepare-card"
-      :title="t('workshopPublish.resultTitle')"
+    <section
+      class="cogx-workshop-publish-plugin__prepare flex flex-col gap-3 border-t border-border/60 pt-4"
     >
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.resultTitle")
+      }}</span>
       <div class="cogx-workshop-publish-plugin__prepare-row flex flex-wrap items-center gap-2">
         <Button :loading="preparing" :disabled="!canGenerate" @click="generate">
           {{ t("workshopPublish.prepareAction") }}
@@ -888,10 +905,8 @@ watch(manifestSignature, (signature) => {
       </div>
 
       <template v-if="prepared !== null">
-        <div class="cogx-workshop-publish-plugin__release flex flex-col">
-          <div
-            class="cogx-workshop-publish-plugin__release-row flex flex-wrap items-center justify-between gap-2 border-t border-border/40 py-1.5"
-          >
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-xs text-muted-foreground">{{
                 t("workshopPublish.releaseTagLabel")
@@ -902,9 +917,7 @@ watch(manifestSignature, (signature) => {
               {{ t("workshopPublish.copyAction") }}
             </Button>
           </div>
-          <div
-            class="cogx-workshop-publish-plugin__release-row flex flex-wrap items-center justify-between gap-2 border-t border-border/40 py-1.5"
-          >
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-xs text-muted-foreground">{{
                 t("workshopPublish.releaseTitleLabel")
@@ -915,37 +928,34 @@ watch(manifestSignature, (signature) => {
               {{ t("workshopPublish.copyAction") }}
             </Button>
           </div>
+          <div
+            class="cogx-workshop-publish-plugin__staging-row flex flex-wrap items-center justify-between gap-2"
+          >
+            <span class="cogx-selectable break-all text-xs text-muted-foreground">
+              {{ prepared.staging_dir }}
+            </span>
+            <Button variant="outline" size="sm" @click="openBatchDir">
+              {{ t("workshopPublish.openStagingDir") }}
+            </Button>
+          </div>
         </div>
 
         <div class="cogx-workshop-publish-plugin__packages flex flex-col divide-y divide-border/50">
           <div
             v-for="pkg in packages"
             :key="pkg.plugin_id"
-            class="cogx-workshop-publish-plugin__package flex flex-col gap-2 py-3"
+            class="cogx-workshop-publish-plugin__package flex flex-col gap-1.5 py-2.5"
           >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <span class="text-sm font-medium text-foreground">{{ pkg.title }}</span>
-                <Badge variant="secondary">{{ pkg.version }}</Badge>
-                <span class="cogx-selectable break-all text-xs text-muted-foreground">
-                  {{ pkg.asset_name }}
-                </span>
-                <Button variant="ghost" size="sm" @click="copyText(pkg.asset_name)">
-                  {{ t("workshopPublish.copyAction") }}
-                </Button>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                :loading="pkg.opening"
-                @click="openPackageDir(pkg)"
-              >
-                {{ t("workshopPublish.openStagingDir") }}
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium text-foreground">{{ pkg.title }}</span>
+              <Badge variant="secondary">{{ pkg.version }}</Badge>
+              <span class="cogx-selectable break-all text-xs text-muted-foreground">
+                {{ pkg.asset_name }}
+              </span>
+              <Button variant="ghost" size="sm" @click="copyText(pkg.asset_name)">
+                {{ t("workshopPublish.copyAction") }}
               </Button>
             </div>
-            <span class="cogx-selectable break-all text-xs text-muted-foreground">
-              {{ pkg.zip_path }}
-            </span>
             <div class="flex flex-col gap-1">
               <span class="text-xs font-medium text-muted-foreground">
                 {{ t("workshopPublish.uploadUrlLabel") }}
@@ -957,14 +967,6 @@ watch(manifestSignature, (signature) => {
                   :placeholder="t('workshopPublish.uploadUrlPlaceholder')"
                   @input="onPackageUrlChange(pkg)"
                 />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  :loading="pkg.checkState === 'checking'"
-                  @click="checkAsset(pkg)"
-                >
-                  {{ t("workshopPublish.checkAssetAction") }}
-                </Button>
                 <Badge v-if="pkg.checkState === 'ok'" variant="secondary">
                   {{ t("workshopPublish.assetCheckOk") }}
                 </Badge>
@@ -975,14 +977,30 @@ watch(manifestSignature, (signature) => {
             </div>
           </div>
         </div>
-      </template>
-    </SectionCard>
 
-    <SectionCard
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            :loading="checkingAll"
+            :disabled="packages.length === 0"
+            @click="checkAllAssets"
+          >
+            {{ t("workshopPublish.checkAssetAction") }}
+          </Button>
+          <Badge v-if="allChecked" variant="secondary">
+            {{ t("workshopPublish.assetCheckOk") }}
+          </Badge>
+        </div>
+      </template>
+    </section>
+
+    <section
       v-if="prepared !== null"
-      block="cogx-workshop-publish-plugin__manifest-card"
-      :title="t('workshopPublish.manifestTitle')"
+      class="cogx-workshop-publish-plugin__manifest flex flex-col gap-3 border-t border-border/60 pt-4"
     >
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.manifestTitle")
+      }}</span>
       <span
         v-if="!allChecked"
         class="cogx-workshop-publish-plugin__manifest-waiting text-xs text-muted-foreground"
@@ -1008,9 +1026,9 @@ watch(manifestSignature, (signature) => {
             {{ t("workshopPublish.copyAction") }}
           </Button>
         </div>
-        <pre
-          class="cogx-selectable max-h-56 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-xs"
-          >{{ manifestResult.source_json }}</pre>
+        <pre class="cogx-selectable max-h-56 overflow-auto rounded-md bg-muted/40 p-2 text-xs">{{
+          manifestResult.source_json
+        }}</pre>
       </template>
       <div class="flex flex-wrap items-center gap-2">
         <Button :loading="verifying" :disabled="manifestResult === null" @click="verifyAll">
@@ -1050,6 +1068,6 @@ watch(manifestSignature, (signature) => {
           </span>
         </div>
       </div>
-    </SectionCard>
+    </section>
   </div>
 </template>

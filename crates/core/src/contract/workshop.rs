@@ -195,8 +195,6 @@ pub struct WorkshopPublishPackage {
     pub asset_name: String,
     /// 默认预期的资产下载地址。
     pub asset_url: String,
-    /// 暂存目录绝对路径（位于 `~/.cogx_global/cache/publish/` 下）。
-    pub staging_dir: String,
     /// zip 文件绝对路径。
     pub zip_path: String,
     /// zip 字节数。
@@ -219,6 +217,8 @@ pub struct WorkshopPublishPrepareResult {
     pub release_title: String,
     /// 本次生成的插件包列表。
     pub packages: Vec<WorkshopPublishPackage>,
+    /// 本次发布共用的暂存目录绝对路径（位于 `~/.cogx_global/cache/publish/` 下），包含全部 zip 与 cogx-source.json。
+    pub staging_dir: String,
     /// 合并后的完整 cogx-source.json 内容（使用默认预期下载地址）。
     pub source_json: String,
     /// 已合并的清单条目数量。
@@ -308,14 +308,12 @@ pub struct WorkshopPublishVerifyResult {
     pub entry_sha256: Option<String>,
 }
 
-/// `workshop.open_publish_dir` 请求：打开某次发布的暂存目录。
+/// `workshop.open_publish_dir` 请求：打开该发布源共用的插件包暂存目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopOpenPublishDirParams {
     /// 目标源标识。
     pub source_id: SourceId,
-    /// 插件标识。
-    pub plugin_id: PluginId,
 }
 
 /// 工坊发布候选插件定位参数：工作区私有插件带 `workspace_id`，挂载源插件为空。

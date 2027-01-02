@@ -144,15 +144,19 @@ fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
     assert_eq!(prepared.packages.len(), 2);
     assert!(prepared.release_tag.starts_with("release-"));
     assert!(prepared.release_title.contains("批量源"));
+    let staging_dir = state.publish_staging_dir(&source_id)?;
+    assert!(staging_dir.join("cogx-source.json").is_file());
     for pkg in &prepared.packages {
         assert!(Path::new(&pkg.zip_path).is_file());
+        assert_eq!(
+            Path::new(&pkg.zip_path).parent(),
+            Some(staging_dir.as_path())
+        );
         assert!(pkg.asset_url.contains(&prepared.release_tag));
     }
 
     // 重复生成完全覆盖：旧版本遗留文件会被清理。
-    let stale = state
-        .publish_staging_dir(&source_id, &targets[0].1)?
-        .join("stale.txt");
+    let stale = staging_dir.join("stale.txt");
     fs::write(&stale, b"old")?;
     let again = state.prepare_publish(&source_id, &targets, &remote)?;
     assert_eq!(again.packages.len(), 2);

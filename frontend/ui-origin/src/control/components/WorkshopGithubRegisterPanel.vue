@@ -11,7 +11,6 @@ import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
-import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
 const store = useControlStore();
@@ -53,7 +52,10 @@ watch(repo, () => {
 </script>
 
 <template>
-  <SectionCard block="cogx-workshop-github-register" :title="t('workshopGithub.registerCardTitle')">
+  <div class="cogx-workshop-github-register flex flex-col gap-2">
+    <span class="text-sm font-medium text-foreground">{{
+      t("workshopGithub.registerCardTitle")
+    }}</span>
     <div class="cogx-workshop-github-register__form flex flex-col gap-2">
       <div class="cogx-workshop-github-register__field flex flex-col gap-1">
         <span
@@ -98,5 +100,5 @@ watch(repo, () => {
         </span>
       </div>
     </div>
-  </SectionCard>
+  </div>
 </template>

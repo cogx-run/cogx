@@ -334,19 +334,8 @@ impl CoreRuntime {
         items
     }
 
-    /// 发布暂存目录：`~/.cogx_global/cache/publish/<source_id>/<plugin_id>/`。
-    pub fn publish_staging_dir(
-        &self,
-        source_id: &SourceId,
-        plugin_id: &PluginId,
-    ) -> anyhow::Result<PathBuf> {
-        Ok(self
-            .publish_source_staging_dir(source_id)?
-            .join(plugin_id.as_str()))
-    }
-
-    // 单个发布源的暂存根：`~/.cogx_global/cache/publish/<source_id>/`。
-    fn publish_source_staging_dir(&self, source_id: &SourceId) -> anyhow::Result<PathBuf> {
+    /// 发布暂存目录：`~/.cogx_global/cache/publish/<source_id>/`，全部插件包与 cogx-source.json 都在这里。
+    pub fn publish_staging_dir(&self, source_id: &SourceId) -> anyhow::Result<PathBuf> {
         let global_root = self
             .global_root()
             .ok_or_else(|| CogxError::internal("global root is unavailable"))?;
@@ -411,14 +400,13 @@ impl CoreRuntime {
             manifest.title = source.title.clone();
         }
         let (release_tag, release_title) = release_metadata(&source.title, &source.repo, &resolved);
-        // 重复生成完全覆盖：先清空该源旧的暂存目录，再写入本次全部插件包。
-        let source_staging_dir = self.publish_source_staging_dir(source_id)?;
-        if source_staging_dir.exists() {
-            fs::remove_dir_all(&source_staging_dir)?;
+        // 重复生成完全覆盖：先清空该源旧的暂存目录，再写入本次全部插件包与一份清单。
+        let staging_dir = self.publish_staging_dir(source_id)?;
+        if staging_dir.exists() {
+            fs::remove_dir_all(&staging_dir)?;
         }
-        fs::create_dir_all(&source_staging_dir)?;
+        fs::create_dir_all(&staging_dir)?;
         let mut packages: Vec<WorkshopPublishPackage> = Vec::new();
-        let mut staging_dirs: Vec<PathBuf> = Vec::new();
         for item in &resolved {
             let scanned = &item.scanned;
             let version = scanned.meta.version.clone();
@@ -428,8 +416,6 @@ impl CoreRuntime {
                 "https://github.com/{}/releases/download/{}/{}",
                 source.repo, release_tag, asset_name
             );
-            let staging_dir = self.publish_staging_dir(source_id, &item.plugin_id)?;
-            fs::create_dir_all(&staging_dir)?;
             let zip_path = staging_dir.join(&asset_name);
             let zip_size = build_plugin_zip(&scanned.directory, &plugin_name, &zip_path)?;
             let zip_bytes = fs::read(&zip_path)?;
@@ -454,25 +440,22 @@ impl CoreRuntime {
                 version,
                 asset_name,
                 asset_url,
-                staging_dir: path_to_text(&staging_dir)?,
                 zip_path: path_to_text(&zip_path)?,
                 zip_size,
                 sha256,
             });
-            staging_dirs.push(staging_dir);
         }
         let (_, timestamp) = format_timestamp(SystemTime::now());
         manifest.updated_at = Some(timestamp);
         let source_json = manifest.to_json_string()?;
-        for staging_dir in &staging_dirs {
-            fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
-        }
+        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
         Ok(WorkshopPublishPrepareResult {
             source_id: source_id.clone(),
             source_title: source.title.clone(),
             release_tag,
             release_title,
             packages,
+            staging_dir: path_to_text(&staging_dir)?,
             source_json,
             entry_count: manifest.list.len() as u64,
         })
@@ -499,7 +482,7 @@ impl CoreRuntime {
             manifest.title = source.title.clone();
         }
         let mut seen_names: Vec<String> = Vec::new();
-        let mut staging_dirs: Vec<PathBuf> = Vec::new();
+        let staging_dir = self.publish_staging_dir(source_id)?;
         for (workspace_id, plugin_id, asset_url) in packages {
             let url = asset_url.trim();
             if !url.starts_with("https://") {
@@ -536,7 +519,6 @@ impl CoreRuntime {
             seen_names.push(name_text);
             let version = scanned.meta.version.clone();
             let asset_name = format!("{}-{}.zip", plugin_name.as_str(), version);
-            let staging_dir = self.publish_staging_dir(source_id, plugin_id)?;
             let zip_path = staging_dir.join(&asset_name);
             if !zip_path.is_file() {
                 return Err(CogxError::not_found("插件包不存在，请先生成插件包").into());
@@ -555,14 +537,11 @@ impl CoreRuntime {
                 platforms: Vec::new(),
             };
             manifest.upsert_plugin(entry)?;
-            staging_dirs.push(staging_dir);
         }
         let (_, timestamp) = format_timestamp(SystemTime::now());
         manifest.updated_at = Some(timestamp);
         let source_json = manifest.to_json_string()?;
-        for staging_dir in &staging_dirs {
-            fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
-        }
+        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
         Ok(WorkshopPublishManifestResult {
             source_json,
             entry_count: manifest.list.len() as u64,
