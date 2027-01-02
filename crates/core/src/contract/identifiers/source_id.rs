@@ -39,6 +39,10 @@ impl SourceId {
     pub const MOUNT_LEN: usize = 38;
     /// 网络源标识总长度：`net-` 加 32 位小写十六进制。
     pub const NET_LEN: usize = 36;
+    /// GitHub 源前缀。
+    pub const GITHUB_PREFIX: &str = "github-";
+    /// GitHub 源标识总长度：`github-` 加 32 位小写十六进制。
+    pub const GITHUB_LEN: usize = 39;
     /// 未来注册短源 ID 的最大长度。
     pub const SHORT_MAX_LEN: usize = 32;
 
@@ -73,8 +77,14 @@ impl SourceId {
         {
             return Ok(Self(value.to_string()));
         }
+        if value.len() == Self::GITHUB_LEN
+            && let Some(hash) = value.strip_prefix(Self::GITHUB_PREFIX)
+            && is_lower_hex_32(hash)
+        {
+            return Ok(Self(value.to_string()));
+        }
         Err(invalid(format!(
-            "source id is invalid: {value}; expected built-in, official, steam, cogx-run, local, net-<32hex> or mount-<32hex>"
+            "source id is invalid: {value}; expected built-in, official, steam, cogx-run, local, net-<32hex>, mount-<32hex> or github-<32hex>"
         )))
     }
 
@@ -101,6 +111,11 @@ impl SourceId {
     /// 判断是否为挂载源标识。
     pub fn is_mount(&self) -> bool {
         self.0.starts_with(Self::MOUNT_PREFIX)
+    }
+
+    /// 判断是否为 GitHub 源标识。
+    pub fn is_github(&self) -> bool {
+        self.0.starts_with(Self::GITHUB_PREFIX)
     }
 
     /// 校验未来通过开发者云身份注册的短源 ID：单段小写标签、长度上限、禁止保留词与 `cog-` 前缀。

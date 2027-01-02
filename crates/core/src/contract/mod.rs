@@ -29,6 +29,7 @@ pub mod state;
 pub mod theme;
 pub mod trash;
 pub mod wallpaper;
+pub mod workshop;
 pub mod workspace;
 
 pub use auth::{AuthRecord, CspGrants, WorkspaceGrants};
@@ -161,6 +162,14 @@ pub use trash::{TrashEntryView, TrashListView};
 pub use wallpaper::{
     WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget, WallpaperSlotView,
     WallpaperTargetKind,
+};
+pub use workshop::{
+    WorkshopOpenPublishDirParams, WorkshopPublishCandidate, WorkshopPublishLineHints,
+    WorkshopPublishPrepareParams, WorkshopPublishPrepareResult, WorkshopPublishProblem,
+    WorkshopPublishVerifyParams, WorkshopPublishVerifyResult, WorkshopPublishViewParams,
+    WorkshopPublishViewResult, WorkshopSourceKind, WorkshopSourceOption,
+    WorkshopSourcePrepareParams, WorkshopSourcePrepareResult, WorkshopSourceRepoParams,
+    WorkshopSourceTestResult,
 };
 pub use workspace::{
     FIXED_PREVIEW_EXTENSIONS, FileOpenPreferences, FileOpenRule, MainWindowState,

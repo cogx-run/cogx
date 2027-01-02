@@ -17,6 +17,7 @@ mod resources;
 mod theme;
 mod wallpaper;
 mod window;
+mod workshop;
 
 pub use crate::contract::paging::SortOrder;
 pub use dialog::{
@@ -47,6 +48,10 @@ pub use wallpaper::{WallpaperDisplayParams, WallpaperListParams, WallpaperUpdate
 pub use window::{
     PluginWindowDevtoolsParams, PluginWindowUpdateParams, WindowAlwaysOnTopParams,
     WindowResizeDirection, WindowStartResizeDraggingParams,
+};
+pub use workshop::{
+    WorkshopOpenPublishDirParams, WorkshopPublishPrepareParams, WorkshopPublishVerifyParams,
+    WorkshopPublishViewParams, WorkshopSourcePrepareParams, WorkshopSourceRepoParams,
 };
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。

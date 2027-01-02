@@ -9,6 +9,7 @@ use crate::contract::PresetId;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
+use crate::source_identity::GITHUB_SOURCE_PREFIX;
 
 /// 控制中心固定使用的域名。
 pub const HOST_DOMAIN: &str = "cogx.localhost";
@@ -456,6 +457,66 @@ pub struct MarkReadyOutcome {
     pub started_at: i64,
     /// 是否本次从 loading 首次切到 ready。
     pub transitioned: bool,
+}
+
+/// 归一化 GitHub 仓库输入并计算来源标识：接受 `owner/repo`、仓库链接、`.git` 后缀与大小写混写。
+///
+/// 身份输入固定为 `github.com/<owner>/<repo>` 的小写形式，哈希取 128 位十六进制。
+pub fn normalize_github_repo(input: &str) -> anyhow::Result<String> {
+    let trimmed = input.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err(CogxError::invalid_argument("github repo must not be empty").into());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let path_part = if let Some(rest) = lower.strip_prefix("https://") {
+        rest
+    } else if let Some(rest) = lower.strip_prefix("http://") {
+        rest
+    } else {
+        lower.as_str()
+    };
+    let path_part = path_part
+        .strip_prefix("www.github.com/")
+        .or_else(|| path_part.strip_prefix("github.com/"))
+        .unwrap_or(path_part);
+    let path_part = path_part.strip_suffix(".git").unwrap_or(path_part);
+    let segments: Vec<&str> = path_part.split('/').collect();
+    if segments.len() != 2 {
+        return Err(CogxError::invalid_argument("github repo must be in owner/repo format").into());
+    }
+    let owner = segments[0];
+    let repo = segments[1];
+    if !is_valid_github_segment(owner) || !is_valid_github_segment(repo) {
+        return Err(CogxError::invalid_argument(
+            "github repo owner and name may contain only lowercase letters, digits, hyphens, underscores and dots",
+        )
+        .into());
+    }
+    Ok(format!("{owner}/{repo}"))
+}
+
+// GitHub 仓库段字符校验：字母数字、连字符、下划线与点，首尾不能是连字符或点。
+fn is_valid_github_segment(value: &str) -> bool {
+    if value.is_empty() || value.len() > 100 {
+        return false;
+    }
+    let bytes = value.as_bytes();
+    let valid_edge = |byte: u8| byte.is_ascii_alphanumeric();
+    if !valid_edge(bytes[0]) || !valid_edge(bytes[bytes.len() - 1]) {
+        return false;
+    }
+    bytes
+        .iter()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.'))
+}
+
+/// 由 GitHub 仓库输入计算来源标识：`github-` + `github.com/<owner>/<repo>` 的 128 位哈希。
+pub fn github_source_id_for_repo(input: &str) -> anyhow::Result<(String, SourceId)> {
+    let repo = normalize_github_repo(input)?;
+    let identity_input = format!("github.com/{repo}");
+    let hash = crate::source_identity::sha256_hex_32(identity_input.as_bytes());
+    let source_id = SourceId::parse(&format!("{GITHUB_SOURCE_PREFIX}{hash}"))?;
+    Ok((repo, source_id))
 }
 
 mod entries;

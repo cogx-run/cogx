@@ -64,6 +64,9 @@ const WorkshopMountSourcePage = defineAsyncComponent(
 const WorkshopWorkspaceSourcePage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopWorkspaceSourcePage.vue"),
 );
+const WorkshopPublishPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopPublishPage.vue"),
+);
 
 const GLOBAL_PAGES: Record<string, Component> = {
   helper: GlobalHelperPage,
@@ -277,6 +280,9 @@ function resolvePage(
     }
     if (menu === "mount") {
       return { component: WorkshopMountPage, props: {} };
+    }
+    if (menu === "publish") {
+      return { component: WorkshopPublishPage, props: {} };
     }
     if (menu.startsWith("mount:")) {
       return {

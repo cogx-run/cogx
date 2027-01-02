@@ -23,6 +23,7 @@ pub mod open_url;
 pub mod permission;
 pub mod plugin;
 pub mod preset;
+pub mod publish;
 pub mod rate_limit;
 pub mod residual;
 pub mod runtime;
@@ -30,6 +31,7 @@ pub mod settings;
 pub mod shortcut;
 pub mod source;
 pub mod source_identity;
+pub mod source_manifest;
 pub mod storage;
 pub mod text;
 pub mod theme;
@@ -77,8 +79,9 @@ pub use file::{
 };
 pub use host_route::{HostRoute, parse_host};
 pub use identity::{
-    HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind, plugin_domain,
-    plugin_domain_for_namespace, plugin_domain_of,
+    HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind,
+    github_source_id_for_repo, normalize_github_repo, plugin_domain, plugin_domain_for_namespace,
+    plugin_domain_of,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,
@@ -117,7 +120,7 @@ pub use residual::{
     clear_config, clear_storage, scan_residuals,
 };
 pub use settings::{GlobalSettingsStore, normalize_proxy_url, peek_saved_language};
-pub use source::{MountSourceRegistry, mount_source_id_for};
+pub use source::{GitHubSourceRecord, MountSourceRegistry, mount_source_id_for};
 pub use storage::{
     DEFAULT_STORAGE_QUOTA_BYTES, MAX_STORAGE_FILE_BYTES, MAX_STORAGE_LIST_ENTRIES, StorageEntry,
     StorageService, StorageUsage,

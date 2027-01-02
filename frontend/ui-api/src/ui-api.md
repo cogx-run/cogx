@@ -603,6 +603,33 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 返回：`{ removed: boolean }`。
   - 行为：前端在确认取消登记前要求先手动终止该源全部运行插件；Rust 侧删除登记并结束该来源残留运行实例，保留挂载目录与工作区数据；随后重扫已打开工作区。
 
+### workshop
+
+- `workshop.publish_view({ workspace_id })`
+  - 入参：`workspace_id` 必填。
+  - 返回：`{ sources: WorkshopSourceOption[], candidates: WorkshopPublishCandidate[] }`。
+  - 行为：列出全部已添加源（挂载源与 GitHub 源，挂载源标记为不可发布）与当前工作区可发布插件候选；候选只读读取 `#cogx-meta`、权限用途摘要与字段行号，不修改插件代码；无标题或版本不是 SemVer 的候选标记问题。
+- `workshop.source_prepare({ repo, title?, description?, author? })`
+  - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），其余为源信息（标题留空取仓库名）。
+  - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
+  - 行为：归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
+- `workshop.source_test({ repo })`
+  - 入参：`repo` 必填。
+  - 返回：`WorkshopSourceTestResult`。
+  - 行为：匿名拉取公开仓库默认分支 `source.json` 并严格校验，成功后登记或刷新 `sources/github-<32hex>.json` 快照；不存在或格式错误返回明确错误。
+- `workshop.publish_prepare({ workspace_id, plugin_id, source_id })`
+  - 入参：三项均必填；`source_id` 必须是已登记的 GitHub 源。
+  - 返回：`WorkshopPublishPrepareResult`（含暂存目录、zip 路径、sha256、Release tag、资产名与地址、合并后的 `source.json`）。
+  - 行为：校验候选无阻塞问题，按顶层 `<插件名>/` 规范化打包 zip、计算 sha256，拉取远程最新 `source.json` 按 `(type=plugin, id)` 合并（同版本内容不同拒绝），全部写入 `~/.cogx_global/cache/publish/<source_id>/<plugin_id>/` 暂存目录。
+- `workshop.publish_verify({ source_id, plugin_id, version, sha256 })`
+  - 入参：四项必填。
+  - 返回：`{ source_id, entry_found, version_matches, sha256_matches, asset_reachable, entry_version, entry_sha256 }`。
+  - 行为：重新拉取远程 `source.json` 核对插件条目版本与 sha256，并检查 Release 资产地址可访问；同时刷新来源快照。
+- `workshop.open_publish_dir({ source_id, plugin_id })`
+  - 入参：两项均必填。
+  - 返回：`{ ok: true }`。
+  - 行为：在系统文件管理器中打开该次发布的暂存目录；目录不存在返回 `NOT_FOUND`。
+
 ### dialog
 
 - `dialog.pick_directory({ title? })`

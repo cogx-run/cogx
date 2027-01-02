@@ -18,6 +18,8 @@ pub const MOUNT_MANIFEST_FILE: &str = ".cogx-source.json";
 pub const NET_SOURCE_PREFIX: &str = "net-";
 /// 来源 ID 哈希前缀：挂载源（无清单时的路径哈希兜底）。
 pub const MOUNT_SOURCE_PREFIX: &str = "mount-";
+/// 来源 ID 哈希前缀：GitHub 源。
+pub const GITHUB_SOURCE_PREFIX: &str = "github-";
 
 /// 取 SHA-256 前 16 字节（128 位）转 32 位小写十六进制。
 pub fn sha256_hex_32(bytes: &[u8]) -> String {

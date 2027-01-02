@@ -1,0 +1,310 @@
+// 工坊发布宿主 API：拉取 GitHub 原始清单、生成建源内容、测试建源、打包发布与发布验证。
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cogx_core::CogxError;
+use cogx_core::contract::ErrorCode;
+use cogx_core::contract::OkResult;
+use cogx_core::contract::WorkshopOpenPublishDirParams;
+use cogx_core::contract::WorkshopPublishPrepareParams;
+use cogx_core::contract::WorkshopPublishVerifyParams;
+use cogx_core::contract::WorkshopPublishViewParams;
+use cogx_core::contract::WorkshopSourcePrepareParams;
+use cogx_core::contract::WorkshopSourceRepoParams;
+use cogx_core::github_source_id_for_repo;
+use cogx_core::source_manifest::SourceManifest;
+use serde_json::Value;
+
+use super::result_value;
+use crate::state::ServerState;
+
+const GITHUB_RAW_BASE: &str = "https://raw.githubusercontent.com";
+const MANIFEST_MAX_BYTES: usize = 1024 * 1024;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+
+// 构建 GitHub 原始文件访问客户端；仅公开仓库匿名访问，不携带 Token。
+fn http_client() -> anyhow::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent("CogX")
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .map_err(|error| {
+            CogxError::internal(format!("failed to build http client: {error}")).into()
+        })
+}
+
+// 读取仓库默认分支根目录的 source.json；404 返回 None，其余非 2xx 转网络错误。
+async fn fetch_manifest_raw(repo: &str) -> anyhow::Result<Option<String>> {
+    let url = format!("{GITHUB_RAW_BASE}/{repo}/HEAD/source.json");
+    let client = http_client()?;
+    let response = client.get(&url).send().await.map_err(|error| {
+        CogxError::new(
+            ErrorCode::NetworkError,
+            format!("failed to fetch source.json: {error}"),
+        )
+    })?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(CogxError::new(
+            ErrorCode::NetworkError,
+            format!("github returned {}", response.status()),
+        )
+        .into());
+    }
+    let text = response.text().await.map_err(|error| {
+        CogxError::new(
+            ErrorCode::NetworkError,
+            format!("failed to read source.json: {error}"),
+        )
+    })?;
+    if text.len() > MANIFEST_MAX_BYTES {
+        return Err(CogxError::new(ErrorCode::TooLarge, "source.json is too large").into());
+    }
+    Ok(Some(text))
+}
+
+// 检查 Release 资产地址是否可访问；不整包下载，只请求首个字节。
+async fn asset_reachable(url: &str) -> bool {
+    let Ok(client) = http_client() else {
+        return false;
+    };
+    let response = client
+        .get(url)
+        .header(reqwest::header::RANGE, "bytes=0-0")
+        .send()
+        .await;
+    match response {
+        Ok(value) => {
+            value.status().is_success() || value.status() == reqwest::StatusCode::PARTIAL_CONTENT
+        }
+        Err(_) => false,
+    }
+}
+
+/// 列出工坊已添加源与当前工作区可发布的插件候选。
+pub(super) async fn handle_workshop_publish_view(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPublishViewParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let view = state
+        .core
+        .call(move |core| core.publish_view(&workspace_id))
+        .await??;
+    result_value(view)
+}
+
+/// 生成 GitHub 建源指引内容：已有 source.json 则原样校验返回，否则按表单字段生成空清单。
+pub(super) async fn handle_workshop_source_prepare(
+    state: &Arc<ServerState>,
+    parsed: WorkshopSourcePrepareParams,
+) -> anyhow::Result<Value> {
+    let _ = state;
+    let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
+    let existing = fetch_manifest_raw(&repo).await?;
+    if let Some(raw) = existing {
+        let manifest = SourceManifest::parse(&raw)?;
+        let source_json = manifest.to_json_string()?;
+        return result_value(cogx_core::contract::WorkshopSourcePrepareResult {
+            source_id,
+            repo,
+            has_existing: true,
+            source_json,
+            title: manifest.title.clone(),
+            description: manifest.description.clone(),
+            author: manifest.author.clone(),
+            entry_count: manifest.list.len() as u64,
+        });
+    }
+    let title = if parsed.title.trim().is_empty() {
+        repo.split('/').next_back().unwrap_or(&repo).to_string()
+    } else {
+        parsed.title.trim().to_string()
+    };
+    let (_, timestamp) = cogx_core::time::format_timestamp(std::time::SystemTime::now());
+    let manifest = SourceManifest::new_initial(
+        &title,
+        parsed.description.trim(),
+        parsed.author.trim(),
+        &timestamp,
+    );
+    result_value(cogx_core::contract::WorkshopSourcePrepareResult {
+        source_id,
+        repo,
+        has_existing: false,
+        source_json: manifest.to_json_string()?,
+        title,
+        description: parsed.description.trim().to_string(),
+        author: parsed.author.trim().to_string(),
+        entry_count: 0,
+    })
+}
+
+/// 测试 GitHub 源是否已建立成功；成功校验清单后登记或刷新来源记录。
+pub(super) async fn handle_workshop_source_test(
+    state: &Arc<ServerState>,
+    parsed: WorkshopSourceRepoParams,
+) -> anyhow::Result<Value> {
+    let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
+    let row = fetch_manifest_raw(&repo).await?;
+    let Some(raw) = row else {
+        return Err(CogxError::not_found(
+            "source.json 不存在：请确认已在仓库默认分支根目录创建并提交",
+        )
+        .into());
+    };
+    let manifest = SourceManifest::parse(&raw)?;
+    let source_id_for_log = source_id.as_str().to_string();
+    let repo_for_log = repo.clone();
+    let result = state
+        .core
+        .call(move |core| core.register_github_source(&source_id, &repo, &manifest))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.source",
+        "TESTED",
+        Some(
+            format!(
+                "source={} repo={} entries={}",
+                source_id_for_log, repo_for_log, result.entry_count
+            )
+            .as_str(),
+        ),
+    );
+    result_value(result)
+}
+
+/// 打包选中插件并生成合并后的 source.json；网络拉取当前清单在宿主层完成。
+pub(super) async fn handle_workshop_publish_prepare(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPublishPrepareParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id.clone();
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
+        return Err(
+            CogxError::not_found("目标源还没有 source.json：请先完成「建立我的私有源」").into(),
+        );
+    };
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let source_id = parsed.source_id;
+    let result = state
+        .core
+        .call(move |core| core.prepare_publish(&workspace_id, &plugin_id, &source_id, &raw))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.publish",
+        "PREPARED",
+        Some(
+            format!(
+                "source={} plugin={} version={} sha256={}",
+                result.source_id.as_str(),
+                result.plugin_id.as_str(),
+                result.version,
+                result.sha256
+            )
+            .as_str(),
+        ),
+    );
+    result_value(result)
+}
+
+/// 验证发布：重新拉取清单核对条目，并检查 Release 资产是否可访问；同时刷新来源快照。
+pub(super) async fn handle_workshop_publish_verify(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPublishVerifyParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id.clone();
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
+        return Err(
+            CogxError::not_found("source.json 不存在：请确认已提交最新清单到仓库默认分支").into(),
+        );
+    };
+    let manifest = SourceManifest::parse(&raw)?;
+    let plugin_name = parsed.plugin_id.plugin_name()?;
+    let entry = manifest.find_plugin(&plugin_name);
+    let reachable = match entry {
+        Some(item) => asset_reachable(&item.url).await,
+        None => false,
+    };
+    let result = cogx_core::publish::verify_manifest_entry(
+        &parsed.source_id,
+        &manifest,
+        &plugin_name,
+        &parsed.version,
+        &parsed.sha256,
+        reachable,
+    );
+    let source_id_for_refresh = parsed.source_id.clone();
+    let repo = record.repo.clone();
+    let manifest_for_refresh = manifest;
+    state
+        .core
+        .call(move |core| {
+            core.register_github_source(&source_id_for_refresh, &repo, &manifest_for_refresh)
+        })
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.publish",
+        "VERIFIED",
+        Some(
+            format!(
+                "source={} plugin={} entry_found={} version_matches={} sha256_matches={} asset_reachable={}",
+                result.source_id.as_str(),
+                parsed.plugin_id.as_str(),
+                result.entry_found,
+                result.version_matches,
+                result.sha256_matches,
+                result.asset_reachable
+            )
+            .as_str(),
+        ),
+    );
+    result_value(result)
+}
+
+/// 在系统文件管理器中打开发布暂存目录。
+pub(super) async fn handle_workshop_open_publish_dir(
+    state: &Arc<ServerState>,
+    parsed: WorkshopOpenPublishDirParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id;
+    let plugin_id = parsed.plugin_id;
+    let directory = state
+        .core
+        .call(move |core| core.publish_staging_dir(&source_id, &plugin_id))
+        .await??;
+    if !directory.is_dir() {
+        return Err(CogxError::not_found("发布暂存目录不存在，请先生成发布产物").into());
+    }
+    crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
+    result_value(OkResult { ok: true })
+}

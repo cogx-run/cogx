@@ -82,7 +82,10 @@ export function buildWorkshopNav(
     {
       id: "home",
       labelKey: "workshopNav.homeGroup",
-      items: [{ id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour }],
+      items: [
+        { id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour },
+        { id: "publish", labelKey: "workshopNav.publish", icon: PhPackage },
+      ],
     },
     {
       id: "local",

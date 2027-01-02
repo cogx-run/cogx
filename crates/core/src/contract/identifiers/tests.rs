@@ -366,6 +366,46 @@ fn plugin_id_supports_developer_namespace() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：GitHub 源标识按仓库哈希解析，仓库输入归一化接受常见写法并拒绝非法格式。
+#[test]
+fn github_repo_normalization_and_source_id() -> anyhow::Result<()> {
+    let (repo, source_id) =
+        crate::identity::github_source_id_for_repo("https://github.com/Mo7/Plugins.git/")?;
+    assert_eq!(repo, "mo7/plugins");
+    assert!(source_id.as_str().starts_with("github-"));
+    assert_eq!(source_id.as_str().len(), SourceId::GITHUB_LEN);
+    assert!(source_id.is_github());
+    assert!(!source_id.is_mount());
+    assert_eq!(SourceId::parse(source_id.as_str())?, source_id);
+
+    let (same_repo, same_id) = crate::identity::github_source_id_for_repo("Mo7/Plugins")?;
+    assert_eq!(same_repo, repo);
+    assert_eq!(same_id, source_id);
+
+    let (www_repo, www_id) =
+        crate::identity::github_source_id_for_repo("www.github.com/mo7/plugins")?;
+    assert_eq!(www_repo, repo);
+    assert_eq!(www_id, source_id);
+
+    for invalid in [
+        "",
+        "mo7",
+        "mo7/",
+        "/plugins",
+        "mo7/plugins/extra",
+        "mo7/pl ugins",
+    ] {
+        assert!(
+            crate::identity::github_source_id_for_repo(invalid).is_err(),
+            "should reject {invalid}"
+        );
+    }
+
+    let bad = format!("github-{}", "a".repeat(31));
+    assert!(SourceId::parse(&bad).is_err());
+    Ok(())
+}
+
 // 覆盖：保留词表有序、唯一、符合标签规则，包含关键保留名，匹配规则为整词或前缀段。
 #[test]
 fn reserved_keywords_are_sorted_unique_and_match_prefix_segments() {

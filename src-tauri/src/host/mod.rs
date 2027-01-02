@@ -35,6 +35,7 @@ mod trash;
 mod ui;
 mod wallpaper;
 pub(crate) mod window;
+mod workshop;
 mod workspace;
 mod workspace_files;
 
@@ -253,6 +254,24 @@ async fn dispatch_host_request(
         HostRequest::SourceRename(parsed) => source::handle_source_rename(state, parsed).await,
         HostRequest::SourceReveal(parsed) => source::handle_source_open_dir(state, parsed).await,
         HostRequest::SourceRemove(parsed) => source::handle_source_remove(state, parsed).await,
+        HostRequest::WorkshopPublishView(parsed) => {
+            workshop::handle_workshop_publish_view(state, parsed).await
+        }
+        HostRequest::WorkshopSourcePrepare(parsed) => {
+            workshop::handle_workshop_source_prepare(state, parsed).await
+        }
+        HostRequest::WorkshopSourceTest(parsed) => {
+            workshop::handle_workshop_source_test(state, parsed).await
+        }
+        HostRequest::WorkshopPublishPrepare(parsed) => {
+            workshop::handle_workshop_publish_prepare(state, parsed).await
+        }
+        HostRequest::WorkshopPublishVerify(parsed) => {
+            workshop::handle_workshop_publish_verify(state, parsed).await
+        }
+        HostRequest::WorkshopOpenPublishDir(parsed) => {
+            workshop::handle_workshop_open_publish_dir(state, parsed).await
+        }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
         HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,

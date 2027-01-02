@@ -9,6 +9,12 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::contract::shortcut::ShortcutUpdateParams;
+use crate::contract::workshop::WorkshopOpenPublishDirParams;
+use crate::contract::workshop::WorkshopPublishPrepareParams;
+use crate::contract::workshop::WorkshopPublishVerifyParams;
+use crate::contract::workshop::WorkshopPublishViewParams;
+use crate::contract::workshop::WorkshopSourcePrepareParams;
+use crate::contract::workshop::WorkshopSourceRepoParams;
 
 use super::params::{
     BackupCleanupParams, BackupDeleteParams, BackupListParams, BackupRestoreParams,
@@ -197,6 +203,12 @@ host_events! {
     "source.rename" => SourceRename(SourceRenameParams) -> MountSourceView, Business, "重命名挂载源";
     "source.reveal" => SourceReveal(SourceIdParams) -> OkResult, Business, "在系统文件管理器中打开挂载源目录";
     "source.remove" => SourceRemove(SourceIdParams) -> RemovedResult, Business, "移除挂载源";
+    "workshop.publish_view" => WorkshopPublishView(WorkshopPublishViewParams) -> WorkshopPublishViewResult, Business, "列出工坊已添加源与可发布插件候选";
+    "workshop.source_prepare" => WorkshopSourcePrepare(WorkshopSourcePrepareParams) -> WorkshopSourcePrepareResult, Business, "生成 GitHub 建源 source.json 内容与指引";
+    "workshop.source_test" => WorkshopSourceTest(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "测试 GitHub 源是否建立成功并登记";
+    "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "打包发布插件并生成发布产物";
+    "workshop.publish_verify" => WorkshopPublishVerify(WorkshopPublishVerifyParams) -> WorkshopPublishVerifyResult, Business, "验证 GitHub 源上的插件发布是否成功";
+    "workshop.open_publish_dir" => WorkshopOpenPublishDir(WorkshopOpenPublishDirParams) -> OkResult, Business, "打开发布暂存目录";
     "helper.docs" => HelperDocs(NoParams) -> HelperDocsResult, Business, "读取 AI 助手内置文档";
     "helper.copy_prompt" => HelperCopyPrompt(NoParams) -> HelperCopyResult, Business, "合并 AI 助手文档与工作区路径并复制到剪贴板";
     "helper.download_types" => HelperDownloadTypes(NoParams) -> HelperDownloadResult, Business, "把插件类型声明下载到系统下载目录";
@@ -286,6 +298,9 @@ pub const HOST_AUDIT_EVENTS: &[&str] = &[
     "source.scan",
     "source.rename",
     "source.remove",
+    "workshop.source_test",
+    "workshop.publish_prepare",
+    "workshop.publish_verify",
     "shortcut.update",
     "shortcut.reset",
     "plugin.update",

@@ -12,12 +12,20 @@ import {
   PhTrendUp,
 } from "@phosphor-icons/vue";
 import { Badge } from "@src/components/ui/badge";
+import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
+import { useControlStore } from "@src/control/context";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
 const { t } = useI18n();
+const store = useControlStore();
+
+// 打开发布我的插件页面：位于工坊首页底部的常驻入口。
+function openPublish(): void {
+  store.selectMenu("publish");
+}
 // 本地化标签串按 `|` 分隔，避免在模板里写死文案。
 const heroTags = computed(() => t("workshopHome.heroTags").split("|"));
 
@@ -138,6 +146,28 @@ const featured = [
           </CardContent>
         </Card>
       </div>
+    </SectionCard>
+    <SectionCard block="cogx-page-workshop-home__publish-card">
+      <Button
+        variant="outline"
+        bem="cogx-page-workshop-home__publish-entry"
+        class="h-auto w-full justify-start gap-3 py-4 text-left"
+        @click="openPublish"
+      >
+        <span
+          class="cogx-page-workshop-home__publish-icon flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"
+        >
+          <PhPackage class="size-5" aria-hidden="true" />
+        </span>
+        <span class="cogx-page-workshop-home__publish-body flex flex-col items-start gap-1">
+          <span class="cogx-page-workshop-home__publish-title text-sm font-medium">
+            {{ t("workshopNav.publish") }}
+          </span>
+          <span class="cogx-page-workshop-home__publish-desc text-xs text-muted-foreground">
+            {{ t("workshopPublish.desc") }}
+          </span>
+        </span>
+      </Button>
     </SectionCard>
   </PageShell>
 </template>

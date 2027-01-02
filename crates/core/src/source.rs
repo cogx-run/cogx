@@ -59,8 +59,35 @@ struct MountSourceFile {
     uis: Vec<MountUiView>,
 }
 
+/// GitHub 源登记记录：落在 `sources/<github-id>.json`，保存仓库与最近一次清单摘要。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubSourceRecord {
+    /// 源展示名称。
+    #[serde(default)]
+    pub title: String,
+    /// 源简介。
+    #[serde(default)]
+    pub description: String,
+    /// 源作者。
+    #[serde(default)]
+    pub author: String,
+    /// 归一化仓库 `owner/repo`。
+    pub repo: String,
+    /// 登记时间（Unix 毫秒）。
+    pub created_at: i64,
+    /// 最近一次清单更新时间（Unix 毫秒）。
+    pub updated_at: i64,
+    /// 清单中的 `updated_at` 字段。
+    #[serde(default)]
+    pub manifest_updated_at: Option<String>,
+    /// 清单条目数量。
+    #[serde(default)]
+    pub entry_count: u64,
+}
+
 struct MountSourceState {
     sources: HashMap<SourceId, MountSourceFile>,
+    github_sources: HashMap<SourceId, GitHubSourceRecord>,
 }
 
 /// 挂载源登记表：内存镜像 + `~/.cogx_global/sources/` 落盘。
@@ -74,9 +101,10 @@ pub struct MountSourceRegistry {
 }
 
 impl MountSourceRegistry {
-    /// 从 `sources/` 目录加载全部挂载源；损坏文件跳过并记录警告。
+    /// 从 `sources/` 目录加载全部挂载源与 GitHub 源；损坏文件跳过并记录警告。
     pub fn load(root: PathBuf) -> Self {
         let mut sources: HashMap<SourceId, MountSourceFile> = HashMap::new();
+        let mut github_sources: HashMap<SourceId, GitHubSourceRecord> = HashMap::new();
         let mut warnings: Vec<String> = Vec::new();
         match fs::read_dir(&root) {
             Ok(entries) => {
@@ -108,7 +136,7 @@ impl MountSourceRegistry {
                     let Ok(source_id) = SourceId::parse(stem) else {
                         continue;
                     };
-                    if !source_id.is_mount() {
+                    if !source_id.is_mount() && !source_id.is_github() {
                         continue;
                     }
                     let raw = match fs::read_to_string(&path) {
@@ -121,15 +149,29 @@ impl MountSourceRegistry {
                             continue;
                         }
                     };
-                    match serde_json::from_str::<MountSourceFile>(&raw) {
-                        Ok(record) => {
-                            sources.insert(source_id, record);
+                    if source_id.is_mount() {
+                        match serde_json::from_str::<MountSourceFile>(&raw) {
+                            Ok(record) => {
+                                sources.insert(source_id, record);
+                            }
+                            Err(error) => {
+                                warnings.push(format!(
+                                    "source record is corrupted {}: {error}",
+                                    path.display()
+                                ));
+                            }
                         }
-                        Err(error) => {
-                            warnings.push(format!(
-                                "source record is corrupted {}: {error}",
-                                path.display()
-                            ));
+                    } else {
+                        match serde_json::from_str::<GitHubSourceRecord>(&raw) {
+                            Ok(record) => {
+                                github_sources.insert(source_id, record);
+                            }
+                            Err(error) => {
+                                warnings.push(format!(
+                                    "source record is corrupted {}: {error}",
+                                    path.display()
+                                ));
+                            }
                         }
                     }
                 }
@@ -147,7 +189,10 @@ impl MountSourceRegistry {
         };
         Self {
             root,
-            state: Mutex::new(MountSourceState { sources }),
+            state: Mutex::new(MountSourceState {
+                sources,
+                github_sources,
+            }),
             load_warning,
         }
     }
@@ -155,6 +200,48 @@ impl MountSourceRegistry {
     /// 加载阶段产生的警告文本。
     pub fn load_warning(&self) -> Option<&str> {
         self.load_warning.as_deref()
+    }
+
+    /// 列出全部已登记的 GitHub 源，按来源标识排序。
+    pub fn github_sources(&self) -> Vec<(SourceId, GitHubSourceRecord)> {
+        let state = lock_recover(&self.state);
+        let mut items: Vec<(SourceId, GitHubSourceRecord)> = Vec::new();
+        for (source_id, record) in &state.github_sources {
+            items.push((source_id.clone(), record.clone()));
+        }
+        items.sort_by(|left, right| left.0.cmp(&right.0));
+        items
+    }
+
+    /// 读取指定 GitHub 源登记记录。
+    pub fn github_source(&self, source_id: &SourceId) -> Option<GitHubSourceRecord> {
+        let state = lock_recover(&self.state);
+        state.github_sources.get(source_id).cloned()
+    }
+
+    /// 新增或更新 GitHub 源登记并原子写盘。
+    pub fn save_github_source(
+        &self,
+        source_id: &SourceId,
+        record: &GitHubSourceRecord,
+    ) -> anyhow::Result<()> {
+        if !source_id.is_github() {
+            return Err(CogxError::invalid_argument(format!(
+                "source is not a github source: {source_id}"
+            ))
+            .into());
+        }
+        let mut state = lock_recover(&self.state);
+        if let Err(error) = fs::create_dir_all(&self.root) {
+            return Err(
+                CogxError::internal(format!("failed to create source directory: {error}")).into(),
+            );
+        }
+        write_json_atomic(&self.file_path(source_id), record)?;
+        state
+            .github_sources
+            .insert(source_id.clone(), record.clone());
+        Ok(())
     }
 
     /// 列出当前可用的挂载源标识与目录路径；只读内存登记，不重新扫描插件。
