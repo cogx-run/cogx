@@ -1254,6 +1254,7 @@
     "saveFailed": "Save failed",
     "selectEvents": "Select events (multi-select)",
     "noEvents": "No events selected",
+    "needSelectEvent": "Select an event first",
     "recordShortcut": "Record shortcut",
     "recordDialogTitle": "Record shortcut",
     "recordDialogDesc": "Press the key combination to bind; modifiers may be held together.",

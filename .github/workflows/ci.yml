@@ -1,5 +1,5 @@
 # 持续集成：push 到 main 与 PR 时在 Ubuntu 上跑全量检查（bun run check）。
-# 覆盖内置主题校验、预编译（含版本同步与契约类型生成）、前端 lint / 格式 / 单测 / 类型检查、
+# 覆盖预编译（含版本同步、契约类型生成与内置主题校验）、前端 lint / 格式 / 单测 / 类型检查、
 # Rust fmt / test / clippy；任一环节失败即阻断合并。
 name: CI
 
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4

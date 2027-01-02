@@ -12,6 +12,7 @@
     "dev": "bun ./script/dev.js",
     "build": "bun ./script/build.js",
     "package": "bun ./script/package.js",
+    "release": "bun ./script/release.js",
     "precompile": "bun ./script/precompile.js",
     "tauri": "tauri",
     "check": "bun ./script/check.js",

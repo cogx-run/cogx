@@ -9,6 +9,8 @@
 
 CogX 是专为现代 Web 开发者打造的轻量级桌面底座。无需学习专有 DSL，使用纯标准 HTML / JS 即可开发拥有系统原生特权的桌面应用。
 
+下载最新版：https://github.com/cogx-run/cogx/releases/latest
+
 ---
 
 ## ⚡ 极速入门：30 秒写一个插件

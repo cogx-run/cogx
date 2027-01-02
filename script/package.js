@@ -1,17 +1,16 @@
 /**
- * 本地打包入口：按当前根 package.json 的 version 构建发布版本，输出当前系统可直接分发的 zip 与配套 .sha256
+ * 本地打包入口：按当前根 package.json 的 version 构建发布版本，输出当前系统可直接分发的 zip
  * 到 dist/，保留用于本地测试与备用打包。
  * Windows：dist/CogX-<version>-windows-x64.zip，内含单个 CogX.exe（绿色免安装）。
  * macOS：dist/CogX-<version>-macos-arm64.zip，内含 CogX.app（解压后拖入应用程序）。
- * 正式发版由推送 v* tag 触发 .github/workflows/release.yml 自动构建并发布 GitHub Release；
+ * 正式发版执行 bun run release（推送 v* tag）触发 .github/workflows/release.yml 自动构建并发布 GitHub Release；
  * 本地运行在非 CI 环境仍打印手动发布提示。
  * 版本号取根 package.json（唯一基准）；打包前由 Tauri 构建钩子调用 `bun run precompile` 同步版本并生成随包资源。
  *
  * 运行：bun run package
  */
 
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { BUN, ROOT } from "./lib/env.js";
 import { run } from "./lib/run.js";
@@ -44,16 +43,6 @@ function archivePath(name) {
   return join(distDirectory, name);
 }
 
-// 写入 sha256sum 兼容格式的校验文件（`<hex>  <文件名>`），并打印本地发布提示。
-function writeChecksum(zipPath) {
-  const digest = createHash("sha256").update(readFileSync(zipPath)).digest("hex");
-  const name = basename(zipPath);
-  const checksumPath = `${zipPath}.sha256`;
-  writeFileSync(checksumPath, `${digest}  ${name}\n`, "utf8");
-  console.info(`SHA-256：${digest}  ${name}`);
-  console.info(`校验文件：${checksumPath}`);
-}
-
 // 打印本地发布提示：正式发版由 v* tag 触发自动流水线；CI 环境跳过，非 CI 环境补充手动上传的备用命令。
 function printReleaseHint(zipPath) {
   if (process.env.CI) {
@@ -62,11 +51,10 @@ function printReleaseHint(zipPath) {
   const versionTag = `v${version}`;
   const name = basename(zipPath);
   console.info(
-    `\n正式发版：推送 tag ${versionTag} 后由 GitHub Actions 自动创建 Release 并上传产物。`,
+    `\n正式发版：执行 bun run release（或推送 tag ${versionTag}）后由 GitHub Actions 自动创建 Release 并上传产物。`,
   );
   console.info(
-    `手动发布（备用）：gh release create ${versionTag} --title "CogX ${versionTag}" --generate-notes\n` +
-      `随后执行：gh release upload ${versionTag} dist/${name} dist/${name}.sha256`,
+    `手动发布（备用）：gh release create ${versionTag} --title "CogX ${versionTag}" --notes-file .github/release-notes.md dist/${name}`,
   );
 }
 
@@ -80,7 +68,6 @@ async function packageWindows() {
   const sourcePath = join(releaseDirectory, binaryName);
   const zipPath = archivePath(`${productName}-${version}-windows-x64.zip`);
   await Bun.Archive.write(zipPath, { [`${productName}.exe`]: Bun.file(sourcePath) });
-  writeChecksum(zipPath);
   printReleaseHint(zipPath);
   console.info(`\nWindows 绿色包：${zipPath}`);
   console.info(
@@ -102,11 +89,10 @@ function packageMacos() {
   });
   const zipPath = archivePath(`${productName}-${version}-macos-arm64.zip`);
   run("ditto", ["-c", "-k", "--keepParent", appName, zipPath], { cwd: bundleDirectory });
-  writeChecksum(zipPath);
   printReleaseHint(zipPath);
   console.info(`\nmacOS 分发包：${zipPath}`);
   console.info(
-    "提示：未做 Apple 公证；其他机器解压后首次打开需到“系统设置 → 隐私与安全性”点“仍要打开”，或执行 xattr -dr com.apple.quarantine /Applications/CogX.app。",
+    "提示：未做 Apple 公证；首次打开前请在终端输入 xattr -dr com.apple.quarantine （末尾保留空格），把解压后的 CogX.app 拖入终端窗口后回车执行（下载的 .app 不在 /Applications/ 中，需要以实际路径为准）。",
   );
 }
 

@@ -1,5 +1,7 @@
 # 自动分发：推送 v* tag 时在 Windows 与 macOS（arm64）runner 自动构建绿色包，
-# 并创建 GitHub Release 上传两端 zip 与 .sha256；仅使用自动注入的 GITHUB_TOKEN，无需额外 Secret。
+# 并创建 GitHub Release 上传两端 zip；仅使用自动注入的 GITHUB_TOKEN，无需额外 Secret。
+# 构建环境按《5.1.平台兼容与应用标识》：Windows 使用 windows-2022 构建兼容 Windows 10 22H2 的 x64 包
+# （GitHub 不提供 Windows 10 托管 runner），macOS 使用 macos-26 对应基线 macOS 26（arm64）。
 name: Release
 
 on:
@@ -16,7 +18,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -38,7 +40,7 @@ jobs:
 
   build-windows:
     needs: verify
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,12 +66,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-dist
-          path: dist/*
+          path: dist/*.zip
           if-no-files-found: error
 
   build-macos:
     needs: verify
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -95,14 +97,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: macos-dist
-          path: dist/*
+          path: dist/*.zip
           if-no-files-found: error
 
   release:
     needs:
       - build-windows
       - build-macos
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -125,11 +127,11 @@ jobs:
         shell: bash
         run: |
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+            gh release upload "${GITHUB_REF_NAME}" dist/*.zip --clobber
           else
             gh release create "${GITHUB_REF_NAME}" \
               --title "CogX ${GITHUB_REF_NAME}" \
               --notes-file .github/release-notes.md \
               --verify-tag \
-              dist/*
+              dist/*.zip
           fi

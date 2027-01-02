@@ -1254,6 +1254,7 @@
     "saveFailed": "保存失败",
     "selectEvents": "选择事件（可多选）",
     "noEvents": "未选择事件",
+    "needSelectEvent": "需要先选择事件",
     "recordShortcut": "录制快捷键",
     "recordDialogTitle": "录制快捷键",
     "recordDialogDesc": "按下要绑定的组合键，可同时按住多个修饰键。",

@@ -28,7 +28,7 @@ const CARGO_VERSION_PATTERN = /(\[workspace\.package\][\s\S]*?^\s*version\s*=\s*
 const LOCK_VERSION_PATTERN = /(name = "cogx(?:-core|-fs)?"\nversion = ")[^"]+(")/g;
 
 // 读取根 package.json 的 version 作为唯一基准；缺失或格式非法直接报错。
-function readBaseVersion() {
+export function readBaseVersion() {
   const parsed = JSON.parse(readFileSync(VERSION_FILES.package, "utf8"));
   const version = parsed.version;
   if (typeof version !== "string" || !VERSION_PATTERN.test(version)) {

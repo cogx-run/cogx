@@ -178,8 +178,16 @@ function recommendedFor(scope: ScopeKey, row: ShortcutBinding): string | null {
   return null;
 }
 
-// 打开录制弹窗，针对指定作用域与行号。
+// 打开录制弹窗，针对指定作用域与行号；未选择事件时不打开弹窗，在左下角提示先选择事件。
 function startRecording(scope: ScopeKey, index: number): void {
+  const row = rowsOf(scope)[index];
+  if (row === undefined) {
+    return;
+  }
+  if (row.events.length === 0) {
+    setNotice(t("shortcuts.needSelectEvent"));
+    return;
+  }
   recording.value = { scope, index };
 }
 
