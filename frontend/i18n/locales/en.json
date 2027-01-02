@@ -299,7 +299,7 @@
     "title": "System",
     "desc": "Developer toolbar, file associations, context menu, CLI and DeepLink; items marked Coming soon are not implemented in this round.",
     "developerModeLabel": "Show developer toolbar",
-    "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of host windows and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, the standalone plugin dock window and dialogs.",
+    "developerModeDesc": "When enabled, a developer toolbar appears at the bottom-right of all standalone host windows (including the standalone plugin dock and popup windows) and general plugin Solo windows (collapsed by default) to refresh the page or open DevTools. Hidden in Weblets, plugin iframes, wallpaper windows and in-page dialogs.",
     "developerModeOnNotice": "Developer mode enabled",
     "developerModeOffNotice": "Developer mode disabled",
     "comingTitle": "Upcoming integrations",

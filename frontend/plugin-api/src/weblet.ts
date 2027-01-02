@@ -1,6 +1,7 @@
 // Weblet 页面运行时辅助：初始化引导数据读取与本地相对路径 fetch 代读。
 // 页面内容与样式统一走注入通道，由 Rust 解析 index.html 后推送。
 
+import { PLUGIN_METHOD_INTERNAL_WEBLET_LOCAL_FETCH } from "@cogx/shared/types/methods";
 import { createApiError } from "@src/api/error";
 import { createFetchResponse } from "@src/api/fetch";
 import type { FetchResponse } from "@src/api/fetch";
@@ -87,7 +88,7 @@ export function createWebletLocalFetch(
         }
       }
       const outcome = await transport.requestWithPayload<LocalFetchResult>(
-        "internal.weblet_local_fetch",
+        PLUGIN_METHOD_INTERNAL_WEBLET_LOCAL_FETCH,
         { path: relative, offset },
         remaining,
       );

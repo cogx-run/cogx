@@ -17,10 +17,10 @@ impl EventName {
     pub const MAX_LEN: usize = 60;
     /// 保留事件名：插件不能通过 emit 发送。
     pub const RESERVED: [&str; 4] = [
-        "visibility-change",
-        "config-change",
-        "instance-change",
-        "notify-click",
+        crate::contract::events::PLUGIN_EVENT_VISIBILITY_CHANGE,
+        crate::contract::events::PLUGIN_EVENT_CONFIG_CHANGE,
+        crate::contract::events::PLUGIN_EVENT_INSTANCE_CHANGE,
+        crate::contract::events::PLUGIN_EVENT_NOTIFY_CLICK,
     ];
 
     /// 统一转小写并校验长度与字符集。

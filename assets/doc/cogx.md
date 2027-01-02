@@ -27,7 +27,7 @@ CogX：本地运行 HTML / CSS / JS 插件与主题的桌面应用，不内置 A
 ## 本地路径
 
 - 工作区：`.cogx/plugins/<plugin-name>/index.html`、`.cogx/themes/<theme-name>/meta.json`、`.cogx/storage/<plugin-id>/`、`.cogx/config/<plugin-id>.json`、`.cogx/auth/<plugin-id>.json`、`.cogx/state/<plugin-id>.json`、`.cogx/trash/`、`.cogx/backups/`、`workspace.json`、`plugins.json`、`presets.json`、`dock.json`。
-- 全局 `~/.cogx_global/`：`plugins/`、`themes/`、`ui/`、`sources/`、`cache/`（`import/` 导入缓存、`launchers/` 启动器扫描快照与图标缓存）、`backups/`、`logs/`、`settings.json`、`workspaces.json`、`wallpaper.json`、`launchers.json`（程序启动器完整列表）。
+- 全局 `~/.cogx_global/`：`plugins/`、`themes/`、`ui/`、`sources/`、`assets/`、`cache/`（`import/` 导入缓存、`launchers/` 启动器扫描快照与图标缓存）、`backups/`、`logs/`、`settings.json`、`shortcuts.json`、`workspaces.json`、`wallpaper.json`、`launchers.json`（程序启动器完整列表）。
 
 ## 控制中心
 
@@ -46,7 +46,7 @@ CogX：本地运行 HTML / CSS / JS 插件与主题的桌面应用，不内置 A
   - 快捷键管理：分「全局快捷键」与「应用内快捷键」两组；全局初始为空，每行是事件多选下拉框（宿主事件与插件声明的全局事件，标注来源插件）+ 快捷键录制框 + 启用勾选框，加号新增、行尾删除，推荐值作占位提示；先选择事件后点击录制框打开「录制快捷键」弹窗（未选择事件时不打开弹窗，左下角提示「需要先选择事件」），按下组合键实时以按键块预览，点击「保存」立即写入当前行并生效，可清除快捷键，Esc 取消；应用内预置工作区主窗常用键（Ctrl+Tab / Ctrl+Shift+Tab 切换标签、Mod+W 关闭标签、Mod+B 开关侧栏、Mod+Shift+E 聚焦文件列表、Mod+K 打开搜索）；每行取消勾选「启用」后保留配置但不生效；校验重复与保留键，显示被占用冲突；修改事件、启用状态、增删行或清除快捷键同样即时保存生效；`shortcuts.json` 为准。
 - **系统**
   - 启动偏好：「CogX 开机自动启动」「启动控制中心」勾选框；「随 CogX 启动」条目列表（工作区下拉框、可选插件/分屏预设下拉框、启用勾选框，可添加/删除）；全部未勾选或条目失败时回退启动控制中心。
-  - 系统接入：开发者工具栏勾选框；文件关联、右键菜单、CLI、DeepLink 占位（开发中）。
+  - 系统接入：开发者工具栏勾选框（所有宿主独立窗口与一般插件 Solo 窗口显示；Weblet、插件 iframe、壁纸窗口与页内内嵌弹窗不显示）；文件关联、右键菜单、CLI、DeepLink 占位（开发中）。
   - 程序启动器：内置文件管理器（Windows 资源管理器、macOS 访达、其它文件管理器）与终端固定列在最前，只读不可操作；扫描系统应用（「扫描系统应用」）与管理手动添加项（「添加程序启动器」→ 选择程序文件/选择目录）；卡片展示图标、名称、来源、标识、能力（打开目录/工作区、文件后缀），操作「编辑」「隐藏」（手动项为「删除」）；「已隐藏（N）」弹窗可「取消隐藏」；扫描缓存与图标存于 `cache/launchers/`，`launchers.json` 为准。
   - 网络代理：输入框与「读取系统代理」「保存代理」「清除代理」；仅作用于 Rust 侧请求，WebView 跟随系统代理。
   - 退出偏好：常驻系统托盘 / 彻底退出。
@@ -102,7 +102,7 @@ CogX：本地运行 HTML / CSS / JS 插件与主题的桌面应用，不内置 A
 
 ## 系统托盘
 
-- 菜单：全部已登记工作区（顺序同工作区管理，已启动标注「已启动」；超过 7 个时其余进「更多」）→ 分隔线 → 控制中心 → 退出 CogX。
+- 菜单：全部已登记工作区（顺序同工作区管理，已启动标注「已启动」；超过 8 个时一级显示 7 个，其余进「更多」）→ 分隔线 → 控制中心 → 退出 CogX。
 
 ## 插件导航栏
 

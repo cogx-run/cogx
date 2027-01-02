@@ -1,5 +1,6 @@
 // Solo 窗口拖拽区：插件给元素标 `data-cogx-drag-region`，左键按下时经内部方法请宿主拖动窗口。
 
+import { PLUGIN_METHOD_INTERNAL_START_DRAGGING } from "@cogx/shared/types/methods";
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 
 /// 拖拽区属性名；插件通过该属性声明可拖拽区域。
@@ -43,7 +44,7 @@ export function installDragRegion(transport: DragTransport): void {
         return;
       }
       event.preventDefault();
-      void transport.request("internal.start_dragging", {}).catch(() => {});
+      void transport.request(PLUGIN_METHOD_INTERNAL_START_DRAGGING, {}).catch(() => {});
     },
     true,
   );

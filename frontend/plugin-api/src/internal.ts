@@ -3,6 +3,7 @@
 
 import type { JsonValue } from "@cogx/shared/types/serde_json/JsonValue";
 import type { PushFrame } from "@cogx/shared/types/PushFrame";
+import { PLUGIN_METHOD_INTERNAL_PAGE_STATE } from "@cogx/shared/types/methods";
 import {
   PLUGIN_INTERNAL_CONFIG_EVENT,
   PLUGIN_INTERNAL_DEVELOPER_EVENT,
@@ -92,7 +93,7 @@ export function createInternalRuntime(options: InternalRuntimeOptions): Internal
       return;
     }
     transport
-      .request("internal.page_state", {
+      .request(PLUGIN_METHOD_INTERNAL_PAGE_STATE, {
         visible: getVisible(),
       })
       .catch(() => {

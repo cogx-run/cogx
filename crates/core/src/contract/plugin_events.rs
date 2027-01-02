@@ -8,6 +8,10 @@ use ts_rs::TS;
 
 use super::auth::AuthRecord;
 use super::control::UiLanguage;
+use super::events::PLUGIN_EVENT_CONFIG_CHANGE;
+use super::events::PLUGIN_EVENT_INSTANCE_CHANGE;
+use super::events::PLUGIN_EVENT_NOTIFY_CLICK;
+use super::events::PLUGIN_EVENT_VISIBILITY_CHANGE;
 
 /// `visibility-change` 载荷：页面可见性翻转后的最新状态。
 #[derive(Debug, Clone, Serialize, TS)]
@@ -91,22 +95,22 @@ pub struct PluginHostEventSpec {
 /// 插件可订阅的宿主保留事件清单；`cogx.on` 的类型收窄与校验都从这里来。
 pub const PLUGIN_HOST_EVENTS: &[PluginHostEventSpec] = &[
     PluginHostEventSpec {
-        name: "visibility-change",
+        name: PLUGIN_EVENT_VISIBILITY_CHANGE,
         payload: "PluginVisibilityChangePayload",
         summary: "页面可见性翻转",
     },
     PluginHostEventSpec {
-        name: "config-change",
+        name: PLUGIN_EVENT_CONFIG_CHANGE,
         payload: "PluginConfigChangePayload",
         summary: "插件配置发生变化",
     },
     PluginHostEventSpec {
-        name: "instance-change",
+        name: PLUGIN_EVENT_INSTANCE_CHANGE,
         payload: "PluginInstanceChangePayload",
         summary: "实例语言或授权发生变化",
     },
     PluginHostEventSpec {
-        name: "notify-click",
+        name: PLUGIN_EVENT_NOTIFY_CLICK,
         payload: "PluginHostEventJson",
         summary: "用户点击了插件发出的通知卡，载荷为通知时传入的原始 data",
     },

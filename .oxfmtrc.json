@@ -4,7 +4,6 @@
   "ignorePatterns": [
     "frontend/plugin-api/cogx.d.ts",
     "frontend/shared/types/**",
-    // "assets/**",
     "assets/i18n/**",
     "assets/plugin-api/**",
     "assets/plugins/**",

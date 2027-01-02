@@ -18,9 +18,6 @@ use crate::file::write_json_atomic;
 /// `shortcuts.json` 的落盘结构。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 struct ShortcutFile {
-    /// 文件版本号，当前为 1。
-    #[serde(default = "default_version")]
-    version: u32,
     /// 全局快捷键行。
     #[serde(default)]
     global: Vec<ShortcutBinding>,
@@ -29,16 +26,10 @@ struct ShortcutFile {
     in_app: Vec<ShortcutBinding>,
 }
 
-// 默认文件版本。
-fn default_version() -> u32 {
-    1
-}
-
 impl ShortcutFile {
     // 新建文件时的初始内容：全局为空，应用内带预置行。
     fn with_defaults() -> Self {
         Self {
-            version: 1,
             global: Vec::new(),
             in_app: default_in_app_bindings(),
         }
@@ -64,7 +55,6 @@ impl ShortcutStore {
             data = ShortcutFile::with_defaults();
             warning
         } else {
-            data.version = 1;
             None
         };
         Self {
@@ -132,7 +122,6 @@ impl ShortcutStore {
             next.in_app = validate_bindings(ShortcutScope::InApp, rows, allowed_in_app)
                 .map_err(ShortcutError::into_cogx_error)?;
         }
-        next.version = default_version();
         write_json_atomic(&self.path, &next)?;
         self.data = next;
         Ok(())

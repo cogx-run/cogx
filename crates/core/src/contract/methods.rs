@@ -244,6 +244,25 @@ mod tests {
             output.push_str(&format!("  \"{}\",\n", spec.name));
         }
         output.push_str("] as const;\n\n");
+        output.push_str("export const PLUGIN_INTERNAL_METHODS = [\n");
+        for spec in PLUGIN_METHODS {
+            if !spec.internal {
+                continue;
+            }
+            output.push_str(&format!("  \"{}\",\n", spec.name));
+        }
+        output.push_str("] as const;\n\n");
+        for spec in PLUGIN_METHODS {
+            if !spec.internal {
+                continue;
+            }
+            let const_name = format!(
+                "PLUGIN_METHOD_{}",
+                spec.name.to_ascii_uppercase().replace('.', "_")
+            );
+            output.push_str(&format!("export const {const_name} = \"{}\";\n", spec.name));
+        }
+        output.push('\n');
         output.push_str("export type PluginMethod = (typeof PLUGIN_METHODS)[number];\n");
         output
             .push_str("export type PluginPublicMethod = (typeof PLUGIN_PUBLIC_METHODS)[number];\n");

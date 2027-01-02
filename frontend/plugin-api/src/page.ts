@@ -2,6 +2,10 @@
 // 一般插件（WS）与 Weblet（IPC）共用同一套装配流程，只在传输创建与额外注入上分叉。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import {
+  PLUGIN_METHOD_INTERNAL_PAGE_READY,
+  PLUGIN_METHOD_INTERNAL_READY,
+} from "@cogx/shared/types/methods";
 import { createCogxWindow } from "@src/app";
 import type { CogxRuntimeEnvironment } from "@src/app";
 import type { CogxWindowServices } from "@src/app";
@@ -79,7 +83,7 @@ export function startCogxPage(
       return;
     }
     pageReadyReported = true;
-    transport.request("internal.page_ready", { top: isTop }).catch(() => {
+    transport.request(PLUGIN_METHOD_INTERNAL_PAGE_READY, { top: isTop }).catch(() => {
       // 页面加载阶段只记录，失败不阻断插件。
     });
   }
@@ -88,7 +92,7 @@ export function startCogxPage(
   transport.addOnOpen(() => {
     transport
       .request<{ state_sync_interval_ms?: unknown }>(
-        "internal.ready",
+        PLUGIN_METHOD_INTERNAL_READY,
         services.internal.readyParams(),
       )
       .then((result) => {

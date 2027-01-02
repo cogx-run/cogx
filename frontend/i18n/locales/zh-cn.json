@@ -299,7 +299,7 @@
     "title": "系统接入",
     "desc": "开发者工具栏、文件关联、右键菜单、CLI 命令与 DeepLink；标为开发中的能力本轮不实现。",
     "developerModeLabel": "显示开发者工具栏",
-    "developerModeDesc": "开启后，宿主窗口与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、独立插件坞窗口与弹窗不显示。",
+    "developerModeDesc": "开启后，所有宿主独立窗口（含独立插件坞与各类弹窗）与一般插件 Solo 窗口右下角显示开发者工具栏（默认收起），可刷新页面或打开开发者工具；Weblet、插件 iframe、壁纸窗口与页内内嵌弹窗不显示。",
     "developerModeOnNotice": "已开启开发者模式",
     "developerModeOffNotice": "已关闭开发者模式",
     "comingTitle": "待接入能力",

@@ -65,6 +65,15 @@ pub const PLUGIN_INTERNAL_CONFIG_EVENT: &str = "_cogx_config";
 pub const PLUGIN_INTERNAL_DEVELOPER_EVENT: &str = "_cogx_developer";
 pub const PLUGIN_INTERNAL_SHORTCUT_EVENT: &str = "_cogx_shortcut";
 
+/// 宿主保留事件名：页面可见性翻转；插件只能订阅，不能发送。
+pub const PLUGIN_EVENT_VISIBILITY_CHANGE: &str = "visibility-change";
+/// 宿主保留事件名：插件配置发生变化；插件只能订阅，不能发送。
+pub const PLUGIN_EVENT_CONFIG_CHANGE: &str = "config-change";
+/// 宿主保留事件名：实例语言或授权发生变化；插件只能订阅，不能发送。
+pub const PLUGIN_EVENT_INSTANCE_CHANGE: &str = "instance-change";
+/// 宿主保留事件名：用户点击插件通知卡；插件只能订阅，不能发送。
+pub const PLUGIN_EVENT_NOTIFY_CLICK: &str = "notify-click";
+
 /// 快捷键事件标识前缀：插件全局快捷键事件为 `plugin:<插件标识>:<快捷键 id>`。
 pub const SHORTCUT_PLUGIN_EVENT_PREFIX: &str = "plugin:";
 /// 快捷键宿主动作：打开控制中心；静态目录与宿主执行端共用同一常量。
@@ -82,6 +91,10 @@ pub const PLUGIN_RESERVED_EVENTS: [&str; 4] = EventName::RESERVED;
 #[cfg(test)]
 mod tests {
     use super::HOST_PUSH_EVENTS;
+    use super::PLUGIN_EVENT_CONFIG_CHANGE;
+    use super::PLUGIN_EVENT_INSTANCE_CHANGE;
+    use super::PLUGIN_EVENT_NOTIFY_CLICK;
+    use super::PLUGIN_EVENT_VISIBILITY_CHANGE;
     use super::PLUGIN_INTERNAL_CONFIG_EVENT;
     use super::PLUGIN_INTERNAL_DEVELOPER_EVENT;
     use super::PLUGIN_INTERNAL_EVENT_PREFIX;
@@ -153,7 +166,19 @@ mod tests {
         for event in PLUGIN_RESERVED_EVENTS {
             output.push_str(&format!("  \"{event}\",\n"));
         }
-        output.push_str("] as const;\n");
+        output.push_str("] as const;\n\n");
+        output.push_str(&format!(
+            "export const PLUGIN_EVENT_VISIBILITY_CHANGE = \"{PLUGIN_EVENT_VISIBILITY_CHANGE}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_EVENT_CONFIG_CHANGE = \"{PLUGIN_EVENT_CONFIG_CHANGE}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_EVENT_INSTANCE_CHANGE = \"{PLUGIN_EVENT_INSTANCE_CHANGE}\";\n"
+        ));
+        output.push_str(&format!(
+            "export const PLUGIN_EVENT_NOTIFY_CLICK = \"{PLUGIN_EVENT_NOTIFY_CLICK}\";\n"
+        ));
         std::fs::write(directory.join("events.ts"), output)?;
         Ok(())
     }

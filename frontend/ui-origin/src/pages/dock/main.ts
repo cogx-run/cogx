@@ -10,6 +10,7 @@ import type { HostClient } from "@cogx/ui-api";
 import { initializeHostLanguage } from "@src/i18n/host-language";
 import { t } from "@src/i18n";
 import { installContextMenuGuard, requireRoot } from "@src/ui/dom";
+import { setupDeveloperToolbar } from "@src/ui/developer-toolbar";
 import DockWindowApp from "@src/pages/dock/DockWindowApp.vue";
 
 async function boot(): Promise<void> {
@@ -31,6 +32,7 @@ async function boot(): Promise<void> {
     return;
   }
   await initializeHostLanguage(client);
+  void setupDeveloperToolbar(client);
   createApp(DockWindowApp, { client, workspaceId }).mount(root);
 }
 

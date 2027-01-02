@@ -14,7 +14,17 @@ anyhow = "1.0.106"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.158"
 thiserror = "2.0.30"
-tokio = { version = "1.55.1", features = ["full"] }
+# 只启用各端实际用到的能力：Core 用 sync，宿主适配层用 rt/time/fs/net/io-util，测试用 macros。
+tokio = { version = "1.55.1", features = [
+  "rt",
+  "rt-multi-thread",
+  "macros",
+  "time",
+  "sync",
+  "fs",
+  "io-util",
+  "net",
+] }
 getrandom = "0.4.4"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
 # 插件导入：zip 解压与中文转拼音命名清洗（只启用无声调拼音）。

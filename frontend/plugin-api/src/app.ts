@@ -2,6 +2,11 @@
 // 一般插件走 WS、Weblet 走 Tauri IPC，两边共享这里的 API 装配，业务层不感知传输差异。
 
 import type { PluginBootstrap } from "@cogx/shared/types/PluginBootstrap";
+import { PLUGIN_EVENT_INSTANCE_CHANGE } from "@cogx/shared/types/events";
+import {
+  PLUGIN_METHOD_INTERNAL_OPEN_DEVTOOLS,
+  PLUGIN_METHOD_INTERNAL_OPEN_PLUGIN_SETTINGS,
+} from "@cogx/shared/types/methods";
 import { createDeveloperToolbar } from "@cogx/shared/developer-toolbar";
 import type { DeveloperToolbar } from "@cogx/shared/developer-toolbar";
 import { createAuthState, parseInstanceChanges } from "@src/auth";
@@ -61,9 +66,11 @@ export function createCogxWindow(
     isTop: runtime.isTop,
     initialThemeCss: runtime.navbarThemeCss ?? "",
     onOpenSettings: () => {
-      void transport.request("internal.open_plugin_settings", {}).catch((error: unknown) => {
-        console.warn("[cogx] open plugin settings failed", error);
-      });
+      void transport
+        .request(PLUGIN_METHOD_INTERNAL_OPEN_PLUGIN_SETTINGS, {})
+        .catch((error: unknown) => {
+          console.warn("[cogx] open plugin settings failed", error);
+        });
     },
   });
   const navbarTheme = createNavbarThemeReceiver((css) => {
@@ -100,7 +107,7 @@ export function createCogxWindow(
   const config = createConfigState(bootstrap.config);
   transport.setPushHandler((frame, payload) => {
     // 实例上下文变化先同步到 cogx.instance，再继续交给插件订阅回调。
-    if (frame.event === "instance-change") {
+    if (frame.event === PLUGIN_EVENT_INSTANCE_CHANGE) {
       const changes = parseInstanceChanges(frame.data);
       if (changes.includes("language")) {
         language.applyPush(frame.data);
@@ -182,7 +189,7 @@ function createPluginDeveloperToolbar(
   return createDeveloperToolbar({
     labels,
     onOpenDevtools: () => {
-      void transport.request("internal.open_devtools", {}).catch((error: unknown) => {
+      void transport.request(PLUGIN_METHOD_INTERNAL_OPEN_DEVTOOLS, {}).catch((error: unknown) => {
         console.warn("[cogx] open devtools failed", error);
       });
     },
