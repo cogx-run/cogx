@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 建立我的插件源：选源类型、看建源步骤、填 GitHub 信息、生成 cogx-source.json 并测试与登记。
+// 工坊发布页 → 建立我的插件源：选源类型，按步骤生成 cogx-source.json，测试通过后显式登记 Github 源。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -11,10 +11,10 @@ import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
-import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
+const props = withDefaults(defineProps<{ githubOnly?: boolean }>(), { githubOnly: false });
 const emit = defineEmits<{ (event: "go-publish"): void }>();
 const { t } = useI18n();
 const store = useControlStore();
@@ -26,6 +26,8 @@ const repo = useDraft("workshopPublish.source.repo", "");
 const title = useDraft("workshopPublish.source.title", "");
 const description = useDraft("workshopPublish.source.description", "");
 const author = useDraft("workshopPublish.source.author", "");
+const repoError = ref("");
+const titleError = ref("");
 const preparing = ref(false);
 const testing = ref(false);
 const registering = ref(false);
@@ -37,29 +39,12 @@ const registerError = ref("");
 const registered = ref(false);
 
 const sourceTypes = computed(() => [
-  {
-    key: "github",
-    title: t("workshopPublish.sourceTypeGithub"),
-    desc: t("workshopPublish.sourceTypeGithubDesc"),
-  },
-  {
-    key: "object",
-    title: t("workshopPublish.sourceTypeObject"),
-    desc: t("workshopPublish.sourceTypeObjectDesc"),
-  },
-  {
-    key: "server",
-    title: t("workshopPublish.sourceTypeServer"),
-    desc: t("workshopPublish.sourceTypeServerDesc"),
-  },
-  {
-    key: "cloud",
-    title: t("workshopPublish.sourceTypeCloud"),
-    desc: t("workshopPublish.sourceTypeCloudDesc"),
-  },
+  { key: "github", title: t("workshopPublish.sourceTypeGithub") },
+  { key: "object", title: t("workshopPublish.sourceTypeObject") },
+  { key: "server", title: t("workshopPublish.sourceTypeServer") },
+  { key: "cloud", title: t("workshopPublish.sourceTypeCloud") },
 ]);
 
-// 读取后端原始错误文本，保留仓库地址、HTTP 状态码与 JSON 校验细节，便于用户排查。
 function errorDetail(error: unknown): string {
   if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
@@ -67,13 +52,37 @@ function errorDetail(error: unknown): string {
   return errorMessage(error);
 }
 
-// 选择源类型：非 GitHub 类型可点击，但只显示「后续支持」说明。
 function chooseType(key: string): void {
   activeType.value = key;
   futureNotice.value = key === "github" ? "" : t("workshopPublish.sourceTypeFuture");
 }
 
-// 复制文本到剪贴板并提示；清单内容复制走这里。
+// 仓库地址格式校验：接受 owner/repo 或 github.com 仓库链接。
+function isValidRepoInput(value: string): boolean {
+  const cleaned = value
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "");
+  return /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+    cleaned,
+  );
+}
+
+// 校验必填项：仓库地址与源名称，错误就地展示在对应输入框下方。
+function validateForm(): boolean {
+  repoError.value = "";
+  titleError.value = "";
+  if (repo.value.trim().length === 0) {
+    repoError.value = t("workshopPublish.sourceRepoRequired");
+  } else if (!isValidRepoInput(repo.value)) {
+    repoError.value = t("workshopPublish.sourceRepoInvalid");
+  }
+  if (title.value.trim().length === 0) {
+    titleError.value = t("workshopPublish.sourceTitleRequired");
+  }
+  return repoError.value.length === 0 && titleError.value.length === 0;
+}
+
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -83,13 +92,8 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-// 生成建源指引：Rust 检测仓库是否已有 cogx-source.json，否则生成空清单模板。
 async function generate(): Promise<void> {
-  if (repo.value.trim().length === 0) {
-    showToast(t("workshopPublish.noticeNoRepo"), "error");
-    return;
-  }
-  if (preparing.value) {
+  if (preparing.value || !validateForm()) {
     return;
   }
   preparing.value = true;
@@ -98,27 +102,31 @@ async function generate(): Promise<void> {
   testResult.value = null;
   registered.value = false;
   try {
-    prepareResult.value = await api.workshop.source_prepare({
+    const result = await api.workshop.source_prepare({
       repo: repo.value.trim(),
       title: title.value.trim(),
       description: description.value.trim(),
       author: author.value.trim(),
     });
+    prepareResult.value = result;
+    if (result.title.trim().length > 0) {
+      title.value = result.title;
+    }
+    if (result.description.trim().length > 0) {
+      description.value = result.description;
+    }
+    if (result.author.trim().length > 0) {
+      author.value = result.author;
+    }
   } catch (error) {
     generateError.value = errorDetail(error);
-    showToast(generateError.value, "error");
   } finally {
     preparing.value = false;
   }
 }
 
-// 测试建源：只拉取校验仓库 cogx-source.json，不自动登记；成功后提示用户去登记 Github 源。
 async function testSource(): Promise<void> {
-  if (repo.value.trim().length === 0) {
-    showToast(t("workshopPublish.noticeNoRepo"), "error");
-    return;
-  }
-  if (testing.value) {
+  if (testing.value || !validateForm()) {
     return;
   }
   testing.value = true;
@@ -136,9 +144,8 @@ async function testSource(): Promise<void> {
   }
 }
 
-// 显式登记 GitHub 源：校验通过后写入来源记录并加入工坊源列表。
 async function registerSource(): Promise<void> {
-  if (repo.value.trim().length === 0 || registering.value) {
+  if (registering.value || !validateForm()) {
     return;
   }
   registering.value = true;
@@ -146,6 +153,7 @@ async function registerSource(): Promise<void> {
   try {
     testResult.value = await api.workshop.source_register({ repo: repo.value.trim() });
     registered.value = true;
+    await store.refreshGithubSources();
     showToast(t("workshopPublish.sourceRegistered"), "success");
   } catch (error) {
     registerError.value = errorDetail(error);
@@ -155,8 +163,8 @@ async function registerSource(): Promise<void> {
   }
 }
 
-// 修改仓库地址后清空上一次的测试/登记/生成结果，避免展示过期信息。
 watch(repo, () => {
+  repoError.value = "";
   prepareResult.value = null;
   testResult.value = null;
   registered.value = false;
@@ -164,34 +172,30 @@ watch(repo, () => {
   testError.value = "";
   registerError.value = "";
 });
+watch(title, () => {
+  titleError.value = "";
+});
 </script>
 
 <template>
   <div class="cogx-workshop-publish-source flex flex-col gap-4">
     <SectionCard
-      block="cogx-workshop-publish-source__type-card"
-      :title="t('workshopPublish.sourceTypeTitle')"
+      block="cogx-workshop-publish-source__form-card"
+      :title="t('workshopPublish.sourceTypeGithub')"
     >
-      <div class="cogx-workshop-publish-source__type-list grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Card
+      <div
+        v-if="!props.githubOnly"
+        class="cogx-workshop-publish-source__types flex flex-wrap gap-2"
+      >
+        <Button
           v-for="item in sourceTypes"
           :key="item.key"
-          bem="cogx-workshop-publish-source__type-item"
-          class="cursor-pointer gap-0 py-3"
-          :class="
-            activeType === item.key ? 'border-primary bg-primary/5' : 'border-border/60 bg-muted/20'
-          "
+          size="sm"
+          :variant="activeType === item.key ? 'default' : 'outline'"
           @click="chooseType(item.key)"
         >
-          <CardContent class="flex flex-col gap-1 px-4">
-            <span class="cogx-workshop-publish-source__type-title text-sm font-medium">
-              {{ item.title }}
-            </span>
-            <span class="cogx-workshop-publish-source__type-desc text-xs text-muted-foreground">
-              {{ item.desc }}
-            </span>
-          </CardContent>
-        </Card>
+          {{ item.title }}
+        </Button>
       </div>
       <p
         v-if="futureNotice.length > 0"
@@ -199,54 +203,44 @@ watch(repo, () => {
       >
         {{ futureNotice }}
       </p>
-    </SectionCard>
 
-    <template v-if="activeType === 'github'">
-      <SectionCard
-        block="cogx-workshop-publish-source__steps-card"
-        :title="t('workshopPublish.sourceStepsTitle')"
-      >
-        <div class="cogx-workshop-publish-source__intro flex flex-col gap-2">
+      <template v-if="activeType === 'github'">
+        <div class="cogx-workshop-publish-source__steps-block flex flex-col gap-1.5">
           <p
             class="cogx-workshop-publish-source__intro-text cogx-selectable text-xs text-muted-foreground"
           >
             {{ t("workshopPublish.sourceJsonExplain") }}
           </p>
+          <div
+            class="cogx-workshop-publish-source__steps cogx-selectable flex flex-col gap-0.5 text-xs text-muted-foreground"
+          >
+            <span class="font-medium text-foreground">{{
+              t("workshopPublish.sourceStepsTitle")
+            }}</span>
+            <span>1. {{ t("workshopPublish.sourceStepOne") }}</span>
+            <span>2. {{ t("workshopPublish.sourceStepTwo") }}</span>
+            <span>3. {{ t("workshopPublish.sourceStepThree") }}</span>
+          </div>
         </div>
-        <div class="cogx-workshop-publish-source__steps cogx-selectable flex flex-col gap-1">
-          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-            1. {{ t("workshopPublish.sourceStepOne") }}
-          </span>
-          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-            2. {{ t("workshopPublish.sourceStepTwo") }}
-          </span>
-          <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
-            3. {{ t("workshopPublish.sourceStepThree") }}
-          </span>
-        </div>
-      </SectionCard>
 
-      <SectionCard
-        block="cogx-workshop-publish-source__form-card"
-        :title="t('workshopPublish.sourceTypeGithub')"
-      >
         <div class="cogx-workshop-publish-source__form flex flex-col gap-3">
           <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
             <span
               class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
             >
               {{ t("workshopPublish.sourceRepoLabel") }}
+              <span class="text-destructive">*</span>
             </span>
             <Input
               v-model="repo"
               class="cogx-workshop-publish-source__repo-input"
               :placeholder="t('workshopPublish.sourceRepoPlaceholder')"
             />
-            <span class="cogx-workshop-publish-source__hint text-xs text-muted-foreground">
+            <span v-if="repoError.length > 0" class="text-xs text-destructive">{{
+              repoError
+            }}</span>
+            <span v-else class="text-xs text-muted-foreground">
               {{ t("workshopPublish.sourceRepoHint") }}
-            </span>
-            <span class="cogx-workshop-publish-source__public-warning text-xs text-destructive">
-              {{ t("workshopPublish.sourceRepoPublicWarning") }}
             </span>
           </div>
           <div class="cogx-workshop-publish-source__field-grid grid gap-3 sm:grid-cols-2">
@@ -255,14 +249,11 @@ watch(repo, () => {
                 class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
               >
                 {{ t("workshopPublish.sourceTitleLabel") }}
+                <span class="text-destructive">*</span>
               </span>
-              <Input
-                v-model="title"
-                class="cogx-workshop-publish-source__title-input"
-                :placeholder="t('workshopPublish.sourceTitlePlaceholder')"
-              />
-              <span class="cogx-workshop-publish-source__hint text-xs text-muted-foreground">
-                {{ t("workshopPublish.sourceTitleDefaultHint") }}
+              <Input v-model="title" :placeholder="t('workshopPublish.sourceTitlePlaceholder')" />
+              <span v-if="titleError.length > 0" class="text-xs text-destructive">
+                {{ titleError }}
               </span>
             </div>
             <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
@@ -271,11 +262,7 @@ watch(repo, () => {
               >
                 {{ t("workshopPublish.sourceAuthorLabel") }}
               </span>
-              <Input
-                v-model="author"
-                class="cogx-workshop-publish-source__author-input"
-                :placeholder="t('workshopPublish.sourceAuthorPlaceholder')"
-              />
+              <Input v-model="author" :placeholder="t('workshopPublish.sourceAuthorPlaceholder')" />
             </div>
           </div>
           <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
@@ -286,91 +273,91 @@ watch(repo, () => {
             </span>
             <Input
               v-model="description"
-              class="cogx-workshop-publish-source__desc-input"
               :placeholder="t('workshopPublish.sourceDescriptionPlaceholder')"
             />
           </div>
+
           <div class="cogx-workshop-publish-source__actions flex flex-wrap items-center gap-2">
-            <Button
-              bem="cogx-workshop-publish-source__generate-button"
-              :loading="preparing"
-              :disabled="repo.trim().length === 0"
-              @click="generate"
-            >
+            <Button :loading="preparing" @click="generate">
               {{ t("workshopPublish.sourceGenerateAction") }}
             </Button>
-            <Button
-              variant="outline"
-              bem="cogx-workshop-publish-source__test-button"
-              :loading="testing"
-              :disabled="repo.trim().length === 0"
-              @click="testSource"
-            >
+            <Button variant="outline" :loading="testing" @click="testSource">
               {{ t("workshopPublish.sourceTestAction") }}
             </Button>
             <Button
               v-if="testResult !== null && !registered"
-              bem="cogx-workshop-publish-source__register-inline-button"
               :loading="registering"
               @click="registerSource"
             >
               {{ t("workshopPublish.sourceRegisterAction") }}
             </Button>
+            <Button v-if="registered" variant="outline" @click="emit('go-publish')">
+              {{ t("workshopPublish.goPublishPlugin") }}
+            </Button>
           </div>
+
           <div
             v-if="generateError.length > 0"
-            class="cogx-workshop-publish-source__error flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+            class="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-2"
           >
-            <span
-              class="cogx-workshop-publish-source__error-title text-xs font-medium text-destructive"
-            >
+            <span class="text-xs font-medium text-destructive">
               {{ t("workshopPublish.sourceGenerateErrorTitle") }}
             </span>
-            <pre
-              class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
-              >{{ generateError }}</pre>
+            <pre class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive">{{
+              generateError
+            }}</pre>
           </div>
           <div
             v-if="testError.length > 0"
-            class="cogx-workshop-publish-source__error flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+            class="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 p-2"
           >
-            <span
-              class="cogx-workshop-publish-source__error-title text-xs font-medium text-destructive"
-            >
+            <span class="text-xs font-medium text-destructive">
               {{ t("workshopPublish.sourceTestErrorTitle") }}
             </span>
-            <pre
-              class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
-              >{{ testError }}</pre>
+            <pre class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive">{{
+              testError
+            }}</pre>
           </div>
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        v-if="prepareResult !== null"
-        block="cogx-workshop-publish-source__result-card"
-        :title="t('workshopPublish.resultTitle')"
-      >
-        <div class="cogx-workshop-publish-source__result flex flex-col gap-3">
-          <span
-            class="cogx-workshop-publish-source__result-meta flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+          <div
+            v-if="testResult !== null"
+            class="cogx-workshop-publish-source__test-result flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 p-2 text-xs"
           >
-            <Badge variant="secondary">{{ prepareResult.source_id }}</Badge>
-            <span>
+            <span class="text-sm font-medium">{{ testResult.title }}</span>
+            <span class="text-muted-foreground">
               {{
-                prepareResult.has_existing
-                  ? t("workshopPublish.sourceExisting")
-                  : t("workshopPublish.sourceGenerated")
+                t("workshopPublish.sourceTestDetail", {
+                  id: testResult.source_id,
+                  count: testResult.entry_count,
+                  time: testResult.updated_at ?? t("workshopPublish.sourceUpdatedUnknown"),
+                })
               }}
             </span>
-          </span>
-          <div class="cogx-workshop-publish-source__json-block flex flex-col gap-1">
-            <div
-              class="cogx-workshop-publish-source__json-header flex items-center justify-between gap-2"
-            >
-              <span
-                class="cogx-workshop-publish-source__label cogx-selectable text-xs text-muted-foreground"
-              >
+            <span v-if="!registered" class="text-muted-foreground">
+              {{ t("workshopPublish.sourceRegisterHint") }}
+            </span>
+            <Badge v-else variant="secondary">{{ t("workshopPublish.sourceRegistered") }}</Badge>
+            <pre
+              v-if="registerError.length > 0"
+              class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
+              >{{ registerError }}</pre>
+          </div>
+
+          <div
+            v-if="prepareResult !== null"
+            class="cogx-workshop-publish-source__result flex flex-col gap-2 border-t border-border/60 pt-3"
+          >
+            <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Badge variant="secondary">{{ prepareResult.source_id }}</Badge>
+              <span>
+                {{
+                  prepareResult.has_existing
+                    ? t("workshopPublish.sourceExisting")
+                    : t("workshopPublish.sourceGenerated")
+                }}
+              </span>
+            </span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="cogx-selectable text-xs text-muted-foreground">
                 {{ t("workshopPublish.sourceJsonLabel") }}
               </span>
               <Button variant="outline" size="sm" @click="copyText(prepareResult.source_json)">
@@ -378,71 +365,11 @@ watch(repo, () => {
               </Button>
             </div>
             <pre
-              class="cogx-workshop-publish-source__json cogx-selectable max-h-64 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs"
+              class="cogx-selectable max-h-56 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-xs"
               >{{ prepareResult.source_json }}</pre>
           </div>
         </div>
-      </SectionCard>
-
-      <SectionCard
-        v-if="testResult !== null"
-        block="cogx-workshop-publish-source__success-card"
-        :title="
-          t(
-            registered
-              ? 'workshopPublish.sourceRegistered'
-              : 'workshopPublish.sourceTestPassedUnregistered',
-          )
-        "
-      >
-        <div class="cogx-workshop-publish-source__success flex flex-col gap-2 text-xs">
-          <span class="cogx-workshop-publish-source__success-title text-sm font-medium">
-            {{ testResult.title }}
-          </span>
-          <span class="cogx-workshop-publish-source__success-detail text-muted-foreground">
-            {{
-              t("workshopPublish.sourceTestDetail", {
-                id: testResult.source_id,
-                count: testResult.entry_count,
-                time: testResult.updated_at ?? t("workshopPublish.sourceUpdatedUnknown"),
-              })
-            }}
-          </span>
-          <div
-            v-if="!registered"
-            class="cogx-workshop-publish-source__register-callout flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3"
-          >
-            <span class="cogx-workshop-publish-source__register-hint text-muted-foreground">
-              {{ t("workshopPublish.sourceRegisterHint") }}
-            </span>
-            <Button
-              bem="cogx-workshop-publish-source__register-button"
-              :loading="registering"
-              @click="registerSource"
-            >
-              {{ t("workshopPublish.sourceRegisterAction") }}
-            </Button>
-          </div>
-          <div
-            v-else
-            class="cogx-workshop-publish-source__registered-row flex flex-wrap items-center gap-2"
-          >
-            <Badge variant="secondary">{{ t("workshopPublish.sourceRegistered") }}</Badge>
-            <Button
-              variant="outline"
-              size="sm"
-              bem="cogx-workshop-publish-source__go-publish-button"
-              @click="emit('go-publish')"
-            >
-              {{ t("workshopPublish.goPublishPlugin") }}
-            </Button>
-          </div>
-          <pre
-            v-if="registerError.length > 0"
-            class="cogx-workshop-publish-source__error-detail cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
-            >{{ registerError }}</pre>
-        </div>
-      </SectionCard>
-    </template>
+      </template>
+    </SectionCard>
   </div>
 </template>

@@ -278,6 +278,12 @@ async fn dispatch_host_request(
         HostRequest::WorkshopOpenPublishDir(parsed) => {
             workshop::handle_workshop_open_publish_dir(state, parsed).await
         }
+        HostRequest::WorkshopGithubSources(parsed) => {
+            workshop::handle_workshop_github_sources(state, parsed).await
+        }
+        HostRequest::WorkshopGithubSourceDetail(parsed) => {
+            workshop::handle_workshop_github_source_detail(state, parsed).await
+        }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
         HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,

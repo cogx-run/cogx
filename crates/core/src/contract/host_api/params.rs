@@ -50,6 +50,7 @@ pub use window::{
     WindowResizeDirection, WindowStartResizeDraggingParams,
 };
 pub use workshop::{
+    WorkshopGithubSourceDetailParams, WorkshopGithubSourcesParams, WorkshopOpenPluginCodeDirParams,
     WorkshopOpenPublishDirParams, WorkshopPublishPrepareParams, WorkshopPublishVerifyParams,
     WorkshopPublishViewParams, WorkshopSourcePrepareParams, WorkshopSourceRepoParams,
 };

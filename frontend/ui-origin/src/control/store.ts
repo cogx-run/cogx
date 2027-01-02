@@ -11,6 +11,7 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
+import type { WorkshopGithubSourceView } from "@cogx/shared/types/WorkshopGithubSourceView";
 import type { HostClient, HostPushMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { createStoreSlices } from "@src/control/store-slices";
@@ -59,6 +60,7 @@ export function createControlStore(client: HostClient): ControlStore {
   const settings = ref<GlobalSettings | null>(null);
   const uis = ref<UiView[]>([]);
   const mountSources = ref<MountSourceView[]>([]);
+  const githubSources = ref<WorkshopGithubSourceView[]>([]);
   const drafts = new Map<string, string>();
   // 每个域/工作区记住上次查看的菜单，切换回来时直接回到该页面。
   const menuByContext = new Map<string, string>();
@@ -111,6 +113,7 @@ export function createControlStore(client: HostClient): ControlStore {
       settings,
       uis,
       mountSources,
+      githubSources,
     },
     {
       setNotice,
@@ -338,6 +341,7 @@ export function createControlStore(client: HostClient): ControlStore {
     settings,
     uis,
     mountSources,
+    githubSources,
     getDraft,
     setDraft,
     initialize: slices.initialize,
@@ -351,6 +355,7 @@ export function createControlStore(client: HostClient): ControlStore {
     refreshSettings: slices.runners.settings,
     refreshUis: slices.runners.uis,
     refreshMountSources: slices.runners.mountSources,
+    refreshGithubSources: slices.runners.githubSources,
     setNotice,
     selectMenu,
     switchDomain,

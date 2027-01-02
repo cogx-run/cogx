@@ -492,6 +492,9 @@ useActivePage({ domain: "global", menu: "cache", refresh });
               <SelectValue :placeholder="t('globalCache.pickWorkspacePlaceholder')" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem v-if="workspaces.length === 0" value="__empty__" disabled>
+                {{ t("common.noOptions") }}
+              </SelectItem>
               <SelectItem
                 v-for="item in workspaces"
                 :key="item.workspace_id"

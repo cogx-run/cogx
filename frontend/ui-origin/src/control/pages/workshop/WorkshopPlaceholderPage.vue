@@ -19,11 +19,7 @@ defineProps<{ title: string }>();
 </script>
 
 <template>
-  <PageShell
-    block="cogx-page-workshop-placeholder"
-    :title="title"
-    :description="t('workshopPlaceholder.desc')"
-  >
+  <PageShell block="cogx-page-workshop-placeholder" :title="title">
     <SectionCard block="cogx-page-workshop-placeholder__empty-card">
       <Empty class="border border-dashed border-border py-10 md:py-10">
         <EmptyHeader>

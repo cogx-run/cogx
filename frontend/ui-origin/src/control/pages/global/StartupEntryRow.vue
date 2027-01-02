@@ -88,6 +88,9 @@ function toggleEnabled(next: boolean): void {
         <SelectValue :placeholder="t('globalStartup.entryWorkspace')" />
       </SelectTrigger>
       <SelectContent>
+        <SelectItem v-if="workspaces.length === 0" value="__empty__" disabled>
+          {{ t("common.noOptions") }}
+        </SelectItem>
         <SelectItem
           v-for="workspace in workspaces"
           :key="workspace.workspace_id"

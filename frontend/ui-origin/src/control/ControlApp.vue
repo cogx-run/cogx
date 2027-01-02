@@ -67,6 +67,12 @@ const WorkshopWorkspaceSourcePage = defineAsyncComponent(
 const WorkshopPublishPage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopPublishPage.vue"),
 );
+const WorkshopGithubPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopGithubPage.vue"),
+);
+const WorkshopGithubSourcePage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopGithubSourcePage.vue"),
+);
 
 const GLOBAL_PAGES: Record<string, Component> = {
   helper: GlobalHelperPage,
@@ -169,7 +175,7 @@ function disableRateLimitedPlugin(): void {
 const navGroups = computed(() => {
   const current = domain.value;
   if (current === "workshop") {
-    return buildWorkshopNav(store.mountSources.value, workspaces.value);
+    return buildWorkshopNav(store.mountSources.value, workspaces.value, store.githubSources.value);
   }
   return CONTROL_NAV[current];
 });
@@ -283,6 +289,21 @@ function resolvePage(
     }
     if (menu === "publish") {
       return { component: WorkshopPublishPage, props: {} };
+    }
+    if (menu === "develop") {
+      return {
+        component: WorkshopPlaceholderPage,
+        props: { title: t("workshopNav.developPlugin") },
+      };
+    }
+    if (menu === "github:register") {
+      return { component: WorkshopGithubPage, props: {} };
+    }
+    if (menu.startsWith("github:github-")) {
+      return {
+        component: WorkshopGithubSourcePage,
+        props: { sourceId: menu.slice("github:".length) },
+      };
     }
     if (menu.startsWith("mount:")) {
       return {

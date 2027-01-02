@@ -32,6 +32,12 @@ fn workspace_has_private_plugins(root: &std::path::Path) -> bool {
 }
 
 impl CoreRuntime {
+    /// 列出全部已登记工作区的记录副本，供跨工作区扫描发布候选等只读场景使用。
+    pub fn workspace_records(&self) -> Vec<WorkspaceRecord> {
+        let registry = self.workspace.registry();
+        registry.records().to_vec()
+    }
+
     /// 按短 ID 读取工作区登记记录；不存在返回 NOT_FOUND。
     pub fn workspace_record(&self, workspace_id: &WorkspaceId) -> anyhow::Result<WorkspaceRecord> {
         let registry = self.workspace.registry();

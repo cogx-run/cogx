@@ -164,10 +164,12 @@ pub use wallpaper::{
     WallpaperTargetKind,
 };
 pub use workshop::{
-    WorkshopOpenPublishDirParams, WorkshopPublishCandidate, WorkshopPublishLineHints,
-    WorkshopPublishPrepareParams, WorkshopPublishPrepareResult, WorkshopPublishProblem,
-    WorkshopPublishVerifyParams, WorkshopPublishVerifyResult, WorkshopPublishViewParams,
-    WorkshopPublishViewResult, WorkshopSourceKind, WorkshopSourceOption,
+    WorkshopGithubEntryView, WorkshopGithubSourceDetailParams, WorkshopGithubSourceDetailResult,
+    WorkshopGithubSourceListResult, WorkshopGithubSourceView, WorkshopGithubSourcesParams,
+    WorkshopOpenPluginCodeDirParams, WorkshopOpenPublishDirParams, WorkshopPublishCandidate,
+    WorkshopPublishLineHints, WorkshopPublishPrepareParams, WorkshopPublishPrepareResult,
+    WorkshopPublishProblem, WorkshopPublishVerifyParams, WorkshopPublishVerifyResult,
+    WorkshopPublishViewParams, WorkshopPublishViewResult, WorkshopSourceKind, WorkshopSourceOption,
     WorkshopSourcePrepareParams, WorkshopSourcePrepareResult, WorkshopSourceRepoParams,
     WorkshopSourceTestResult,
 };

@@ -2,6 +2,7 @@
 
 import type { Component } from "vue";
 import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
+import type { WorkshopGithubSourceView } from "@cogx/shared/types/WorkshopGithubSourceView";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import {
   PhAppWindow,
@@ -51,6 +52,7 @@ export interface NavGroup {
 export function buildWorkshopNav(
   mountSources: MountSourceView[],
   workspaces: WorkspaceView[],
+  githubSources: WorkshopGithubSourceView[] = [],
 ): NavGroup[] {
   const localItems: NavItem[] = [
     { id: "mount", labelKey: "workshopNav.registerMount", icon: PhHardDrives },
@@ -84,6 +86,7 @@ export function buildWorkshopNav(
       labelKey: "workshopNav.homeGroup",
       items: [
         { id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour },
+        { id: "develop", labelKey: "workshopNav.developPlugin", icon: PhWrench },
         { id: "publish", labelKey: "workshopNav.publish", icon: PhPackage },
       ],
     },
@@ -97,7 +100,12 @@ export function buildWorkshopNav(
       labelKey: "workshopNav.github",
       items: [
         { id: "github:register", labelKey: "workshopNav.registerGithub", icon: PhGlobe },
-        { id: "github:cogx-run", labelKey: "workshopNav.github", label: "cogx-run", icon: PhGlobe },
+        ...githubSources.map((source) => ({
+          id: `github:${source.source_id}`,
+          labelKey: "workshopNav.github",
+          label: source.title.trim().length > 0 ? source.title : source.repo,
+          icon: PhGlobe,
+        })),
       ],
     },
     {

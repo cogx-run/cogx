@@ -9,6 +9,7 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
+import type { WorkshopGithubSourceView } from "@cogx/shared/types/WorkshopGithubSourceView";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import type { HostClient } from "@cogx/ui-api";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -47,7 +48,8 @@ export type SliceKey =
   | "globalThemes"
   | "settings"
   | "uis"
-  | "mountSources";
+  | "mountSources"
+  | "githubSources";
 
 /// 控制中心路由与数据状态：当前全域菜单、工作区选择与共享数据切片。
 export interface ControlStore {
@@ -72,6 +74,7 @@ export interface ControlStore {
   settings: Ref<GlobalSettings | null>;
   uis: Ref<UiView[]>;
   mountSources: Ref<MountSourceView[]>;
+  githubSources: Ref<WorkshopGithubSourceView[]>;
   getDraft(key: string): string | undefined;
   setDraft(key: string, value: string): void;
   initialize(preferredId?: string | null): Promise<void>;
@@ -85,6 +88,7 @@ export interface ControlStore {
   refreshSettings(): Promise<void>;
   refreshUis(): Promise<void>;
   refreshMountSources(): Promise<void>;
+  refreshGithubSources(): Promise<void>;
   setNotice(message: string | null): void;
   selectMenu(menu: string): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;

@@ -7,9 +7,16 @@ import { Button } from "@src/components/ui/button";
 import PageShell from "@src/components/common/PageShell.vue";
 import WorkshopPublishPluginPanel from "@src/control/components/WorkshopPublishPluginPanel.vue";
 import WorkshopPublishSourcePanel from "@src/control/components/WorkshopPublishSourcePanel.vue";
+import { useControlStore } from "@src/control/context";
 
 const { t } = useI18n();
+const store = useControlStore();
 const activeTab = ref<"plugin" | "source">("plugin");
+
+// 候选为空时的「开发一个插件」入口：跳转到插件开发占位页。
+function openDevelop(): void {
+  store.selectMenu("develop");
+}
 </script>
 
 <template>
@@ -38,7 +45,11 @@ const activeTab = ref<"plugin" | "source">("plugin");
         {{ t("workshopPublish.tabCreateSource") }}
       </Button>
     </div>
-    <WorkshopPublishPluginPanel v-if="activeTab === 'plugin'" @go-source="activeTab = 'source'" />
+    <WorkshopPublishPluginPanel
+      v-if="activeTab === 'plugin'"
+      @go-source="activeTab = 'source'"
+      @go-develop="openDevelop"
+    />
     <WorkshopPublishSourcePanel v-else @go-publish="activeTab = 'plugin'" />
   </PageShell>
 </template>

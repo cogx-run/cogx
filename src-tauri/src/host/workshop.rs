@@ -6,7 +6,13 @@ use std::time::Duration;
 use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::OkResult;
-use cogx_core::contract::PluginScopedParams;
+use cogx_core::contract::WorkshopGithubEntryView;
+use cogx_core::contract::WorkshopGithubSourceDetailParams;
+use cogx_core::contract::WorkshopGithubSourceDetailResult;
+use cogx_core::contract::WorkshopGithubSourceListResult;
+use cogx_core::contract::WorkshopGithubSourceView;
+use cogx_core::contract::WorkshopGithubSourcesParams;
+use cogx_core::contract::WorkshopOpenPluginCodeDirParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
@@ -117,13 +123,9 @@ async fn asset_reachable(url: &str) -> bool {
 /// 列出工坊已添加源与当前工作区可发布的插件候选。
 pub(super) async fn handle_workshop_publish_view(
     state: &Arc<ServerState>,
-    parsed: WorkshopPublishViewParams,
+    _parsed: WorkshopPublishViewParams,
 ) -> anyhow::Result<Value> {
-    let workspace_id = parsed.workspace_id;
-    let view = state
-        .core
-        .call(move |core| core.publish_view(&workspace_id))
-        .await??;
+    let view = state.core.call(|core| core.publish_view()).await??;
     result_value(view)
 }
 
@@ -271,7 +273,7 @@ pub(super) async fn handle_workshop_publish_prepare(
     let source_id = parsed.source_id;
     let result = state
         .core
-        .call(move |core| core.prepare_publish(&workspace_id, &plugin_id, &source_id, &raw))
+        .call(move |core| core.prepare_publish(workspace_id.as_ref(), &plugin_id, &source_id, &raw))
         .await??;
     state.logger().log_system(
         "info",
@@ -381,14 +383,89 @@ pub(super) async fn handle_workshop_open_publish_dir(
 /// 在系统文件管理器中打开发布候选插件的代码目录（支持工作区私有插件与挂载源插件）。
 pub(super) async fn handle_workshop_open_plugin_code_dir(
     state: &Arc<ServerState>,
-    parsed: PluginScopedParams,
+    parsed: WorkshopOpenPluginCodeDirParams,
 ) -> anyhow::Result<Value> {
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
     let directory = state
         .core
-        .call(move |core| core.publish_plugin_code_directory(&workspace_id, &plugin_id))
+        .call(move |core| core.publish_plugin_code_directory(workspace_id.as_ref(), &plugin_id))
         .await??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
     result_value(OkResult { ok: true })
+}
+
+/// 列出已登记的 GitHub 源，供工坊侧栏与 GitHub 源页展示。
+pub(super) async fn handle_workshop_github_sources(
+    state: &Arc<ServerState>,
+    _parsed: WorkshopGithubSourcesParams,
+) -> anyhow::Result<Value> {
+    let items = state
+        .core
+        .call(|core| Ok::<_, anyhow::Error>(core.github_sources_view()))
+        .await??;
+    result_value(WorkshopGithubSourceListResult { items })
+}
+
+/// 读取 GitHub 源最新远程清单，作为源详情页展示并刷新本地快照。
+pub(super) async fn handle_workshop_github_source_detail(
+    state: &Arc<ServerState>,
+    parsed: WorkshopGithubSourceDetailParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id;
+    let record = {
+        let lookup = source_id.clone();
+        state
+            .core
+            .call(move |core| {
+                core.mount_sources()
+                    .github_source(&lookup)
+                    .ok_or_else(|| CogxError::not_found("github source not found"))
+            })
+            .await??
+    };
+    let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
+        let url = manifest_url(&record.repo);
+        return Err(CogxError::not_found(format!(
+            "未找到 {url}（HTTP 404）：请确认已提交 cogx-source.json 到仓库默认分支"
+        ))
+        .into());
+    };
+    let manifest = parse_manifest_with_source(&raw, &record.repo)?;
+    let source_for_register = source_id.clone();
+    let repo_for_register = record.repo.clone();
+    let manifest_for_register = manifest.clone();
+    state
+        .core
+        .call(move |core| {
+            core.register_github_source(
+                &source_for_register,
+                &repo_for_register,
+                &manifest_for_register,
+            )
+        })
+        .await??;
+    let entries: Vec<WorkshopGithubEntryView> = manifest
+        .list
+        .iter()
+        .map(|entry| WorkshopGithubEntryView {
+            kind: entry.kind.clone(),
+            id: entry.id.clone(),
+            title: entry.title.clone(),
+            description: entry.description.clone(),
+            version: entry.version.clone(),
+            url: entry.url.clone(),
+            sha256: entry.sha256.clone(),
+        })
+        .collect();
+    let source = WorkshopGithubSourceView {
+        source_id,
+        title: manifest.title.clone(),
+        description: manifest.description.clone(),
+        author: manifest.author.clone(),
+        repo: record.repo,
+        entry_count: entries.len() as u64,
+        updated_at: manifest.updated_at.clone(),
+    };
+    result_value(WorkshopGithubSourceDetailResult { source, entries })
 }

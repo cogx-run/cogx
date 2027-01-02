@@ -9,6 +9,7 @@ import type { RunningPluginView } from "@cogx/shared/types/RunningPluginView";
 import type { ThemePreviewView } from "@cogx/shared/types/ThemePreviewView";
 import type { ThemeView } from "@cogx/shared/types/ThemeView";
 import type { UiView } from "@cogx/shared/types/UiView";
+import type { WorkshopGithubSourceView } from "@cogx/shared/types/WorkshopGithubSourceView";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import type { HostClient } from "@cogx/ui-api";
 import { errorMessage } from "@cogx/ui-api";
@@ -33,6 +34,7 @@ export interface StoreSliceState {
   settings: Ref<GlobalSettings | null>;
   uis: Ref<UiView[]>;
   mountSources: Ref<MountSourceView[]>;
+  githubSources: Ref<WorkshopGithubSourceView[]>;
 }
 
 /// 分片刷新依赖的仓库回调：错误提示与工作区切换后的上下文同步。
@@ -193,6 +195,15 @@ export function createStoreSlices(
     }
   }
 
+  async function fetchGithubSources(): Promise<void> {
+    try {
+      const result = await api.workshop.github_sources({});
+      state.githubSources.value = result.items;
+    } catch (error) {
+      hooks.setNotice(errorMessage(error));
+    }
+  }
+
   const sliceRunners: Record<SliceKey, () => Promise<void>> = {
     workspaces: createSliceRunner(fetchWorkspaces),
     plugins: createSliceRunner(fetchPlugins),
@@ -205,6 +216,7 @@ export function createStoreSlices(
     settings: createSliceRunner(fetchSettings),
     uis: createSliceRunner(fetchUis),
     mountSources: createSliceRunner(fetchMountSources),
+    githubSources: createSliceRunner(fetchGithubSources),
   };
 
   function requestSlice(key: SliceKey): Promise<void> {
@@ -256,6 +268,7 @@ export function createStoreSlices(
       requestSlice("uis"),
       requestSlice("globalThemes"),
       requestSlice("mountSources"),
+      requestSlice("githubSources"),
     ]);
     if (hooks.isWorkspaceDomain() && state.selectedWorkspaceId.value !== null) {
       await refreshWorkspaceData();

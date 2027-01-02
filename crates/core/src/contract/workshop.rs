@@ -74,6 +74,8 @@ pub struct WorkshopPublishProblem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishCandidate {
+    /// 插件所在工作区短 ID；仅工作区私有插件有值，挂载源插件为空。
+    pub workspace_id: Option<WorkspaceId>,
     /// 插件标识（开发源命名空间）。
     pub plugin_id: PluginId,
     /// 插件名。
@@ -116,13 +118,10 @@ pub struct WorkshopPublishViewResult {
     pub candidates: Vec<WorkshopPublishCandidate>,
 }
 
-/// `workshop.publish_view` 请求。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// `workshop.publish_view` 请求：不绑定工作区，返回所有工作区私有插件与挂载源插件候选。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct WorkshopPublishViewParams {
-    /// 目标工作区短 ID。
-    pub workspace_id: WorkspaceId,
-}
+pub struct WorkshopPublishViewParams {}
 
 /// `workshop.source_prepare` 请求：生成建源指引用的 cogx-source.json 内容。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
@@ -195,8 +194,9 @@ pub struct WorkshopSourceTestResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishPrepareParams {
-    /// 工作区短 ID。
-    pub workspace_id: WorkspaceId,
+    /// 工作区短 ID；仅工作区私有插件需要，挂载源插件为空。
+    #[serde(default)]
+    pub workspace_id: Option<WorkspaceId>,
     /// 要发布的插件标识。
     pub plugin_id: PluginId,
     /// 发布目标 GitHub 源标识。
@@ -279,4 +279,86 @@ pub struct WorkshopOpenPublishDirParams {
     pub source_id: SourceId,
     /// 插件标识。
     pub plugin_id: PluginId,
+}
+
+/// `workshop.open_plugin_code_dir` 请求：打开候选插件的代码目录。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopOpenPluginCodeDirParams {
+    /// 工作区短 ID；仅工作区私有插件需要，挂载源插件为空。
+    #[serde(default)]
+    pub workspace_id: Option<WorkspaceId>,
+    /// 插件标识。
+    pub plugin_id: PluginId,
+}
+
+/// 已登记 GitHub 源的列表视图。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubSourceView {
+    /// 来源标识 `github-<32hex>`。
+    pub source_id: SourceId,
+    /// 源展示名称。
+    pub title: String,
+    /// 源简介。
+    pub description: String,
+    /// 源作者。
+    pub author: String,
+    /// 仓库 `owner/repo`。
+    pub repo: String,
+    /// 最近一次快照的条目数量。
+    pub entry_count: u64,
+    /// 清单里的更新时间。
+    pub updated_at: Option<String>,
+}
+
+/// `workshop.github_sources` 请求。
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubSourcesParams {}
+
+/// `workshop.github_sources` 响应：已登记 GitHub 源列表。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubSourceListResult {
+    /// 已登记 GitHub 源。
+    pub items: Vec<WorkshopGithubSourceView>,
+}
+
+/// `workshop.github_source_detail` 请求。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubSourceDetailParams {
+    /// 来源标识。
+    pub source_id: SourceId,
+}
+
+/// GitHub 源清单条目的展示视图。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubEntryView {
+    /// 内容类型：`plugin` / `theme` / `ui`。
+    pub kind: String,
+    /// 内容名。
+    pub id: PluginName,
+    /// 展示标题。
+    pub title: String,
+    /// 简介。
+    pub description: String,
+    /// 版本。
+    pub version: String,
+    /// 包地址。
+    pub url: String,
+    /// sha256。
+    pub sha256: String,
+}
+
+/// `workshop.github_source_detail` 响应：源基本信息和最新远程清单条目。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopGithubSourceDetailResult {
+    /// 源基本信息。
+    pub source: WorkshopGithubSourceView,
+    /// 最新清单条目列表。
+    pub entries: Vec<WorkshopGithubEntryView>,
 }
