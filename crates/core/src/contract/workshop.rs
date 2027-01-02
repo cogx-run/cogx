@@ -270,40 +270,6 @@ pub struct WorkshopPublishAssetCheckResult {
     pub reachable: bool,
 }
 
-/// `workshop.publish_verify` 请求：验证发布是否成功。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct WorkshopPublishVerifyParams {
-    /// 目标源标识。
-    pub source_id: SourceId,
-    /// 插件标识。
-    pub plugin_id: PluginId,
-    /// 预期版本。
-    pub version: String,
-    /// 预期 sha256。
-    pub sha256: String,
-}
-
-/// `workshop.publish_verify` 响应。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct WorkshopPublishVerifyResult {
-    /// 来源标识。
-    pub source_id: SourceId,
-    /// 清单中是否存在该插件条目。
-    pub entry_found: bool,
-    /// 版本是否一致。
-    pub version_matches: bool,
-    /// sha256 是否一致。
-    pub sha256_matches: bool,
-    /// Release 资产地址是否可访问。
-    pub asset_reachable: bool,
-    /// 清单中的版本。
-    pub entry_version: Option<String>,
-    /// 清单中的 sha256。
-    pub entry_sha256: Option<String>,
-}
-
 /// `workshop.open_publish_dir` 请求：打开该发布源共用的插件包暂存目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -426,7 +392,7 @@ pub struct WorkshopSourceRepoCheckResult {
     pub source_json: Option<String>,
 }
 
-/// `workshop.install_plugin` 请求：从已登记 GitHub 源安装插件并添加到工作区。
+/// `workshop.install_plugin` 请求：从已登记 GitHub 源安装或更新插件并添加到工作区。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopInstallPluginParams {
@@ -436,4 +402,60 @@ pub struct WorkshopInstallPluginParams {
     pub source_id: SourceId,
     /// 源清单里的插件名。
     pub plugin_name: PluginName,
+}
+
+/// `workshop.check_updates` 请求：检查工作区已安装 GitHub 源插件是否有新版本。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopCheckUpdatesParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+}
+
+/// 可更新的 GitHub 源插件条目。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPluginUpdateView {
+    /// 来源标识。
+    pub source_id: SourceId,
+    /// 源展示名称。
+    pub source_title: String,
+    /// 插件标识。
+    pub plugin_id: PluginId,
+    /// 插件名。
+    pub plugin_name: PluginName,
+    /// 插件展示标题。
+    pub title: String,
+    /// 本机已安装版本。
+    pub installed_version: String,
+    /// 源清单最新版本。
+    pub latest_version: String,
+    /// 最新版本简介。
+    pub description: String,
+    /// 最新版本关键词。
+    pub keywords: Vec<String>,
+}
+
+/// 单个 GitHub 源在检查更新时的清单刷新状态。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopSourceRefreshView {
+    /// 来源标识。
+    pub source_id: SourceId,
+    /// 源展示名称。
+    pub title: String,
+    /// 远程清单是否成功拉取并刷新快照。
+    pub ok: bool,
+    /// 失败原因；成功时为空。
+    pub error: Option<String>,
+}
+
+/// `workshop.check_updates` 响应：可更新插件列表与各源刷新状态。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopCheckUpdatesResult {
+    /// 有新版本可更新的已安装插件。
+    pub items: Vec<WorkshopPluginUpdateView>,
+    /// 各 GitHub 源清单刷新状态。
+    pub sources: Vec<WorkshopSourceRefreshView>,
 }

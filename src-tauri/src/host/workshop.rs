@@ -1,5 +1,6 @@
-// 工坊发布宿主 API：拉取 GitHub 原始清单、生成建源内容、测试建源、打包发布与发布验证。
+// 工坊发布宿主 API：拉取 GitHub 原始清单、生成建源内容、测试建源、打包发布与源插件安装升级。
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,6 +9,8 @@ use cogx_core::contract::ErrorCode;
 use cogx_core::contract::NoParams;
 use cogx_core::contract::OkResult;
 use cogx_core::contract::RemovedResult;
+use cogx_core::contract::WorkshopCheckUpdatesParams;
+use cogx_core::contract::WorkshopCheckUpdatesResult;
 use cogx_core::contract::WorkshopGithubEntryView;
 use cogx_core::contract::WorkshopGithubSourceDetailResult;
 use cogx_core::contract::WorkshopGithubSourceIdParams;
@@ -17,16 +20,18 @@ use cogx_core::contract::WorkshopInstallPluginParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPluginIconResult;
 use cogx_core::contract::WorkshopPluginTargetParams;
+use cogx_core::contract::WorkshopPluginUpdateView;
 use cogx_core::contract::WorkshopPublishAssetCheckParams;
 use cogx_core::contract::WorkshopPublishAssetCheckResult;
 use cogx_core::contract::WorkshopPublishManifestParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
-use cogx_core::contract::WorkshopPublishVerifyParams;
 use cogx_core::contract::WorkshopSourcePrepareParams;
+use cogx_core::contract::WorkshopSourceRefreshView;
 use cogx_core::contract::WorkshopSourceRepoCheckResult;
 use cogx_core::contract::WorkshopSourceRepoParams;
 use cogx_core::github_source_id_for_repo;
 use cogx_core::source_manifest::SourceManifest;
+use cogx_core::source_manifest::compare_semver;
 use serde_json::Value;
 
 use super::result_value;
@@ -479,71 +484,6 @@ pub(super) async fn handle_workshop_publish_manifest(
     result_value(result)
 }
 
-/// 验证发布：重新拉取清单核对条目，并检查 Release 资产是否可访问；同时刷新来源快照。
-pub(super) async fn handle_workshop_publish_verify(
-    state: &Arc<ServerState>,
-    parsed: WorkshopPublishVerifyParams,
-) -> anyhow::Result<Value> {
-    let source_id = parsed.source_id.clone();
-    let record = state
-        .core
-        .call(move |core| {
-            core.mount_sources()
-                .github_source(&source_id)
-                .ok_or_else(|| CogxError::not_found("github source not found"))
-        })
-        .await??;
-    let raw = fetch_manifest_required(
-        &record.repo,
-        "请确认已提交最新 cogx-source.json 到仓库默认分支",
-    )
-    .await?;
-    let manifest = parse_manifest_with_source(&raw, &record.repo)?;
-    let plugin_name = parsed.plugin_id.plugin_name()?;
-    let entry = manifest.find_plugin(&plugin_name);
-    let reachable = match entry {
-        Some(item) => asset_reachable(&item.url).await,
-        None => false,
-    };
-    let result = cogx_core::publish::verify_manifest_entry(
-        &parsed.source_id,
-        &manifest,
-        &plugin_name,
-        &parsed.version,
-        &parsed.sha256,
-        reachable,
-    );
-    let source_id_for_refresh = parsed.source_id.clone();
-    let repo = record.repo.clone();
-    let manifest_for_refresh = manifest;
-    state
-        .core
-        .call(move |core| {
-            core.register_github_source(&source_id_for_refresh, &repo, &manifest_for_refresh)
-        })
-        .await??;
-    state.logger().log_system(
-        "info",
-        None,
-        None,
-        "workshop.publish",
-        "VERIFIED",
-        Some(
-            format!(
-                "source={} plugin={} entry_found={} version_matches={} sha256_matches={} asset_reachable={}",
-                result.source_id.as_str(),
-                parsed.plugin_id.as_str(),
-                result.entry_found,
-                result.version_matches,
-                result.sha256_matches,
-                result.asset_reachable
-            )
-            .as_str(),
-        ),
-    );
-    result_value(result)
-}
-
 /// 在系统文件管理器中打开发布暂存目录。
 pub(super) async fn handle_workshop_open_publish_dir(
     state: &Arc<ServerState>,
@@ -768,6 +708,170 @@ pub(super) async fn handle_workshop_install_plugin(
         })
         .await??;
     result_value(view)
+}
+
+/// 刷新全部已登记 GitHub 源清单并检查工作区已安装源插件是否有新版本。
+pub(super) async fn handle_workshop_check_updates(
+    state: &Arc<ServerState>,
+    parsed: WorkshopCheckUpdatesParams,
+) -> anyhow::Result<Value> {
+    let sources = state
+        .core
+        .call(|core| Ok::<_, anyhow::Error>(core.mount_sources().github_sources()))
+        .await??;
+    let mut statuses: Vec<WorkshopSourceRefreshView> = Vec::new();
+    for (source_id, record) in sources {
+        let fallback_title = if record.title.trim().is_empty() {
+            record.repo.clone()
+        } else {
+            record.title.trim().to_string()
+        };
+        let raw = match fetch_manifest_raw(&record.repo).await {
+            Ok(Some(value)) => value,
+            Ok(None) => {
+                statuses.push(WorkshopSourceRefreshView {
+                    source_id,
+                    title: fallback_title,
+                    ok: false,
+                    error: Some(format!(
+                        "未找到 cogx-source.json：{}",
+                        manifest_url(&record.repo)
+                    )),
+                });
+                continue;
+            }
+            Err(error) => {
+                statuses.push(WorkshopSourceRefreshView {
+                    source_id,
+                    title: fallback_title,
+                    ok: false,
+                    error: Some(error.to_string()),
+                });
+                continue;
+            }
+        };
+        let manifest = match parse_manifest_with_source(&raw, &record.repo) {
+            Ok(value) => value,
+            Err(error) => {
+                statuses.push(WorkshopSourceRefreshView {
+                    source_id,
+                    title: fallback_title,
+                    ok: false,
+                    error: Some(error.to_string()),
+                });
+                continue;
+            }
+        };
+        let source_for_register = source_id.clone();
+        let repo_for_register = record.repo.clone();
+        let manifest_for_register = manifest.clone();
+        let registered = state
+            .core
+            .call(move |core| {
+                core.register_github_source(
+                    &source_for_register,
+                    &repo_for_register,
+                    &manifest_for_register,
+                )
+            })
+            .await;
+        let (ok, title, error) = match registered {
+            Ok(Ok(result)) => (true, result.title, None),
+            Ok(Err(value)) => (false, fallback_title, Some(value.to_string())),
+            Err(value) => (false, fallback_title, Some(value.to_string())),
+        };
+        statuses.push(WorkshopSourceRefreshView {
+            source_id,
+            title,
+            ok,
+            error,
+        });
+    }
+
+    let workspace_id = parsed.workspace_id;
+    let items = state
+        .core
+        .call(move |core| {
+            let plugins = core.list_plugins(&workspace_id)?;
+            let mut updates: Vec<WorkshopPluginUpdateView> = Vec::new();
+            for plugin in plugins {
+                if !plugin.installed || !plugin.source.is_github() {
+                    continue;
+                }
+                let Some(record) = core.mount_sources().github_source(&plugin.source) else {
+                    continue;
+                };
+                let plugin_name_text = plugin.plugin_name.as_str();
+                let Some(entry) = record
+                    .entries
+                    .iter()
+                    .find(|item| item.kind == "plugin" && item.id == plugin_name_text)
+                else {
+                    continue;
+                };
+                let installed_version = plugin
+                    .meta
+                    .as_ref()
+                    .map(|meta| meta.version.clone())
+                    .unwrap_or_default();
+                if !matches!(
+                    compare_semver(&entry.version, &installed_version),
+                    Some(Ordering::Greater)
+                ) {
+                    continue;
+                }
+                let title = match &plugin.meta {
+                    Some(meta) if !meta.title.trim().is_empty() => meta.title.clone(),
+                    _ if !entry.title.trim().is_empty() => entry.title.clone(),
+                    _ => plugin_name_text.to_string(),
+                };
+                let description = match &plugin.meta {
+                    Some(meta) if !meta.description.is_empty() => meta.description.clone(),
+                    _ => entry.description.clone(),
+                };
+                let keywords = match &plugin.meta {
+                    Some(meta) if !meta.keywords.is_empty() => meta.keywords.clone(),
+                    _ => entry.keywords.clone(),
+                };
+                let source_title = if record.title.trim().is_empty() {
+                    record.repo.clone()
+                } else {
+                    record.title.trim().to_string()
+                };
+                updates.push(WorkshopPluginUpdateView {
+                    source_id: plugin.source.clone(),
+                    source_title,
+                    plugin_id: plugin.plugin_id.clone(),
+                    plugin_name: plugin.plugin_name.clone(),
+                    title,
+                    installed_version,
+                    latest_version: entry.version.clone(),
+                    description,
+                    keywords,
+                });
+            }
+            Ok::<_, anyhow::Error>(updates)
+        })
+        .await??;
+    result_value(WorkshopCheckUpdatesResult {
+        items,
+        sources: statuses,
+    })
+}
+
+/// 卸载已安装的 GitHub 源插件：删除本机源缓存代码与工作区登记，保留数据、配置与授权。
+pub(super) async fn handle_workshop_uninstall_plugin(
+    state: &Arc<ServerState>,
+    parsed: WorkshopInstallPluginParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let source_id = parsed.source_id;
+    let plugin_name = parsed.plugin_name;
+    let removed = state
+        .core
+        .call(move |core| core.uninstall_github_plugin(&workspace_id, &source_id, &plugin_name))
+        .await??;
+    result_value(RemovedResult { removed })
 }
 
 /// 读取 GitHub 源最新远程清单，作为源详情页展示并刷新本地快照。

@@ -284,9 +284,6 @@ async fn dispatch_host_request(
         HostRequest::WorkshopPublishManifest(parsed) => {
             workshop::handle_workshop_publish_manifest(state, parsed).await
         }
-        HostRequest::WorkshopPublishVerify(parsed) => {
-            workshop::handle_workshop_publish_verify(state, parsed).await
-        }
         HostRequest::WorkshopOpenPublishDir(parsed) => {
             workshop::handle_workshop_open_publish_dir(state, parsed).await
         }
@@ -316,6 +313,12 @@ async fn dispatch_host_request(
         }
         HostRequest::WorkshopInstallPlugin(parsed) => {
             workshop::handle_workshop_install_plugin(state, parsed).await
+        }
+        HostRequest::WorkshopUninstallPlugin(parsed) => {
+            workshop::handle_workshop_uninstall_plugin(state, parsed).await
+        }
+        HostRequest::WorkshopCheckUpdates(parsed) => {
+            workshop::handle_workshop_check_updates(state, parsed).await
         }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,

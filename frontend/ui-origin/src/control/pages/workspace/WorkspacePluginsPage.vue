@@ -7,6 +7,7 @@ import type { DetailOpenParams } from "@cogx/shared/types/DetailOpenParams";
 import type { PluginCategoryCounts } from "@cogx/shared/types/PluginCategoryCounts";
 import type { PluginUsageView } from "@cogx/shared/types/PluginUsageView";
 import type { PluginView } from "@cogx/shared/types/PluginView";
+import type { WorkshopPluginUpdateView } from "@cogx/shared/types/WorkshopPluginUpdateView";
 import type { EnabledFilter, PluginRelationMaps, PluginViewModel } from "@src/ui/plugin-model";
 import { buildPluginModel, loadPluginRelationMaps } from "@src/ui/plugin-model";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
@@ -71,7 +72,10 @@ let refreshToken = 0;
 const pendingAction = ref<{ pluginId: string; action: string } | null>(null);
 const cloneWithData = ref(false);
 const pendingDelete = ref<PluginViewModel | null>(null);
+const pendingUninstall = ref<PluginViewModel | null>(null);
 const pendingClone = ref<PluginViewModel | null>(null);
+const updatesByPluginId = ref<Record<string, WorkshopPluginUpdateView>>({});
+const checkingUpdates = ref(false);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const hasActiveFilter = computed(
@@ -222,11 +226,50 @@ const { setNotice, busy, run } = usePageNotice(async () => {
   await refresh(true, false);
 });
 
+// 刷新 GitHub 源清单并检查已安装源插件是否有新版本；手动点击时失败给出提示。
+async function checkUpdates(refreshAfter = false, notifyFailure = false): Promise<void> {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null || checkingUpdates.value) {
+    return;
+  }
+  checkingUpdates.value = true;
+  try {
+    const result = await api.workshop.check_updates({ workspace_id: workspaceId });
+    if (selectedWorkspaceId.value !== workspaceId) {
+      return;
+    }
+    const next: Record<string, WorkshopPluginUpdateView> = {};
+    for (const item of result.items) {
+      next[item.plugin_id] = item;
+    }
+    updatesByPluginId.value = next;
+    const failed = result.sources.filter((item) => !item.ok);
+    if (notifyFailure && result.sources.length > 0 && failed.length === result.sources.length) {
+      showToast(
+        t("workspacePlugins.updateCheckFailed", { message: failed[0]?.error ?? "" }),
+        "error",
+      );
+    }
+    if (refreshAfter) {
+      await refresh(true, false);
+    }
+  } catch (error) {
+    if (notifyFailure) {
+      setNotice(errorMessage(error));
+    }
+  } finally {
+    checkingUpdates.value = false;
+  }
+}
+
 useActivePage({
   domain: "workspace",
   menu: "plugins",
   refresh: () => refresh(true, false),
   pushEvents: ["plugin.changed", "permission.changed"],
+  onActivate: () => {
+    void checkUpdates();
+  },
   onPush: () => {
     const workspaceId = selectedWorkspaceId.value;
     if (workspaceId !== null) {
@@ -260,6 +303,8 @@ watch(selectedWorkspaceId, () => {
   usageWorkspaceId = null;
   relationMaps.value = { instances: new Map(), permissions: new Map() };
   relationsWorkspaceId = null;
+  updatesByPluginId.value = {};
+  pendingUninstall.value = null;
   rawPlugins.value = [];
   void refresh(true, true);
 });
@@ -301,6 +346,52 @@ function installPlugin(plugin: PluginViewModel): void {
       plugin_name: plugin.plugin_name,
     });
     showToast(t("workspacePlugins.installSuccess", { title: plugin.title }), "success");
+  });
+}
+
+// 更新已安装的 Github 源插件：走同一安装接口，后端保留登记状态与数据并备份旧代码。
+function updatePlugin(plugin: PluginViewModel): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void runPluginAction(plugin, "update", async () => {
+    const view = await api.workshop.install_plugin({
+      workspace_id: workspaceId,
+      source_id: plugin.source,
+      plugin_name: plugin.plugin_name,
+    });
+    const next = { ...updatesByPluginId.value };
+    delete next[plugin.plugin_id];
+    updatesByPluginId.value = next;
+    showToast(
+      t("workspacePlugins.updateSuccess", { version: view.meta?.version ?? "" }),
+      "success",
+    );
+  });
+}
+
+function askUninstall(plugin: PluginViewModel): void {
+  pendingUninstall.value = plugin;
+}
+
+function confirmUninstallPlugin(): void {
+  const plugin = pendingUninstall.value;
+  const workspaceId = selectedWorkspaceId.value;
+  pendingUninstall.value = null;
+  if (plugin === null || workspaceId === null) {
+    return;
+  }
+  void runPluginAction(plugin, "uninstall", async () => {
+    await api.workshop.uninstall_plugin({
+      workspace_id: workspaceId,
+      source_id: plugin.source,
+      plugin_name: plugin.plugin_name,
+    });
+    const next = { ...updatesByPluginId.value };
+    delete next[plugin.plugin_id];
+    updatesByPluginId.value = next;
+    showToast(t("workspacePlugins.uninstallSuccess", { title: plugin.title }), "success");
   });
 }
 
@@ -483,6 +574,14 @@ watch(
     <template #actions>
       <Button
         variant="outline"
+        bem="cogx-page-workspace-plugins__check-updates-button"
+        :loading="checkingUpdates"
+        @click="checkUpdates(true, true)"
+      >
+        {{ t("workspacePlugins.checkUpdates") }}
+      </Button>
+      <Button
+        variant="outline"
         bem="cogx-page-workspace-plugins__refresh-button"
         :loading="loading"
         @click="refreshWithUsage"
@@ -562,12 +661,15 @@ watch(
         :key="plugin.plugin_id"
         :plugin="plugin"
         :busy="busy"
+        :update="updatesByPluginId[plugin.plugin_id] ?? null"
         :pending-action="
           pendingAction !== null && pendingAction.pluginId === plugin.plugin_id
             ? pendingAction.action
             : ''
         "
         @install="installPlugin(plugin)"
+        @update="updatePlugin(plugin)"
+        @uninstall="askUninstall(plugin)"
         @toggle-added="setAdded(plugin)"
         @set-enabled="setEnabled(plugin, $event)"
         @open="open(plugin)"
@@ -588,6 +690,26 @@ watch(
         {{ t("workspacePlugins.loadMore") }}
       </Button>
     </div>
+    <ConfirmDialog
+      :open="pendingUninstall !== null"
+      :title="t('workspacePlugins.uninstallTitle')"
+      :description="
+        pendingUninstall !== null
+          ? t('workspacePlugins.uninstallConfirm', { title: pendingUninstall.title })
+          : ''
+      "
+      :confirm-text="t('workspacePlugins.uninstallAction')"
+      :cancel-text="t('common.cancel')"
+      destructive
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            pendingUninstall = null;
+          }
+        }
+      "
+      @confirm="confirmUninstallPlugin"
+    />
     <ConfirmDialog
       :open="pendingDelete !== null"
       :title="t('workspacePlugins.delete')"

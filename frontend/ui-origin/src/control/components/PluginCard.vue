@@ -15,10 +15,13 @@ defineProps<{
   plugin: PluginViewModel;
   busy?: boolean;
   pendingAction?: string;
+  update?: { latest_version: string; installed_version: string } | null;
 }>();
 
 const emit = defineEmits<{
   install: [];
+  update: [];
+  uninstall: [];
   "toggle-added": [];
   "set-enabled": [enabled: boolean];
   open: [];
@@ -40,6 +43,11 @@ function isBuiltIn(plugin: PluginViewModel): boolean {
 // 只有工作区私有插件允许删除与克隆。
 function isPrivate(plugin: PluginViewModel): boolean {
   return plugin.source === "local";
+}
+
+// GitHub 源插件允许卸载本机代码并移除工作区登记。
+function isGithubSource(plugin: PluginViewModel): boolean {
+  return plugin.source.startsWith("github-");
 }
 
 // 来源展示名：挂载源与 Github 源显示登记 title，不显示长 source_id。
@@ -77,6 +85,14 @@ function sourceLabel(plugin: PluginViewModel): string {
               </span>
               <Badge v-if="plugin.running" variant="default">
                 {{ t("workspacePlugins.tagRunning") }}
+              </Badge>
+              <Badge v-if="plugin.installed && update != null" variant="default">
+                {{
+                  t("workspacePlugins.updateAvailableShort", {
+                    current: update.installed_version,
+                    latest: update.latest_version,
+                  })
+                }}
               </Badge>
               <Badge v-if="!plugin.installed && plugin.record !== null" variant="secondary">
                 {{ t("workspacePlugins.tagNoCode") }}
@@ -118,6 +134,16 @@ function sourceLabel(plugin: PluginViewModel): string {
         <div
           class="cogx-plugin-card__actions flex shrink-0 flex-wrap items-center justify-end gap-1.5"
         >
+          <Button
+            v-if="plugin.installed && update != null"
+            size="sm"
+            bem="cogx-plugin-card__update-button"
+            :loading="pendingAction === 'update'"
+            :disabled="busy === true"
+            @click="emit('update')"
+          >
+            {{ t("workspacePlugins.updateAction") }}
+          </Button>
           <Button
             v-if="!plugin.installed && plugin.record === null"
             size="sm"
@@ -230,6 +256,17 @@ function sourceLabel(plugin: PluginViewModel): string {
           @click="emit('delete')"
         >
           {{ t("workspacePlugins.delete") }}
+        </Button>
+        <Button
+          v-if="plugin.installed && isGithubSource(plugin)"
+          variant="destructive"
+          size="sm"
+          bem="cogx-plugin-card__uninstall-button"
+          :loading="pendingAction === 'uninstall'"
+          :disabled="busy === true"
+          @click="emit('uninstall')"
+        >
+          {{ t("workspacePlugins.uninstallAction") }}
         </Button>
       </div>
     </CardContent>

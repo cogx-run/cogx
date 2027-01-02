@@ -9,6 +9,7 @@ use serde::Deserialize;
 use ts_rs::TS;
 
 use crate::contract::shortcut::ShortcutUpdateParams;
+use crate::contract::workshop::WorkshopCheckUpdatesParams;
 use crate::contract::workshop::WorkshopGithubSourceIdParams;
 use crate::contract::workshop::WorkshopInstallPluginParams;
 use crate::contract::workshop::WorkshopOpenPublishDirParams;
@@ -16,7 +17,6 @@ use crate::contract::workshop::WorkshopPluginTargetParams;
 use crate::contract::workshop::WorkshopPublishAssetCheckParams;
 use crate::contract::workshop::WorkshopPublishManifestParams;
 use crate::contract::workshop::WorkshopPublishPrepareParams;
-use crate::contract::workshop::WorkshopPublishVerifyParams;
 use crate::contract::workshop::WorkshopSourcePrepareParams;
 use crate::contract::workshop::WorkshopSourceRepoParams;
 
@@ -222,11 +222,12 @@ host_events! {
     "workshop.source_unregister" => WorkshopSourceUnregister(WorkshopGithubSourceIdParams) -> RemovedResult, Business, "取消登记已登记的 GitHub 源";
     "workshop.open_source_releases" => WorkshopOpenSourceReleases(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库的 Releases 页面";
     "workshop.open_source_repo" => WorkshopOpenSourceRepo(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库主页";
-    "workshop.install_plugin" => WorkshopInstallPlugin(WorkshopInstallPluginParams) -> PluginView, Business, "从已登记 GitHub 源下载安装插件并添加到工作区";
+    "workshop.install_plugin" => WorkshopInstallPlugin(WorkshopInstallPluginParams) -> PluginView, Business, "从已登记 GitHub 源安装或更新插件并添加到工作区";
+    "workshop.uninstall_plugin" => WorkshopUninstallPlugin(WorkshopInstallPluginParams) -> RemovedResult, Business, "卸载已安装的 GitHub 源插件并移除工作区登记";
+    "workshop.check_updates" => WorkshopCheckUpdates(WorkshopCheckUpdatesParams) -> WorkshopCheckUpdatesResult, Business, "刷新 GitHub 源清单并检查已安装插件是否有新版本";
     "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "生成一个或多个插件包并合并本地源清单";
     "workshop.publish_check_asset" => WorkshopPublishCheckAsset(WorkshopPublishAssetCheckParams) -> WorkshopPublishAssetCheckResult, Business, "检测用户填写的插件包下载地址是否可访问";
     "workshop.publish_manifest" => WorkshopPublishManifest(WorkshopPublishManifestParams) -> WorkshopPublishManifestResult, Business, "按最终下载地址刷新本地 cogx-source.json";
-    "workshop.publish_verify" => WorkshopPublishVerify(WorkshopPublishVerifyParams) -> WorkshopPublishVerifyResult, Business, "验证 GitHub 源上的插件发布是否成功";
     "workshop.open_publish_dir" => WorkshopOpenPublishDir(WorkshopOpenPublishDirParams) -> OkResult, Business, "打开发布暂存目录";
     "helper.docs" => HelperDocs(NoParams) -> HelperDocsResult, Business, "读取 AI 助手内置文档";
     "helper.copy_prompt" => HelperCopyPrompt(NoParams) -> HelperCopyResult, Business, "合并 AI 助手文档与工作区路径并复制到剪贴板";
@@ -320,9 +321,10 @@ pub const HOST_AUDIT_EVENTS: &[&str] = &[
     "workshop.source_test",
     "workshop.source_register",
     "workshop.source_unregister",
+    "workshop.install_plugin",
+    "workshop.uninstall_plugin",
     "workshop.publish_prepare",
     "workshop.publish_manifest",
-    "workshop.publish_verify",
     "shortcut.update",
     "shortcut.reset",
     "plugin.update",

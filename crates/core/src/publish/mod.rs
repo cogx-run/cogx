@@ -3,9 +3,6 @@
 //! 文件全部经 `cogx_fs` 落盘；网络拉取由宿主适配层完成后再把文本交给这里校验与合并。
 
 mod candidate;
-mod verify;
-
-pub use verify::verify_manifest_entry;
 
 use std::collections::HashMap;
 use std::path::Path;

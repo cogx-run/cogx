@@ -21,6 +21,7 @@ use crate::plugin::backup::snapshot_source;
 use crate::plugin::backup::validate_backup_name;
 use crate::runtime::state::CoreRuntime;
 use crate::runtime::workspace::WorkspaceRuntime;
+use crate::source_manifest::is_valid_semver;
 use crate::theme::meta::parse_theme_id;
 use crate::theme::meta::parse_theme_meta;
 use crate::theme::validate_theme_id;
@@ -63,10 +64,10 @@ impl CoreRuntime {
                 })?;
                 let plugin_id = PluginId::parse(target_id)?;
                 let source = plugin_id.source()?;
-                if !source.is_local() {
+                if !source.is_local() && !source.is_github() {
                     return Err(CogxError::new(
                         ErrorCode::NotSupported,
-                        "only private plugins have backups",
+                        "only private or github source plugins have backups",
                     )
                     .into());
                 }
@@ -159,10 +160,10 @@ impl CoreRuntime {
         name: &str,
     ) -> anyhow::Result<()> {
         let source = plugin_id.source()?;
-        if !source.is_local() {
+        if !source.is_local() && !source.is_github() {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
-                "only private plugins can restore backups",
+                "only private or github source plugins can restore backups",
             )
             .into());
         }
@@ -189,28 +190,42 @@ impl CoreRuntime {
             return Err(CogxError::not_found(format!("backup not found: {name}")).into());
         }
         runtime.rescan()?;
-        let target_dir = match runtime.scanned_plugin(plugin_id) {
-            Some(scanned) => {
-                if !scanned.directory.starts_with(&runtime.plugins_root) {
-                    return Err(CogxError::new(
-                        ErrorCode::NotSupported,
-                        "plugin source is outside workspace plugins directory",
-                    )
-                    .into());
+        let target_dir = if source.is_local() {
+            match runtime.scanned_plugin(plugin_id) {
+                Some(scanned) => {
+                    if !scanned.directory.starts_with(&runtime.plugins_root) {
+                        return Err(CogxError::new(
+                            ErrorCode::NotSupported,
+                            "plugin source is outside workspace plugins directory",
+                        )
+                        .into());
+                    }
+                    // 回退前先给当前版本留一份快照，避免覆盖现场。
+                    snapshot_source(
+                        &backup_root,
+                        &scanned.directory,
+                        now_unix_ms(),
+                        &scanned.meta.version,
+                    )?;
+                    scanned.directory
                 }
-                // 回退前先给当前版本留一份快照，避免覆盖现场。
-                snapshot_source(
-                    &backup_root,
-                    &scanned.directory,
-                    now_unix_ms(),
-                    &scanned.meta.version,
-                )?;
-                scanned.directory
+                None => runtime.plugins_root.join(plugin_name.as_str()),
             }
-            None => runtime.plugins_root.join(plugin_name.as_str()),
+        } else {
+            let install_root = self.mount_sources().github_plugin_install_root(&source)?;
+            let directory = install_root.join(plugin_name.as_str());
+            if directory.is_dir() {
+                let version = runtime
+                    .scanned_plugin(plugin_id)
+                    .map(|item| item.meta.version)
+                    .filter(|value| is_valid_semver(value))
+                    .unwrap_or_else(|| "unknown".to_string());
+                snapshot_source(&backup_root, &directory, now_unix_ms(), &version)?;
+            }
+            directory
         };
         restore_backup_source(&backup_root, name, &target_dir)?;
-        {
+        if source.is_local() {
             let mut store = lock_recover(&runtime.store);
             if store.entry(plugin_id).is_none() {
                 store.add_to_workspace(SourceId::local(), plugin_name)?;
@@ -313,10 +328,10 @@ impl CoreRuntime {
         older_than_days: Option<u32>,
     ) -> anyhow::Result<BackupCleanupResult> {
         let source = plugin_id.source()?;
-        if !source.is_local() {
+        if !source.is_local() && !source.is_github() {
             return Err(CogxError::new(
                 ErrorCode::NotSupported,
-                "only private plugins have backups",
+                "only private or github source plugins have backups",
             )
             .into());
         }

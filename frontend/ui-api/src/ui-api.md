@@ -653,10 +653,6 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`source_id` 必填；`packages` 每项含 `plugin_id`、可选 `workspace_id` 与用户填写检测通过的 `asset_url`。
   - 返回：`{ source_json, entry_count }`。
   - 行为：校验 `asset_url` 为 https 完整地址，读取已生成的插件包文件重新计算 sha256，合并远程最新 `cogx-source.json` 并按最终下载地址生成清单文本；只返回结果，不在本地写入 `cogx-source.json`。
-- `workshop.publish_verify({ source_id, plugin_id, version, sha256 })`
-  - 入参：四项必填。
-  - 返回：`{ source_id, entry_found, version_matches, sha256_matches, asset_reachable, entry_version, entry_sha256 }`。
-  - 行为：重新拉取远程 `cogx-source.json` 核对单个插件条目版本与 sha256，并检查清单中的资产地址可访问；同时刷新来源快照；批量发布时前端对每个插件包分别调用。
 - `workshop.open_publish_dir({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`{ ok: true }`。
@@ -687,8 +683,16 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 行为：按来源记录的仓库地址拼出 `https://github.com/<owner>/<repo>`，调用系统默认浏览器打开仓库主页。
 - `workshop.install_plugin({ workspace_id, source_id, plugin_name })`
   - 入参：`workspace_id`、`source_id`（必须是已登记的 GitHub 源）与 `plugin_name`（源清单条目 `id`）必填。
-  - 返回：安装后的 `PluginView`。
-  - 行为：拉取源清单找到对应插件条目，下载 zip（相对地址按 `raw.githubusercontent.com/<repo>/HEAD/<path>` 解析），校验 sha256 后解压到全局插件源缓存 `~/.cogx_global/cache/plugin_sources/<source_id>/<plugin_name>/`，重扫工作区运行时并写入已添加、已启用的登记记录，推送插件变更与日志；条目不存在返回 `NOT_FOUND`，下载或校验失败返回对应错误。
+  - 返回：安装或更新后的 `PluginView`。
+  - 行为：拉取源清单找到对应插件条目，下载 zip（相对地址按 `raw.githubusercontent.com/<repo>/HEAD/<path>` 解析），校验 sha256 后解压到全局插件源缓存 `~/.cogx_global/cache/plugin_sources/<source_id>/<plugin_name>/`。未安装时自动写入已添加、已启用的登记记录；已安装时按更新处理：校验新版本不低于当前版本，先终止运行实例并把旧代码快照到工作区 `backups/plugins/<plugin_id>/`，替换目录后保留原有登记状态与插件数据、配置、授权。替换后重扫工作区运行时、推送插件变更与日志；条目不存在返回 `NOT_FOUND`，下载或校验失败返回对应错误。
+- `workshop.uninstall_plugin({ workspace_id, source_id, plugin_name })`
+  - 入参：同 `workshop.install_plugin`。
+  - 返回：`{ removed: boolean }`。
+  - 行为：终止该插件运行实例并清理壁纸槽位，删除全局源缓存代码目录与工作区登记记录，保留插件数据、配置与授权；之后插件在列表中回到未安装状态，可重新安装。
+- `workshop.check_updates({ workspace_id })`
+  - 入参：`workspace_id` 必填。
+  - 返回：`{ items: WorkshopPluginUpdateView[], sources: WorkshopSourceRefreshView[] }`；`items` 每项含 `source_id`、`source_title`、`plugin_id`、`plugin_name`、`title`、`installed_version`、`latest_version`、`description` 与 `keywords`；`sources` 每项含来源标识、标题、是否成功与失败原因。
+  - 行为：逐个拉取已登记 GitHub 源的远程 `cogx-source.json` 刷新本地快照，单个源失败不影响其他源；随后对比工作区已安装源插件的本地版本与快照条目版本（按 SemVer 比较），只返回远端版本更高的插件；不自动下载或更新。
 
 ### dialog
 

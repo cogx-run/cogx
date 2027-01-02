@@ -164,16 +164,17 @@ pub use wallpaper::{
     WallpaperTargetKind,
 };
 pub use workshop::{
-    WorkshopGithubEntryView, WorkshopGithubSourceDetailResult, WorkshopGithubSourceIdParams,
-    WorkshopGithubSourceListResult, WorkshopGithubSourceView, WorkshopInstallPluginParams,
-    WorkshopOpenPublishDirParams, WorkshopPluginIconResult, WorkshopPluginTargetParams,
+    WorkshopCheckUpdatesParams, WorkshopCheckUpdatesResult, WorkshopGithubEntryView,
+    WorkshopGithubSourceDetailResult, WorkshopGithubSourceIdParams, WorkshopGithubSourceListResult,
+    WorkshopGithubSourceView, WorkshopInstallPluginParams, WorkshopOpenPublishDirParams,
+    WorkshopPluginIconResult, WorkshopPluginTargetParams, WorkshopPluginUpdateView,
     WorkshopPublishAssetCheckParams, WorkshopPublishAssetCheckResult, WorkshopPublishCandidate,
     WorkshopPublishLineHints, WorkshopPublishManifestPackage, WorkshopPublishManifestParams,
     WorkshopPublishManifestResult, WorkshopPublishPackage, WorkshopPublishPrepareParams,
-    WorkshopPublishPrepareResult, WorkshopPublishProblem, WorkshopPublishVerifyParams,
-    WorkshopPublishVerifyResult, WorkshopPublishViewResult, WorkshopSourceOption,
-    WorkshopSourcePrepareParams, WorkshopSourcePrepareResult, WorkshopSourceRepoCheckResult,
-    WorkshopSourceRepoParams, WorkshopSourceTestResult,
+    WorkshopPublishPrepareResult, WorkshopPublishProblem, WorkshopPublishViewResult,
+    WorkshopSourceOption, WorkshopSourcePrepareParams, WorkshopSourcePrepareResult,
+    WorkshopSourceRefreshView, WorkshopSourceRepoCheckResult, WorkshopSourceRepoParams,
+    WorkshopSourceTestResult,
 };
 pub use workspace::{
     FIXED_PREVIEW_EXTENSIONS, FileOpenPreferences, FileOpenRule, MainWindowState,

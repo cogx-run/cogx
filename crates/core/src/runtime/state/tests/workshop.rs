@@ -1,6 +1,7 @@
 // 工坊发布视图测试：跨工作区与挂载源扫描候选、只返回 GitHub 发布源，并校验来源标题回退。
 
 use super::create_state;
+use crate::contract::BackupKind;
 use crate::contract::PluginId;
 use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
@@ -12,10 +13,20 @@ use std::path::Path;
 
 // 写入一个最小可扫描插件（index.html + #cogx-meta），可选声明图标路径。
 fn write_plugin(directory: &Path, title: &str, icon: Option<&str>) -> anyhow::Result<()> {
+    write_plugin_version(directory, title, "1.2.3", icon)
+}
+
+// 按指定版本写入最小可扫描插件，用于覆盖升级与备份场景。
+fn write_plugin_version(
+    directory: &Path,
+    title: &str,
+    version: &str,
+    icon: Option<&str>,
+) -> anyhow::Result<()> {
     fs::create_dir_all(directory)?;
     let mut meta = serde_json::json!({
         "title": title,
-        "version": "1.2.3",
+        "version": version,
         "description": "desc",
         "author": "mo7"
     });
@@ -271,6 +282,137 @@ fn list_plugins_includes_github_entries_and_install_adds_to_workspace() -> anyho
         remote_after.record.as_ref().map(|entry| entry.enabled),
         Some(true)
     );
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：GitHub 源插件升级保留登记状态与数据、更新前生成备份、可回退旧版本、卸载后回到未安装状态。
+#[test]
+fn github_plugin_update_backup_restore_and_uninstall() -> anyhow::Result<()> {
+    let root = create_temp_root("workshop-github-update")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(&workspace_dir)?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("升级测试"))?;
+    let plugins_root = workspace_dir.join(".cogx").join("plugins").join("alpha");
+    write_plugin_version(&plugins_root, "Alpha", "1.0.0", None)?;
+    let (repo, source_id) = github_source_id_for_repo("mo7/update-test")?;
+    let digest = "0".repeat(64);
+    let raw = serde_json::json!({
+        "schema_version": 1,
+        "title": "升级源",
+        "updated_at": "2027-01-01T00:00:00Z",
+        "list": [{
+            "type": "plugin",
+            "id": "alpha",
+            "title": "Alpha",
+            "description": "远程插件",
+            "version": "1.0.0",
+            "url": "https://example.com/alpha-1.0.0.zip",
+            "sha256": digest,
+            "keywords": ["demo"]
+        }]
+    });
+    let manifest = SourceManifest::parse(&raw.to_string())?;
+    state.register_github_source(&source_id, &repo, &manifest)?;
+    let plugin_name = PluginName::parse("alpha")?;
+    let plugin_id = PluginId::from_parts(&source_id, &plugin_name);
+
+    // 安装 1.0.0 并写入一条数据，验证后续升级与卸载都不动数据。
+    let local = state
+        .publish_view()?
+        .candidates
+        .into_iter()
+        .find(|item| item.plugin_name == plugin_name)
+        .ok_or_else(|| anyhow::anyhow!("missing local candidate"))?;
+    let targets = vec![(local.workspace_id.clone(), local.plugin_id.clone())];
+    let prepared = state.prepare_publish(&source_id, &targets)?;
+    let bytes_100 = fs::read(&prepared.packages[0].zip_path)?;
+    let installed = state.install_github_plugin(
+        &workspace.workspace_id,
+        &source_id,
+        &plugin_name,
+        &bytes_100,
+    )?;
+    assert_eq!(
+        installed.meta.as_ref().map(|meta| meta.version.as_str()),
+        Some("1.0.0")
+    );
+    let storage_marker = workspace_dir
+        .join(".cogx")
+        .join("storage")
+        .join(plugin_id.as_str())
+        .join("marker.txt");
+    fs::create_dir_all(
+        storage_marker
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("no parent"))?,
+    )?;
+    fs::write(&storage_marker, b"keep")?;
+
+    // 本地插件升到 1.1.0 后重新打包，走同一安装入口完成更新。
+    write_plugin_version(&plugins_root, "Alpha", "1.1.0", None)?;
+    let prepared_update = state.prepare_publish(&source_id, &targets)?;
+    let bytes_110 = fs::read(&prepared_update.packages[0].zip_path)?;
+    let updated = state.install_github_plugin(
+        &workspace.workspace_id,
+        &source_id,
+        &plugin_name,
+        &bytes_110,
+    )?;
+    assert_eq!(
+        updated.meta.as_ref().map(|meta| meta.version.as_str()),
+        Some("1.1.0")
+    );
+    assert_eq!(updated.record.as_ref().map(|entry| entry.added), Some(true));
+    assert_eq!(
+        updated.record.as_ref().map(|entry| entry.enabled),
+        Some(true)
+    );
+    assert!(storage_marker.is_file());
+
+    // 不允许用旧版本直接覆盖新版本；旧代码已进入工作区备份并可回退。
+    assert!(
+        state
+            .install_github_plugin(
+                &workspace.workspace_id,
+                &source_id,
+                &plugin_name,
+                &bytes_100,
+            )
+            .is_err()
+    );
+    let backups = state.list_backups(
+        Some(&workspace.workspace_id),
+        Some(BackupKind::Plugin),
+        Some(plugin_id.as_str()),
+    )?;
+    assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0].version, "1.0.0");
+    state.restore_backup(
+        BackupKind::Plugin,
+        Some(&workspace.workspace_id),
+        plugin_id.as_str(),
+        &backups[0].name,
+    )?;
+    let restored = state.plugin_view(&workspace.workspace_id, &plugin_id)?;
+    assert_eq!(
+        restored.meta.as_ref().map(|meta| meta.version.as_str()),
+        Some("1.0.0")
+    );
+
+    // 卸载后源码目录与登记记录移除，插件回到未安装状态，数据保留。
+    assert!(state.uninstall_github_plugin(&workspace.workspace_id, &source_id, &plugin_name)?);
+    let listed = state.list_plugins(&workspace.workspace_id)?;
+    let after = listed
+        .iter()
+        .find(|item| item.plugin_id == plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("missing uninstalled github plugin"))?;
+    assert!(!after.installed);
+    assert!(after.record.is_none());
+    assert!(storage_marker.is_file());
 
     let _ = fs::remove_dir_all(&root);
     Ok(())

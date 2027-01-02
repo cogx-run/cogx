@@ -6,7 +6,6 @@ import { useI18n } from "vue-i18n";
 import { errorDetail } from "@cogx/ui-api";
 import type { WorkshopPublishCandidate } from "@cogx/shared/types/WorkshopPublishCandidate";
 import type { WorkshopPublishPrepareResult } from "@cogx/shared/types/WorkshopPublishPrepareResult";
-import type { WorkshopPublishVerifyResult } from "@cogx/shared/types/WorkshopPublishVerifyResult";
 import type { WorkshopPublishViewResult } from "@cogx/shared/types/WorkshopPublishViewResult";
 import type { WorkshopSourceOption } from "@cogx/shared/types/WorkshopSourceOption";
 import { useControlStore } from "@src/control/context";
@@ -46,9 +45,6 @@ interface PackageState {
   url: string;
   checkState: "idle" | "checking" | "ok" | "failed";
   checkError: string;
-  verifying: boolean;
-  verifyResult: WorkshopPublishVerifyResult | null;
-  verifyError: string;
 }
 
 const { t } = useI18n();
@@ -70,7 +66,6 @@ const checkingAll = ref(false);
 const manifestLoading = ref(false);
 const manifestError = ref("");
 const manifestResult = ref<{ source_json: string; entry_count: number } | null>(null);
-const verifying = ref(false);
 let iconRequestId = 0;
 let manifestRequestId = 0;
 
@@ -147,37 +142,6 @@ const manifestSignature = computed(() => {
   }
   return rows.join("\n");
 });
-const allVerified = computed(
-  () =>
-    packages.value.length > 0 &&
-    packages.value.every((item) => item.verifyResult !== null && verifyPassed(item.verifyResult)),
-);
-
-function verifyPassed(result: WorkshopPublishVerifyResult): boolean {
-  return (
-    result.entry_found && result.version_matches && result.sha256_matches && result.asset_reachable
-  );
-}
-
-// 把验证结果拆成可读的失败原因列表：分别指出清单缺失、版本、sha256 与资产地址问题。
-function verifyFailureReasons(result: WorkshopPublishVerifyResult): string[] {
-  const reasons: string[] = [];
-  if (!result.entry_found) {
-    reasons.push(t("workshopPublish.verifyReasonMissing"));
-  } else {
-    if (!result.version_matches) {
-      reasons.push(t("workshopPublish.verifyReasonVersion"));
-    }
-    if (!result.sha256_matches) {
-      reasons.push(t("workshopPublish.verifyReasonHash"));
-    }
-  }
-  if (!result.asset_reachable) {
-    reasons.push(t("workshopPublish.verifyReasonAsset"));
-  }
-  return reasons;
-}
-
 function isExpanded(candidate: WorkshopPublishCandidate): boolean {
   return expandedKeys.value.includes(candidateKeyOf(candidate));
 }
@@ -364,9 +328,6 @@ async function generate(): Promise<void> {
         url: pkg.asset_url,
         checkState: "idle",
         checkError: "",
-        verifying: false,
-        verifyResult: null,
-        verifyError: "",
       });
     }
     packages.value = nextPackages;
@@ -392,14 +353,10 @@ async function openBatchDir(): Promise<void> {
 function onPackageUrlChange(pkg: PackageState): void {
   pkg.checkState = "idle";
   pkg.checkError = "";
-  pkg.verifyResult = null;
-  pkg.verifyError = "";
 }
 
 async function checkPackage(pkg: PackageState): Promise<void> {
   const url = pkg.url.trim();
-  pkg.verifyResult = null;
-  pkg.verifyError = "";
   if (url.length === 0) {
     pkg.checkState = "failed";
     pkg.checkError = t("workshopPublish.urlRequired");
@@ -467,43 +424,6 @@ async function buildManifest(): Promise<void> {
     if (requestId === manifestRequestId) {
       manifestLoading.value = false;
     }
-  }
-}
-
-async function verifyAll(): Promise<void> {
-  const current = prepared.value;
-  if (current === null || verifying.value) {
-    return;
-  }
-  verifying.value = true;
-  try {
-    for (const pkg of packages.value) {
-      pkg.verifying = true;
-      pkg.verifyError = "";
-      try {
-        pkg.verifyResult = await api.workshop.publish_verify({
-          source_id: current.source_id,
-          plugin_id: pkg.plugin_id,
-          version: pkg.version,
-          sha256: pkg.sha256,
-        });
-      } catch (error) {
-        pkg.verifyResult = null;
-        pkg.verifyError = errorDetail(error);
-      } finally {
-        pkg.verifying = false;
-      }
-    }
-    const ok = allVerified.value;
-    showToast(
-      t(ok ? "workshopPublish.verifySuccess" : "workshopPublish.verifyIncomplete"),
-      ok ? "success" : "error",
-    );
-    if (ok) {
-      await store.refreshGithubSources();
-    }
-  } finally {
-    verifying.value = false;
   }
 }
 
@@ -603,6 +523,10 @@ watch(manifestSignature, (signature) => {
           />
         </div>
       </div>
+
+      <p class="cogx-workshop-publish-plugin__manifest-fields-hint text-xs text-muted-foreground">
+        {{ t("workshopPublish.manifestFieldsHint") }}
+      </p>
 
       <div
         v-if="sources.length === 0"
@@ -1072,57 +996,6 @@ watch(manifestSignature, (signature) => {
           }}</pre>
         </template>
       </template>
-      <div class="flex flex-wrap items-center gap-2">
-        <Button :loading="verifying" :disabled="manifestResult === null" @click="verifyAll">
-          {{ t("workshopPublish.verifyAction") }}
-        </Button>
-        <Badge v-if="allVerified" variant="secondary">
-          {{ t("workshopPublish.verifySuccess") }}
-        </Badge>
-      </div>
-      <div class="cogx-workshop-publish-plugin__verify-list flex flex-col gap-1 text-xs">
-        <div
-          v-for="pkg in packages"
-          v-show="pkg.verifyResult !== null || pkg.verifyError.length > 0"
-          :key="`${pkg.plugin_id}:verify`"
-          class="cogx-workshop-publish-plugin__verify-row flex flex-col gap-0.5"
-        >
-          <span class="text-muted-foreground">{{ pkg.title }} ({{ pkg.version }})</span>
-          <span v-if="pkg.verifyError.length > 0" class="text-destructive">
-            {{ pkg.verifyError }}
-          </span>
-          <template v-else-if="pkg.verifyResult !== null">
-            <span class="cogx-selectable text-muted-foreground">
-              {{
-                t("workshopPublish.verifyDetails", {
-                  found: pkg.verifyResult.entry_found
-                    ? t("workshopPublish.yes")
-                    : t("workshopPublish.no"),
-                  version: pkg.verifyResult.version_matches
-                    ? t("workshopPublish.yes")
-                    : t("workshopPublish.no"),
-                  hash: pkg.verifyResult.sha256_matches
-                    ? t("workshopPublish.yes")
-                    : t("workshopPublish.no"),
-                  asset: pkg.verifyResult.asset_reachable
-                    ? t("workshopPublish.yes")
-                    : t("workshopPublish.no"),
-                })
-              }}
-            </span>
-            <span
-              v-for="reason in verifyFailureReasons(pkg.verifyResult)"
-              :key="reason"
-              class="text-destructive"
-            >
-              {{ reason }}
-            </span>
-            <span v-if="!verifyPassed(pkg.verifyResult)" class="text-muted-foreground">
-              {{ t("workshopPublish.verifyWaitMerge") }}
-            </span>
-          </template>
-        </div>
-      </div>
     </section>
   </div>
 </template>

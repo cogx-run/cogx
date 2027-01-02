@@ -279,6 +279,97 @@ pub fn is_valid_semver(value: &str) -> bool {
     true
 }
 
+/// 比较两个 SemVer 版本号：主版本 → 次版本 → 补丁 → 预发布标识；构建元数据不参与比较。
+/// 任一方格式非法时返回 `None`，调用方不据此判定版本高低。
+pub fn compare_semver(left: &str, right: &str) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    if !is_valid_semver(left) || !is_valid_semver(right) {
+        return None;
+    }
+    let left_main = match left.split_once('+') {
+        Some((main, _)) => main,
+        None => left,
+    };
+    let right_main = match right.split_once('+') {
+        Some((main, _)) => main,
+        None => right,
+    };
+    let (left_core, left_pre) = match left_main.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (left_main, None),
+    };
+    let (right_core, right_pre) = match right_main.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (right_main, None),
+    };
+    let core_cmp = compare_semver_core(left_core, right_core);
+    if core_cmp != Ordering::Equal {
+        return Some(core_cmp);
+    }
+    match (left_pre, right_pre) {
+        (None, None) => Some(Ordering::Equal),
+        (None, Some(_)) => Some(Ordering::Greater),
+        (Some(_), None) => Some(Ordering::Less),
+        (Some(left_text), Some(right_text)) => Some(compare_prerelease(left_text, right_text)),
+    }
+}
+
+// 比较主版本三段数字：无前导零，先比位数再按字典序比较即可避免溢出。
+fn compare_semver_core(left: &str, right: &str) -> std::cmp::Ordering {
+    let left_parts: Vec<&str> = left.split('.').collect();
+    let right_parts: Vec<&str> = right.split('.').collect();
+    for index in 0..3 {
+        let left_part = if index < left_parts.len() {
+            left_parts[index]
+        } else {
+            ""
+        };
+        let right_part = if index < right_parts.len() {
+            right_parts[index]
+        } else {
+            ""
+        };
+        let ordering = left_part
+            .len()
+            .cmp(&right_part.len())
+            .then_with(|| left_part.cmp(right_part));
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+// 比较预发布段：点分标识符逐段比较，纯数字按数值比，数字标识小于字母标识，短列表更小。
+fn compare_prerelease(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let left_parts: Vec<&str> = left.split('.').collect();
+    let right_parts: Vec<&str> = right.split('.').collect();
+    let shared = left_parts.len().min(right_parts.len());
+    for index in 0..shared {
+        let left_part = left_parts[index];
+        let right_part = right_parts[index];
+        let left_numeric = left_part.bytes().all(|byte| byte.is_ascii_digit());
+        let right_numeric = right_part.bytes().all(|byte| byte.is_ascii_digit());
+        let ordering = if left_numeric && right_numeric {
+            left_part
+                .len()
+                .cmp(&right_part.len())
+                .then_with(|| left_part.cmp(right_part))
+        } else if left_numeric {
+            Ordering::Less
+        } else if right_numeric {
+            Ordering::Greater
+        } else {
+            left_part.cmp(right_part)
+        };
+        if ordering != Ordering::Equal {
+            return ordering;
+        }
+    }
+    left_parts.len().cmp(&right_parts.len())
+}
+
 // 校验点分标识符：字母数字与连字符；预发布段不允许前导零纯数字。
 fn is_valid_identifiers(value: &str, allow_leading_zero_numeric: bool) -> bool {
     for part in value.split('.') {
@@ -310,8 +401,10 @@ fn is_valid_identifiers(value: &str, allow_leading_zero_numeric: bool) -> bool {
 mod tests {
     use super::SourceManifest;
     use super::SourceManifestEntry;
+    use super::compare_semver;
     use super::is_valid_semver;
     use crate::contract::PluginName;
+    use std::cmp::Ordering;
 
     fn sample_entry() -> anyhow::Result<SourceManifestEntry> {
         Ok(SourceManifestEntry {
@@ -325,6 +418,29 @@ mod tests {
             keywords: vec!["demo".to_string()],
             platforms: vec![],
         })
+    }
+
+    // 覆盖：SemVer 比较按主版本、预发布优先级与非法输入兜底。
+    #[test]
+    fn semver_comparison_orders_versions() {
+        assert_eq!(compare_semver("1.0.0", "1.0.0"), Some(Ordering::Equal));
+        assert_eq!(compare_semver("1.2.0", "1.1.9"), Some(Ordering::Greater));
+        assert_eq!(compare_semver("1.0.0", "2.0.0"), Some(Ordering::Less));
+        assert_eq!(compare_semver("1.0.0-alpha", "1.0.0"), Some(Ordering::Less));
+        assert_eq!(
+            compare_semver("1.0.0-alpha.1", "1.0.0-alpha.2"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_semver("1.0.0-beta", "1.0.0-alpha.9"),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(
+            compare_semver("1.0.0+build.1", "1.0.0+build.2"),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(compare_semver("1.0", "1.0.0"), None);
+        assert_eq!(compare_semver("1.0.0", "bad"), None);
     }
 
     // 覆盖：版本号校验严格按 SemVer 形态，允许预发布与构建元数据，拒绝前导零。
