@@ -69,9 +69,6 @@ bun run dev
 bun run package
 ```
 
-macOS 下启动拦截：
-打开“系统设置 → 隐私与安全性”，点“仍要打开”，或在终端执行一次：`xattr -dr com.apple.quarantine /Applications/CogX.app` 之后即可正常启动。
-
 ---
 
 ## ⚖️ 许可证与知识产权 (License & IP)
