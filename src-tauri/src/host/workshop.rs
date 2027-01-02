@@ -7,13 +7,15 @@ use cogx_core::CogxError;
 use cogx_core::contract::ErrorCode;
 use cogx_core::contract::NoParams;
 use cogx_core::contract::OkResult;
+use cogx_core::contract::RemovedResult;
 use cogx_core::contract::WorkshopGithubEntryView;
-use cogx_core::contract::WorkshopGithubSourceDetailParams;
 use cogx_core::contract::WorkshopGithubSourceDetailResult;
+use cogx_core::contract::WorkshopGithubSourceIdParams;
 use cogx_core::contract::WorkshopGithubSourceListResult;
 use cogx_core::contract::WorkshopGithubSourceView;
-use cogx_core::contract::WorkshopOpenPluginCodeDirParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
+use cogx_core::contract::WorkshopPluginIconResult;
+use cogx_core::contract::WorkshopPluginTargetParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
 use cogx_core::contract::WorkshopSourcePrepareParams;
@@ -386,7 +388,7 @@ pub(super) async fn handle_workshop_open_publish_dir(
 /// 在系统文件管理器中打开发布候选插件的代码目录（支持工作区私有插件与挂载源插件）。
 pub(super) async fn handle_workshop_open_plugin_code_dir(
     state: &Arc<ServerState>,
-    parsed: WorkshopOpenPluginCodeDirParams,
+    parsed: WorkshopPluginTargetParams,
 ) -> anyhow::Result<Value> {
     let workspace_id = parsed.workspace_id;
     let plugin_id = parsed.plugin_id;
@@ -395,6 +397,35 @@ pub(super) async fn handle_workshop_open_plugin_code_dir(
         .call(move |core| core.publish_plugin_code_directory(workspace_id.as_ref(), &plugin_id))
         .await??;
     crate::platform::opener::open_directory(state.app_handle.as_ref(), &directory)?;
+    result_value(OkResult { ok: true })
+}
+
+/// 读取发布候选插件的图标缩略图 data URL；图标缺失或非法时返回 null。
+pub(super) async fn handle_workshop_plugin_icon(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPluginTargetParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let data_url = state
+        .core
+        .call(move |core| core.publish_plugin_icon_data_url(workspace_id.as_ref(), &plugin_id))
+        .await??;
+    result_value(WorkshopPluginIconResult { data_url })
+}
+
+/// 用系统「打开方式」打开发布候选插件的 index.html，方便用户选择编辑器修改源码。
+pub(super) async fn handle_workshop_open_plugin_index(
+    state: &Arc<ServerState>,
+    parsed: WorkshopPluginTargetParams,
+) -> anyhow::Result<Value> {
+    let workspace_id = parsed.workspace_id;
+    let plugin_id = parsed.plugin_id;
+    let index_path = state
+        .core
+        .call(move |core| core.publish_plugin_index_file(workspace_id.as_ref(), &plugin_id))
+        .await??;
+    crate::platform::opener::open_file_with_dialog(state.app_handle.as_ref(), &index_path)?;
     result_value(OkResult { ok: true })
 }
 
@@ -410,10 +441,51 @@ pub(super) async fn handle_workshop_github_sources(
     result_value(WorkshopGithubSourceListResult { items })
 }
 
+/// 取消登记已登记的 GitHub 源：只删除本地登记记录，不动远程仓库与本地产物。
+pub(super) async fn handle_workshop_source_unregister(
+    state: &Arc<ServerState>,
+    parsed: WorkshopGithubSourceIdParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id;
+    let log_id = source_id.as_str().to_string();
+    let removed = state
+        .core
+        .call(move |core| core.mount_sources().remove_github_source(&source_id))
+        .await??;
+    state.logger().log_system(
+        "info",
+        None,
+        None,
+        "workshop.source",
+        "UNREGISTERED",
+        Some(format!("source={log_id} removed={removed}").as_str()),
+    );
+    result_value(RemovedResult { removed })
+}
+
+/// 用系统默认浏览器打开发布源仓库的 Releases 页面。
+pub(super) async fn handle_workshop_open_source_releases(
+    state: &Arc<ServerState>,
+    parsed: WorkshopGithubSourceIdParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id;
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let url = format!("https://github.com/{}/releases", record.repo);
+    crate::platform::opener::open_external_url(state.app_handle.as_ref(), &url)?;
+    result_value(OkResult { ok: true })
+}
+
 /// 读取 GitHub 源最新远程清单，作为源详情页展示并刷新本地快照。
 pub(super) async fn handle_workshop_github_source_detail(
     state: &Arc<ServerState>,
-    parsed: WorkshopGithubSourceDetailParams,
+    parsed: WorkshopGithubSourceIdParams,
 ) -> anyhow::Result<Value> {
     let source_id = parsed.source_id;
     let record = {

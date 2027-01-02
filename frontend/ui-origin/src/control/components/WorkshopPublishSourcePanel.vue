@@ -15,7 +15,6 @@ import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
-const props = withDefaults(defineProps<{ githubOnly?: boolean }>(), { githubOnly: false });
 const emit = defineEmits<{ (event: "go-publish"): void }>();
 const { t } = useI18n();
 const store = useControlStore();
@@ -156,10 +155,7 @@ watch(title, () => {
       block="cogx-workshop-publish-source__form-card"
       :title="t('workshopPublish.sourceTypeGithub')"
     >
-      <div
-        v-if="!props.githubOnly"
-        class="cogx-workshop-publish-source__types flex flex-wrap gap-2"
-      >
+      <div class="cogx-workshop-publish-source__types flex flex-wrap gap-2">
         <Button
           v-for="item in sourceTypes"
           :key="item.key"
@@ -299,7 +295,6 @@ watch(title, () => {
             <span class="text-muted-foreground">
               {{
                 t("workshopPublish.sourceTestDetail", {
-                  id: testResult.source_id,
                   count: testResult.entry_count,
                   time: testResult.updated_at ?? t("workshopPublish.sourceUpdatedUnknown"),
                 })
@@ -320,7 +315,7 @@ watch(title, () => {
             class="cogx-workshop-publish-source__result flex flex-col gap-2 border-t border-border/60 pt-3"
           >
             <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="secondary">{{ prepareResult.source_id }}</Badge>
+              <Badge variant="secondary">{{ prepareResult.title }}</Badge>
               <span>
                 {{
                   prepareResult.has_existing

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 发布本地插件：顶部选插件源，筛选本地插件并只读确认资料，生成产物后按完整流程发布并验证。
+// 工坊发布页 → 发布本地插件：顶部完整流程，选择发布源、本地分类与插件，纯文本展示资料，生成插件包并验证。
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -13,6 +13,7 @@ import { useControlStore } from "@src/control/context";
 import { useCopyText } from "@src/control/composables/useCopyText";
 import { useDraft } from "@src/control/composables/useDraft";
 import { showToast } from "@src/control/toast";
+import { candidateKeyOf, categoryKeyOf } from "@src/control/workshop-candidate";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Input } from "@src/components/ui/input";
@@ -25,6 +26,7 @@ import {
 } from "@src/components/ui/select";
 import { Spinner } from "@src/components/ui/spinner";
 import SectionCard from "@src/components/common/SectionCard.vue";
+import WorkshopPluginPicker from "@src/control/components/WorkshopPluginPicker.vue";
 
 const emit = defineEmits<{
   (event: "go-source"): void;
@@ -37,7 +39,7 @@ const { api } = store.client;
 
 const selectedSourceId = useDraft("workshopPublish.selectedSourceId", "");
 const selectedCandidateKey = useDraft("workshopPublish.selectedCandidateKey", "");
-const filterKey = useDraft("workshopPublish.filterKey", "all");
+const filterKey = useDraft("workshopPublish.filterKey", "");
 const copyText = useCopyText("workshopPublish.copied", "workshopPublish.noticeCopyFailed");
 const loading = ref(false);
 const view = ref<WorkshopPublishViewResult | null>(null);
@@ -45,30 +47,28 @@ const preparing = ref(false);
 const verifying = ref(false);
 const prepareResult = ref<WorkshopPublishPrepareResult | null>(null);
 const verifyResult = ref<WorkshopPublishVerifyResult | null>(null);
+const iconDataUrl = ref<string | null>(null);
+let iconRequestId = 0;
 
 const sources = computed<WorkshopSourceOption[]>(() => view.value?.sources ?? []);
 const candidates = computed<WorkshopPublishCandidate[]>(() => view.value?.candidates ?? []);
-const filterOptions = computed(() => {
-  const seen = new Map<string, string>();
+const categoryOptions = computed(() => {
+  const options: Array<{ value: string; label: string }> = [];
+  const seen = new Set<string>();
   for (const candidate of candidates.value) {
-    const key = filterValueOf(candidate);
+    const key = categoryKeyOf(candidate);
     if (!seen.has(key)) {
-      seen.set(key, candidate.source_title);
+      seen.add(key);
+      options.push({ value: key, label: candidate.source_title });
     }
-  }
-  const options: Array<{ value: string; label: string }> = [
-    { value: "all", label: t("workshopPublish.filterAll") },
-  ];
-  for (const [value, label] of seen) {
-    options.push({ value, label });
   }
   return options;
 });
 const filteredCandidates = computed(() => {
-  if (filterKey.value === "all") {
-    return candidates.value;
+  if (filterKey.value.length === 0) {
+    return [];
   }
-  return candidates.value.filter((candidate) => filterValueOf(candidate) === filterKey.value);
+  return candidates.value.filter((candidate) => categoryKeyOf(candidate) === filterKey.value);
 });
 const selectedSource = computed(
   () => sources.value.find((item) => item.source_id === selectedSourceId.value) ?? null,
@@ -83,6 +83,18 @@ const sourceSelectModel = computed<string | undefined>({
   set: (value) => {
     selectedSourceId.value = typeof value === "string" ? value : "";
   },
+});
+const filterSelectModel = computed<string | undefined>({
+  get: () => (filterKey.value.length > 0 ? filterKey.value : undefined),
+  set: (value) => {
+    filterKey.value = typeof value === "string" ? value : "";
+  },
+});
+const pickerPlaceholder = computed(() => {
+  if (filterKey.value.length === 0) {
+    return t("workshopPublish.pickCategoryFirst");
+  }
+  return t("workshopPublish.pluginPickerPlaceholder");
 });
 const canPrepare = computed(
   () =>
@@ -100,21 +112,6 @@ const verifyPassed = computed(() => {
     value.asset_reachable
   );
 });
-
-function candidateKeyOf(candidate: WorkshopPublishCandidate): string {
-  return `${candidate.workspace_id ?? ""}|${candidate.plugin_id}`;
-}
-
-function filterValueOf(candidate: WorkshopPublishCandidate): string {
-  if (candidate.workspace_id !== null && candidate.workspace_id !== undefined) {
-    return `workspace:${candidate.workspace_id}`;
-  }
-  return `source:${candidate.source_id}`;
-}
-
-function sourceOptionLabel(source: WorkshopSourceOption): string {
-  return `${source.title} (${source.repo})`;
-}
 
 function lineText(line: number | null | undefined): string {
   if (line === null || line === undefined) {
@@ -142,16 +139,24 @@ async function loadView(): Promise<void> {
     const result = await api.workshop.publish_view();
     view.value = result;
     if (!result.sources.some((item) => item.source_id === selectedSourceId.value)) {
-      selectedSourceId.value = result.sources[0]?.source_id ?? "";
+      selectedSourceId.value = "";
     }
     if (!result.candidates.some((item) => candidateKeyOf(item) === selectedCandidateKey.value)) {
       selectedCandidateKey.value = "";
     }
     if (
-      filterKey.value !== "all" &&
-      !result.candidates.some((item) => filterValueOf(item) === filterKey.value)
+      filterKey.value.length > 0 &&
+      !result.candidates.some((item) => categoryKeyOf(item) === filterKey.value)
     ) {
-      filterKey.value = "all";
+      filterKey.value = "";
+    }
+    const selectedInCategory = result.candidates.some(
+      (item) =>
+        categoryKeyOf(item) === filterKey.value &&
+        candidateKeyOf(item) === selectedCandidateKey.value,
+    );
+    if (!selectedInCategory) {
+      selectedCandidateKey.value = "";
     }
   } catch (error) {
     showToast(errorDetail(error), "error");
@@ -160,12 +165,61 @@ async function loadView(): Promise<void> {
   }
 }
 
-async function openPluginCodeDir(candidate: WorkshopPublishCandidate): Promise<void> {
+// 读取选中插件的图标缩略图；切换插件后旧请求返回时丢弃，避免串图。
+async function loadIcon(candidate: WorkshopPublishCandidate | null): Promise<void> {
+  const requestId = ++iconRequestId;
+  iconDataUrl.value = null;
+  if (candidate === null) {
+    return;
+  }
+  try {
+    const result = await api.workshop.plugin_icon({
+      workspace_id: candidate.workspace_id ?? null,
+      plugin_id: candidate.plugin_id,
+    });
+    if (requestId === iconRequestId) {
+      iconDataUrl.value = result.data_url ?? null;
+    }
+  } catch {
+    if (requestId === iconRequestId) {
+      iconDataUrl.value = null;
+    }
+  }
+}
+
+async function openPluginCodeDir(): Promise<void> {
+  const candidate = selectedCandidate.value;
+  if (candidate === null) {
+    return;
+  }
   try {
     await api.workshop.open_plugin_code_dir({
       workspace_id: candidate.workspace_id ?? null,
       plugin_id: candidate.plugin_id,
     });
+  } catch (error) {
+    showToast(errorDetail(error), "error");
+  }
+}
+
+async function openPluginIndex(candidate: WorkshopPublishCandidate): Promise<void> {
+  try {
+    await api.workshop.open_plugin_index({
+      workspace_id: candidate.workspace_id ?? null,
+      plugin_id: candidate.plugin_id,
+    });
+  } catch (error) {
+    showToast(errorDetail(error), "error");
+  }
+}
+
+async function openReleases(): Promise<void> {
+  const source = selectedSource.value;
+  if (source === null) {
+    return;
+  }
+  try {
+    await api.workshop.open_source_releases({ source_id: source.source_id });
   } catch (error) {
     showToast(errorDetail(error), "error");
   }
@@ -226,7 +280,7 @@ async function verify(): Promise<void> {
       ok ? "success" : "error",
     );
     if (ok) {
-      await loadView();
+      await store.refreshGithubSources();
     }
   } catch (error) {
     showToast(errorDetail(error), "error");
@@ -247,6 +301,9 @@ watch(filterKey, () => {
     selectedCandidateKey.value = "";
   }
 });
+watch(selectedCandidate, (candidate) => {
+  void loadIcon(candidate);
+});
 watch([selectedSourceId, selectedCandidateKey], () => {
   prepareResult.value = null;
   verifyResult.value = null;
@@ -256,6 +313,29 @@ watch([selectedSourceId, selectedCandidateKey], () => {
 <template>
   <div class="cogx-workshop-publish-plugin flex flex-col gap-4">
     <SectionCard block="cogx-workshop-publish-plugin__setup-card">
+      <div
+        class="cogx-workshop-publish-plugin__steps cogx-selectable flex flex-col gap-1 rounded-md bg-muted/30 p-3 text-xs text-muted-foreground"
+      >
+        <span class="font-medium text-foreground">{{ t("workshopPublish.stepsTitle") }}</span>
+        <span>1. {{ t("workshopPublish.stepOne") }}</span>
+        <span>2. {{ t("workshopPublish.stepTwo") }}</span>
+        <span>3. {{ t("workshopPublish.stepThree") }}</span>
+        <span>
+          4.
+          <button
+            type="button"
+            class="cogx-workshop-publish-plugin__releases-link font-medium text-primary underline underline-offset-2 hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+            :disabled="selectedSource === null"
+            @click="openReleases"
+          >
+            {{ t("workshopPublish.stepFourLink") }}
+          </button>
+          {{ t("workshopPublish.stepFourAfter") }}
+        </span>
+        <span>5. {{ t("workshopPublish.stepFive") }}</span>
+        <span>6. {{ t("workshopPublish.stepSix") }}</span>
+      </div>
+
       <div class="cogx-workshop-publish-plugin__source-row flex flex-col gap-1">
         <span class="cogx-workshop-publish-plugin__label text-xs font-medium text-muted-foreground">
           {{ t("workshopPublish.sourceSelectTitle") }}
@@ -269,7 +349,7 @@ watch([selectedSourceId, selectedCandidateKey], () => {
               {{ t("workshopPublish.sourcePlaceholderEmpty") }}
             </SelectItem>
             <SelectItem v-for="source in sources" :key="source.source_id" :value="source.source_id">
-              {{ sourceOptionLabel(source) }}
+              {{ source.title }}
             </SelectItem>
           </SelectContent>
         </Select>
@@ -291,158 +371,171 @@ watch([selectedSourceId, selectedCandidateKey], () => {
         </div>
       </div>
 
-      <div
-        class="cogx-workshop-publish-plugin__pick-row flex flex-wrap items-center justify-between gap-2"
-      >
-        <span class="text-sm font-medium">{{ t("workshopPublish.pickPluginTitle") }}</span>
-        <div v-if="filterOptions.length > 1" class="flex items-center gap-2">
-          <span class="text-xs text-muted-foreground">{{ t("workshopPublish.filterLabel") }}</span>
-          <Select v-model="filterKey">
-            <SelectTrigger class="cogx-workshop-publish-plugin__filter-select h-8 w-44">
-              <SelectValue :placeholder="t('workshopPublish.filterAll')" />
+      <div class="cogx-workshop-publish-plugin__pick-row flex flex-col gap-3">
+        <div class="cogx-workshop-publish-plugin__category flex flex-col gap-1 sm:max-w-sm">
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ t("workshopPublish.filterLabel") }}
+          </span>
+          <Select v-model="filterSelectModel">
+            <SelectTrigger class="cogx-workshop-publish-plugin__filter-select w-full">
+              <SelectValue :placeholder="t('workshopPublish.filterPlaceholder')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-for="option in filterOptions" :key="option.value" :value="option.value">
+              <SelectItem v-if="categoryOptions.length === 0" value="__empty__" disabled>
+                {{ t("workshopPublish.filterEmptyOptions") }}
+              </SelectItem>
+              <SelectItem
+                v-for="option in categoryOptions"
+                :key="option.value"
+                :value="option.value"
+              >
                 {{ option.label }}
               </SelectItem>
             </SelectContent>
           </Select>
         </div>
-      </div>
 
-      <div
-        v-if="loading && view === null"
-        class="cogx-workshop-publish-plugin__loading flex min-h-20 items-center justify-center"
-      >
-        <Spinner class="size-5 text-muted-foreground" />
-      </div>
-      <div
-        v-else-if="candidates.length === 0"
-        class="cogx-workshop-publish-plugin__empty flex flex-col items-start gap-2 py-3"
-      >
-        <span class="text-sm text-muted-foreground">{{ t("workshopPublish.candidateEmpty") }}</span>
-        <Button
-          variant="outline"
-          size="sm"
-          bem="cogx-workshop-publish-plugin__develop-button"
-          @click="emit('go-develop')"
+        <div
+          v-if="loading && view === null"
+          class="cogx-workshop-publish-plugin__loading flex min-h-20 items-center justify-center"
         >
-          {{ t("workshopPublish.developPluginAction") }}
-        </Button>
-      </div>
-      <span
-        v-else-if="filteredCandidates.length === 0"
-        class="cogx-workshop-publish-plugin__filter-empty text-xs text-muted-foreground"
-      >
-        {{ t("workshopPublish.filterEmpty") }}
-      </span>
-      <div
-        v-else
-        class="cogx-workshop-publish-plugin__candidate-list flex flex-col divide-y divide-border/50"
-      >
-        <button
-          v-for="candidate in filteredCandidates"
-          :key="candidateKeyOf(candidate)"
-          type="button"
-          class="cogx-workshop-publish-plugin__candidate-row flex w-full flex-wrap items-center justify-between gap-2 py-2.5 text-left"
-          :class="
-            candidateKeyOf(candidate) === selectedCandidateKey
-              ? 'text-foreground'
-              : 'text-muted-foreground'
-          "
-          @click="selectedCandidateKey = candidateKeyOf(candidate)"
+          <Spinner class="size-5 text-muted-foreground" />
+        </div>
+        <div
+          v-else-if="candidates.length === 0"
+          class="cogx-workshop-publish-plugin__empty flex flex-col items-start gap-2 py-3"
         >
-          <span class="flex flex-wrap items-center gap-2">
-            <span
-              class="cogx-workshop-publish-plugin__radio inline-block size-3 rounded-full border"
-              :class="
-                candidateKeyOf(candidate) === selectedCandidateKey
-                  ? 'border-primary bg-primary'
-                  : 'border-muted-foreground/50'
-              "
-            />
-            <span class="text-sm font-medium text-foreground">{{ candidate.title }}</span>
-            <Badge variant="secondary">{{ candidate.version }}</Badge>
-            <Badge :variant="candidate.publishable ? 'outline' : 'destructive'">
-              {{
-                candidate.publishable
-                  ? t("workshopPublish.candidatePublishable")
-                  : t("workshopPublish.candidateProblems", { count: candidate.problems.length })
-              }}
-            </Badge>
+          <span class="text-sm text-muted-foreground">{{
+            t("workshopPublish.candidateEmpty")
+          }}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            bem="cogx-workshop-publish-plugin__develop-button"
+            @click="emit('go-develop')"
+          >
+            {{ t("workshopPublish.developPluginAction") }}
+          </Button>
+        </div>
+        <div v-else class="cogx-workshop-publish-plugin__plugin-row flex flex-col gap-1">
+          <span class="text-xs font-medium text-muted-foreground">
+            {{ t("workshopPublish.pickPluginTitle") }}
           </span>
-          <span class="text-xs text-muted-foreground">
-            {{ candidate.plugin_id }} · {{ candidate.source_title }}
-          </span>
-        </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="w-full sm:max-w-sm">
+              <WorkshopPluginPicker
+                :candidates="filteredCandidates"
+                :model-value="selectedCandidateKey"
+                :disabled="filteredCandidates.length === 0"
+                :placeholder="pickerPlaceholder"
+                @update:model-value="selectedCandidateKey = $event"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              bem="cogx-workshop-publish-plugin__open-code-button"
+              :disabled="selectedCandidate === null"
+              @click="openPluginCodeDir"
+            >
+              {{ t("workshopPublish.openCodeDir") }}
+            </Button>
+          </div>
+        </div>
       </div>
 
       <template v-if="selectedCandidate !== null">
         <div
-          class="cogx-workshop-publish-plugin__detail flex flex-col gap-2 border-t border-border/60 pt-3"
+          class="cogx-workshop-publish-plugin__detail flex flex-col gap-3 border-t border-border/60 pt-3"
         >
-          <span class="text-xs font-medium text-muted-foreground">
-            {{ t("workshopPublish.detailsTitle") }}
-          </span>
-          <div class="cogx-workshop-publish-plugin__field-grid grid gap-2 sm:grid-cols-2">
-            <div class="flex flex-col gap-1">
-              <span class="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{{ t("workshopPublish.fieldPluginName") }}</span>
-              </span>
-              <Input class="h-8 text-xs" :model-value="selectedCandidate.plugin_name" readonly />
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-foreground">
+              {{ t("workshopPublish.detailsTitle") }}
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                bem="cogx-workshop-publish-plugin__view-index-button"
+                @click="openPluginIndex(selectedCandidate)"
+              >
+                {{ t("workshopPublish.viewIndexAction") }}
+              </Button>
+              <Button variant="ghost" size="sm" :loading="loading" @click="loadView">
+                {{ t("workshopPublish.reloadCandidate") }}
+              </Button>
             </div>
-            <div class="flex flex-col gap-1">
+          </div>
+          <div class="cogx-workshop-publish-plugin__field-grid grid gap-3 sm:grid-cols-2">
+            <div class="flex flex-col gap-0.5">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{{ t("workshopPublish.fieldTitle") }}</span>
                 <span v-if="selectedCandidate.lines.title !== null" class="opacity-70">
                   {{ lineText(selectedCandidate.lines.title) }}
                 </span>
               </span>
-              <Input class="h-8 text-xs" :model-value="selectedCandidate.title" readonly />
+              <span class="cogx-selectable text-sm break-words">
+                {{ selectedCandidate.title || t("workshopPublish.fieldNotDeclared") }}
+              </span>
             </div>
-            <div class="flex flex-col gap-1">
+            <div class="flex flex-col gap-0.5">
+              <span class="text-xs text-muted-foreground">
+                {{ t("workshopPublish.fieldPluginId") }}
+              </span>
+              <span class="cogx-selectable text-sm break-all">
+                {{ selectedCandidate.plugin_id }}
+              </span>
+              <span class="cogx-selectable text-xs break-all text-muted-foreground">
+                {{ selectedCandidate.code_directory }}
+              </span>
+            </div>
+            <div class="flex flex-col gap-0.5">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{{ t("workshopPublish.fieldVersion") }}</span>
                 <span v-if="selectedCandidate.lines.version !== null" class="opacity-70">
                   {{ lineText(selectedCandidate.lines.version) }}
                 </span>
               </span>
-              <Input class="h-8 text-xs" :model-value="selectedCandidate.version" readonly />
+              <span class="cogx-selectable text-sm">
+                {{ selectedCandidate.version || t("workshopPublish.fieldNotDeclared") }}
+              </span>
             </div>
-            <div class="flex flex-col gap-1">
+            <div class="flex flex-col gap-0.5">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{{ t("workshopPublish.fieldAuthor") }}</span>
                 <span v-if="selectedCandidate.lines.author !== null" class="opacity-70">
                   {{ lineText(selectedCandidate.lines.author) }}
                 </span>
               </span>
-              <Input class="h-8 text-xs" :model-value="selectedCandidate.author" readonly />
+              <span class="cogx-selectable text-sm">
+                {{ selectedCandidate.author || t("workshopPublish.fieldNotDeclared") }}
+              </span>
             </div>
-            <div class="flex flex-col gap-1 sm:col-span-2">
+            <div class="flex flex-col gap-0.5 sm:col-span-2">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{{ t("workshopPublish.fieldDescription") }}</span>
                 <span v-if="selectedCandidate.lines.description !== null" class="opacity-70">
                   {{ lineText(selectedCandidate.lines.description) }}
                 </span>
               </span>
-              <Input class="h-8 text-xs" :model-value="selectedCandidate.description" readonly />
+              <span class="cogx-selectable text-sm break-words">
+                {{ selectedCandidate.description || t("workshopPublish.fieldNotDeclared") }}
+              </span>
             </div>
-            <div class="flex flex-col gap-1">
+            <div class="flex flex-col gap-0.5">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{{ t("workshopPublish.fieldKeywords") }}</span>
                 <span v-if="selectedCandidate.lines.keywords !== null" class="opacity-70">
                   {{ lineText(selectedCandidate.lines.keywords) }}
                 </span>
               </span>
-              <Input
-                class="h-8 text-xs"
-                :model-value="
+              <span class="cogx-selectable text-sm break-words">
+                {{
                   selectedCandidate.keywords.length > 0
-                    ? selectedCandidate.keywords.join(' / ')
-                    : t('workshopPublish.fieldNotDeclared')
-                "
-                readonly
-              />
+                    ? selectedCandidate.keywords.join(", ")
+                    : t("workshopPublish.fieldNotDeclared")
+                }}
+              </span>
             </div>
             <div class="flex flex-col gap-1">
               <span class="flex items-center justify-between text-xs text-muted-foreground">
@@ -451,11 +544,28 @@ watch([selectedSourceId, selectedCandidateKey], () => {
                   {{ lineText(selectedCandidate.lines.icon) }}
                 </span>
               </span>
-              <Input
-                class="h-8 text-xs"
-                :model-value="selectedCandidate.icon ?? t('workshopPublish.fieldNotDeclared')"
-                readonly
-              />
+              <div class="flex items-center gap-2">
+                <div
+                  class="cogx-workshop-publish-plugin__icon-preview flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/60 bg-muted/30"
+                >
+                  <img
+                    v-if="iconDataUrl !== null"
+                    :src="iconDataUrl"
+                    :alt="selectedCandidate.title"
+                    class="size-full object-cover"
+                  />
+                  <span v-else class="text-[10px] text-muted-foreground">
+                    {{
+                      selectedCandidate.icon === null
+                        ? t("workshopPublish.fieldNotDeclared")
+                        : t("workshopPublish.iconPreviewUnavailable")
+                    }}
+                  </span>
+                </div>
+                <span class="cogx-selectable text-sm break-all">
+                  {{ selectedCandidate.icon ?? t("workshopPublish.fieldNotDeclared") }}
+                </span>
+              </div>
             </div>
           </div>
           <div
@@ -476,19 +586,6 @@ watch([selectedSourceId, selectedCandidateKey], () => {
             >
               {{ problemText(problem) }}
             </span>
-          </div>
-          <div
-            class="cogx-workshop-publish-plugin__detail-actions flex flex-wrap items-center gap-2"
-          >
-            <Button variant="outline" size="sm" @click="openPluginCodeDir(selectedCandidate)">
-              {{ t("workshopPublish.openCodeDir") }}
-            </Button>
-            <Button variant="ghost" size="sm" :loading="loading" @click="loadView">
-              {{ t("workshopPublish.reloadCandidate") }}
-            </Button>
-            <span class="text-xs text-muted-foreground">{{
-              t("workshopPublish.detailsDesc")
-            }}</span>
           </div>
         </div>
       </template>
@@ -558,17 +655,6 @@ watch([selectedSourceId, selectedCandidateKey], () => {
             <pre
               class="cogx-selectable max-h-48 overflow-auto rounded-md border border-border bg-muted/40 p-2 text-xs"
               >{{ prepareResult.source_json }}</pre>
-          </div>
-          <div
-            class="cogx-workshop-publish-plugin__steps cogx-selectable flex flex-col gap-1 border-t border-border/60 pt-2 text-xs text-muted-foreground"
-          >
-            <span class="font-medium text-foreground">{{ t("workshopPublish.stepsTitle") }}</span>
-            <span>1. {{ t("workshopPublish.stepOne") }}</span>
-            <span>2. {{ t("workshopPublish.stepTwo") }}</span>
-            <span>3. {{ t("workshopPublish.stepThree") }}</span>
-            <span>4. {{ t("workshopPublish.stepFour") }}</span>
-            <span>5. {{ t("workshopPublish.stepFive") }}</span>
-            <span>6. {{ t("workshopPublish.stepSix") }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <Button :loading="verifying" @click="verify">

@@ -63,6 +63,8 @@ pub struct WorkshopPublishCandidate {
     pub plugin_id: PluginId,
     /// 插件名。
     pub plugin_name: PluginName,
+    /// 插件代码目录绝对路径。
+    pub code_directory: String,
     /// 所属开发源标识。
     pub source_id: SourceId,
     /// 所属开发源展示名。
@@ -256,15 +258,23 @@ pub struct WorkshopOpenPublishDirParams {
     pub plugin_id: PluginId,
 }
 
-/// `workshop.open_plugin_code_dir` 请求：打开候选插件的代码目录。
+/// 工坊发布候选插件定位参数：工作区私有插件带 `workspace_id`，挂载源插件为空。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct WorkshopOpenPluginCodeDirParams {
+pub struct WorkshopPluginTargetParams {
     /// 工作区短 ID；仅工作区私有插件需要，挂载源插件为空。
     #[serde(default)]
     pub workspace_id: Option<WorkspaceId>,
     /// 插件标识。
     pub plugin_id: PluginId,
+}
+
+/// `workshop.plugin_icon` 响应：发布候选插件图标缩略图 data URL。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopPluginIconResult {
+    /// 图标 data URL；未声明、路径非法或不可读取时为空。
+    pub data_url: Option<String>,
 }
 
 /// 已登记 GitHub 源的列表视图。
@@ -295,10 +305,10 @@ pub struct WorkshopGithubSourceListResult {
     pub items: Vec<WorkshopGithubSourceView>,
 }
 
-/// `workshop.github_source_detail` 请求。
+/// 已登记 GitHub 源的单源定位参数。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct WorkshopGithubSourceDetailParams {
+pub struct WorkshopGithubSourceIdParams {
     /// 来源标识。
     pub source_id: SourceId,
 }

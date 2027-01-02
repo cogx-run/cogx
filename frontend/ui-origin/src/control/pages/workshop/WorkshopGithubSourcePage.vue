@@ -11,6 +11,16 @@ import { useControlStore } from "@src/control/context";
 import { showToast } from "@src/control/toast";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@src/components/ui/alert-dialog";
 import { Spinner } from "@src/components/ui/spinner";
 
 const props = defineProps<{ sourceId: string }>();
@@ -21,6 +31,27 @@ const { api } = store.client;
 const loading = ref(false);
 const detail = ref<WorkshopGithubSourceDetailResult | null>(null);
 const loadError = ref("");
+const cancelOpen = ref(false);
+const unregistering = ref(false);
+
+// 取消登记：只删本地登记记录并返回登记页，远程仓库与缓存保持不动。
+async function unregister(): Promise<void> {
+  if (unregistering.value) {
+    return;
+  }
+  unregistering.value = true;
+  try {
+    await api.workshop.source_unregister({ source_id: props.sourceId });
+    await store.refreshGithubSources();
+    cancelOpen.value = false;
+    showToast(t("workshopGithub.unregisterDone"), "success");
+    store.selectMenu("github:register");
+  } catch (error) {
+    showToast(errorDetail(error), "error");
+  } finally {
+    unregistering.value = false;
+  }
+}
 
 async function load(): Promise<void> {
   if (props.sourceId.length === 0) {
@@ -52,7 +83,7 @@ watch(
 <template>
   <PageShell
     block="cogx-page-workshop-github-source"
-    :title="detail?.source.title ?? props.sourceId"
+    :title="detail?.source.title ?? t('workshopNav.github')"
     :description="detail?.source.repo ?? ''"
   >
     <SectionCard block="cogx-page-workshop-github-source__entries-card">
@@ -70,9 +101,19 @@ watch(
               : ""
           }}
         </span>
-        <Button variant="outline" size="sm" :loading="loading" @click="load">
-          {{ t("workshopGithub.refresh") }}
-        </Button>
+        <div class="cogx-page-workshop-github-source__actions flex items-center gap-2">
+          <Button variant="outline" size="sm" :loading="loading" @click="load">
+            {{ t("workshopGithub.refresh") }}
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            bem="cogx-page-workshop-github-source__unregister-button"
+            @click="cancelOpen = true"
+          >
+            {{ t("workshopGithub.unregisterAction") }}
+          </Button>
+        </div>
       </div>
       <div
         v-if="loading && detail === null"
@@ -117,5 +158,32 @@ watch(
         </div>
       </div>
     </SectionCard>
+    <AlertDialog
+      :open="cancelOpen"
+      @update:open="
+        (open: boolean) => {
+          if (!open) {
+            cancelOpen = false;
+          }
+        }
+      "
+    >
+      <AlertDialogContent class="sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{{ t("workshopGithub.unregisterTitle") }}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {{ t("workshopGithub.unregisterDesc") }}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter class="gap-2">
+          <AlertDialogCancel :disabled="unregistering">
+            {{ t("workshopGithub.unregisterCancel") }}
+          </AlertDialogCancel>
+          <AlertDialogAction :disabled="unregistering" @click.prevent="unregister">
+            {{ t("workshopGithub.unregisterAction") }}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </PageShell>
 </template>

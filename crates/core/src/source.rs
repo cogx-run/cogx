@@ -219,6 +219,30 @@ impl MountSourceRegistry {
         state.github_sources.get(source_id).cloned()
     }
 
+    /// 取消登记 GitHub 源：只删全局登记文件与内存快照，不动远程仓库与本地缓存。
+    pub fn remove_github_source(&self, source_id: &SourceId) -> anyhow::Result<bool> {
+        if !source_id.is_github() {
+            return Err(CogxError::invalid_argument(format!(
+                "source is not a github source: {source_id}"
+            ))
+            .into());
+        }
+        let mut state = lock_recover(&self.state);
+        let path = self.file_path(source_id);
+        let file_removed = match fs::remove_file(&path) {
+            Ok(()) => true,
+            Err(error) if error.kind() == ErrorKind::NotFound => false,
+            Err(error) => {
+                return Err(CogxError::internal(format!(
+                    "failed to remove source record: {error}"
+                ))
+                .into());
+            }
+        };
+        let memory_removed = state.github_sources.remove(source_id).is_some();
+        Ok(file_removed || memory_removed)
+    }
+
     /// 新增或更新 GitHub 源登记并原子写盘。
     pub fn save_github_source(
         &self,

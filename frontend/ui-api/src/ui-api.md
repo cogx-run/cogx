@@ -645,6 +645,22 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`plugin_id` 必填；`workspace_id` 仅工作区私有插件需要，挂载源插件可省略；插件必须是本地工作区私有插件或挂载源插件。
   - 返回：`{ ok: true }`。
   - 行为：在系统文件管理器中打开该发布候选的源码目录，供用户手动修改 `#cogx-meta` 后重新读取；不会修改任何代码。
+- `workshop.plugin_icon({ workspace_id?, plugin_id })`
+  - 入参：同 `workshop.open_plugin_code_dir`。
+  - 返回：`{ data_url: string | null }`；`data_url` 为图标 data URL，未声明、路径越界、格式不支持或不可读取时为 `null`。
+  - 行为：按插件 `#cogx-meta.icon` 解析并校验图标文件（限制 512 KB 与常见图片格式），编码为 data URL 供发布页显示缩略图。
+- `workshop.open_plugin_index({ workspace_id?, plugin_id })`
+  - 入参：同 `workshop.open_plugin_code_dir`。
+  - 返回：`{ ok: true }`。
+  - 行为：校验候选插件的 `index.html` 存在后，调用系统「打开方式」对话框打开文件（Windows 使用 `SHOpenWithDialog`，其它平台回退系统默认程序），方便用户选择编辑器修改源码；不修改任何代码。
+- `workshop.source_unregister({ source_id })`
+  - 入参：`source_id` 必填，必须是已登记的 GitHub 源。
+  - 返回：`{ removed: boolean }`。
+  - 行为：取消登记该 GitHub 源，只删除本地登记记录 `~/.cogx_global/sources/github-<32hex>.json`；不触碰远程仓库、Release 与本地发布缓存；取消后从侧栏与发布源列表移除。
+- `workshop.open_source_releases({ source_id })`
+  - 入参：`source_id` 必填，必须是已登记的 GitHub 源。
+  - 返回：`{ ok: true }`。
+  - 行为：按来源记录的仓库地址拼出 `https://github.com/<owner>/<repo>/releases`，调用系统默认浏览器打开该页面。
 
 ### dialog
 

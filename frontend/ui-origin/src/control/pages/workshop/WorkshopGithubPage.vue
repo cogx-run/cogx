@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// CogX 工坊 → 登记 Github 源：展示已登记 GitHub 源列表，并提供同款建源登记表单。
+// CogX 工坊 → 登记 Github 源：展示已登记 GitHub 源列表，并提供登记已有源的表单。
 
 import { computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
-import WorkshopPublishSourcePanel from "@src/control/components/WorkshopPublishSourcePanel.vue";
+import WorkshopGithubRegisterPanel from "@src/control/components/WorkshopGithubRegisterPanel.vue";
 import { useControlStore } from "@src/control/context";
 
 const { t } = useI18n();
@@ -45,16 +45,13 @@ onMounted(() => {
           class="cogx-page-workshop-github__row flex w-full flex-wrap items-center justify-between gap-2 py-2 text-left"
           @click="openSource(source.source_id)"
         >
-          <span class="flex min-w-0 flex-col">
-            <span class="truncate text-sm font-medium">{{ source.title }}</span>
-            <span class="truncate text-xs text-muted-foreground">{{ source.repo }}</span>
-          </span>
+          <span class="truncate text-sm font-medium">{{ source.title }}</span>
           <span class="text-xs text-muted-foreground">
             {{ t("workshopGithub.entryCount", { count: source.entry_count }) }}
           </span>
         </button>
       </div>
     </SectionCard>
-    <WorkshopPublishSourcePanel github-only />
+    <WorkshopGithubRegisterPanel />
   </PageShell>
 </template>

@@ -269,6 +269,12 @@ async fn dispatch_host_request(
         HostRequest::WorkshopOpenPluginCodeDir(parsed) => {
             workshop::handle_workshop_open_plugin_code_dir(state, parsed).await
         }
+        HostRequest::WorkshopPluginIcon(parsed) => {
+            workshop::handle_workshop_plugin_icon(state, parsed).await
+        }
+        HostRequest::WorkshopOpenPluginIndex(parsed) => {
+            workshop::handle_workshop_open_plugin_index(state, parsed).await
+        }
         HostRequest::WorkshopPublishPrepare(parsed) => {
             workshop::handle_workshop_publish_prepare(state, parsed).await
         }
@@ -283,6 +289,12 @@ async fn dispatch_host_request(
         }
         HostRequest::WorkshopGithubSourceDetail(parsed) => {
             workshop::handle_workshop_github_source_detail(state, parsed).await
+        }
+        HostRequest::WorkshopSourceUnregister(parsed) => {
+            workshop::handle_workshop_source_unregister(state, parsed).await
+        }
+        HostRequest::WorkshopOpenSourceReleases(parsed) => {
+            workshop::handle_workshop_open_source_releases(state, parsed).await
         }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,

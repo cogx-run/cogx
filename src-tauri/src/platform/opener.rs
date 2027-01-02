@@ -48,6 +48,48 @@ pub fn open_file(app: Option<&AppHandle>, path: &Path) -> anyhow::Result<()> {
         })
 }
 
+/// 用系统「打开方式」对话框选择程序打开文件；Windows 调用官方 SHOpenWithDialog，其它平台回退默认程序。
+pub fn open_file_with_dialog(app: Option<&AppHandle>, path: &Path) -> anyhow::Result<()> {
+    let cleaned = super::paths::strip_verbatim(path);
+    let path = cleaned.as_path();
+    if !path.exists() {
+        return Err(
+            CogxError::not_found(format!("path is unavailable: {}", path.display())).into(),
+        );
+    }
+    if app.is_none() {
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::UI::Shell::OAIF_ALLOW_REGISTRATION;
+        use windows::Win32::UI::Shell::OAIF_EXEC;
+        use windows::Win32::UI::Shell::OPENASINFO;
+        use windows::Win32::UI::Shell::SHOpenWithDialog;
+        use windows::core::PCWSTR;
+
+        let _guard = crate::platform::win_com::ComGuard::new()?;
+        let wide = crate::platform::win_com::wide_null_terminated(&path.to_string_lossy());
+        let info = OPENASINFO {
+            pcszFile: PCWSTR(wide.as_ptr()),
+            pcszClass: PCWSTR::null(),
+            oaifInFlags: OAIF_ALLOW_REGISTRATION | OAIF_EXEC,
+        };
+        // 微软文档：SHOpenWithDialog 弹出系统「打开方式」对话框，由用户选择编辑器后执行打开。
+        unsafe { SHOpenWithDialog(None, &info) }.map_err(|error| {
+            CogxError::internal(format!(
+                "failed to open with dialog {}: {error}",
+                path.display()
+            ))
+            .into()
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        open_file(app, path)
+    }
+}
+
 /// 在系统文件管理器中显示并选中指定文件或目录；无窗口层（测试环境）时静默成功。
 pub fn reveal_in_file_manager(app: Option<&AppHandle>, path: &Path) -> anyhow::Result<()> {
     let cleaned = super::paths::strip_verbatim(path);

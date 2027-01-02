@@ -7,15 +7,18 @@ use crate::test_support::create_temp_root;
 use cogx_fs as fs;
 use std::path::Path;
 
-// 写入一个最小可扫描插件（index.html + #cogx-meta），供发布候选扫描使用。
-fn write_plugin(directory: &Path, title: &str) -> anyhow::Result<()> {
+// 写入一个最小可扫描插件（index.html + #cogx-meta），可选声明图标路径。
+fn write_plugin(directory: &Path, title: &str, icon: Option<&str>) -> anyhow::Result<()> {
     fs::create_dir_all(directory)?;
-    let meta = serde_json::json!({
+    let mut meta = serde_json::json!({
         "title": title,
         "version": "1.2.3",
         "description": "desc",
         "author": "mo7"
     });
+    if let Some(icon) = icon {
+        meta["icon"] = serde_json::Value::String(icon.to_string());
+    }
     let html = format!(
         "<!DOCTYPE html><html><head><title>{title}</title><script id=\"cogx-meta\" type=\"application/json\">{meta}</script></head><body></body></html>"
     );
@@ -38,10 +41,19 @@ fn publish_view_scans_all_workspaces_and_mount_sources() -> anyhow::Result<()> {
             .join("plugins")
             .join("local-demo"),
         "Local Demo",
+        Some("icon.png"),
+    )?;
+    fs::write(
+        workspace_dir
+            .join(".cogx")
+            .join("plugins")
+            .join("local-demo")
+            .join("icon.png"),
+        [137u8, 80, 78, 71],
     )?;
 
     let mount_dir = root.join("mount-source");
-    write_plugin(&mount_dir.join("mount-demo"), "Mount Demo")?;
+    write_plugin(&mount_dir.join("mount-demo"), "Mount Demo", None)?;
     let mount = state.mount_sources.register(&mount_dir, 1000)?;
 
     let (repo, source_id) = github_source_id_for_repo("Mo7/Plugins")?;
@@ -63,7 +75,17 @@ fn publish_view_scans_all_workspaces_and_mount_sources() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing local candidate"))?;
     assert_eq!(local.workspace_id.as_ref(), Some(&workspace.workspace_id));
     assert_eq!(local.source_title, "我的工作区");
+    assert!(local.code_directory.ends_with("local-demo"));
     assert!(local.publishable);
+
+    // 图标缩略图按声明的相对路径解析为 data URL；index.html 解析为可打开的绝对路径。
+    let icon_url = state
+        .publish_plugin_icon_data_url(Some(&workspace.workspace_id), &local.plugin_id)?
+        .ok_or_else(|| anyhow::anyhow!("missing icon data url"))?;
+    assert!(icon_url.starts_with("data:image/png;base64,"));
+    let index_path =
+        state.publish_plugin_index_file(Some(&workspace.workspace_id), &local.plugin_id)?;
+    assert!(index_path.ends_with("index.html"));
 
     let mount_candidate = view
         .candidates
@@ -83,6 +105,12 @@ fn publish_view_scans_all_workspaces_and_mount_sources() -> anyhow::Result<()> {
         github_sources[0].updated_at.as_deref(),
         Some("2027-01-01T00:00:00Z")
     );
+
+    // 取消登记只移除本地快照，不影响工作区与挂载源候选。
+    assert!(state.mount_sources().remove_github_source(&source_id)?);
+    assert!(state.github_sources_view().is_empty());
+    assert!(!state.mount_sources().remove_github_source(&source_id)?);
+    assert_eq!(state.publish_view()?.candidates.len(), 2);
 
     let _ = fs::remove_dir_all(&root);
     Ok(())

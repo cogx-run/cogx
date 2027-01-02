@@ -16,6 +16,7 @@ use crate::contract::WorkshopPublishProblem;
 use crate::contract::WorkspaceId;
 use crate::error::CogxError;
 use crate::file::is_hidden_name;
+use crate::file::path_to_text;
 use crate::plugin::RESERVED_API_SEGMENT;
 use crate::plugin::ScannedPlugin;
 use crate::source_manifest::is_valid_semver;
@@ -116,6 +117,7 @@ pub(crate) fn build_publish_candidate(
         workspace_id,
         plugin_id,
         plugin_name: scanned.plugin_name.clone(),
+        code_directory: path_to_text(&scanned.directory).unwrap_or_default(),
         source_id,
         source_title,
         title: meta.title.clone(),

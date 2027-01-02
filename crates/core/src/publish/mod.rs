@@ -12,6 +12,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use base64::Engine;
 use cogx_fs as fs;
 use sha2::Digest;
 use sha2::Sha256;
@@ -38,6 +39,30 @@ use crate::source_manifest::SourceManifest;
 use crate::source_manifest::SourceManifestEntry;
 use crate::time::format_timestamp;
 use crate::time::now_unix_ms;
+
+// 按图标扩展名确定 data URL 的图片 MIME 类型；不在支持列表时返回 None。
+fn icon_media_type(relative: &str) -> Option<&'static str> {
+    let lower = relative.to_ascii_lowercase();
+    if lower.ends_with(".png") {
+        return Some("image/png");
+    }
+    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        return Some("image/jpeg");
+    }
+    if lower.ends_with(".webp") {
+        return Some("image/webp");
+    }
+    if lower.ends_with(".gif") {
+        return Some("image/gif");
+    }
+    if lower.ends_with(".svg") {
+        return Some("image/svg+xml");
+    }
+    if lower.ends_with(".ico") {
+        return Some("image/x-icon");
+    }
+    None
+}
 
 // 在插件根目录中按插件名定位扫描结果；不存在时返回 NOT_FOUND。
 fn scan_plugin_at(plugins_root: &Path, plugin_name: &PluginName) -> anyhow::Result<ScannedPlugin> {
@@ -73,6 +98,47 @@ impl CoreRuntime {
     ) -> anyhow::Result<PathBuf> {
         let (scanned, _) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
         Ok(scanned.directory)
+    }
+
+    /// 读取发布候选插件的图标并编码为 data URL；未声明或图标不合法时返回 None。
+    pub fn publish_plugin_icon_data_url(
+        &self,
+        workspace_id: Option<&WorkspaceId>,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<Option<String>> {
+        let (scanned, _) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
+        let Some(icon) = scanned.meta.icon.as_deref() else {
+            return Ok(None);
+        };
+        let Some(relative) = crate::resolve_icon_path(&scanned.directory, icon) else {
+            return Ok(None);
+        };
+        let Some(media_type) = icon_media_type(&relative) else {
+            return Ok(None);
+        };
+        let bytes = fs::read(scanned.directory.join(&relative))?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok(Some(format!("data:{media_type};base64,{encoded}")))
+    }
+
+    /// 返回发布候选插件 `index.html` 的绝对路径，供宿主用系统打开方式打开。
+    pub fn publish_plugin_index_file(
+        &self,
+        workspace_id: Option<&WorkspaceId>,
+        plugin_id: &PluginId,
+    ) -> anyhow::Result<PathBuf> {
+        let (scanned, _) = self.resolve_publish_plugin(workspace_id, plugin_id)?;
+        let index_path = scanned.directory.join("index.html");
+        let metadata = fs::metadata(&index_path).map_err(|error| {
+            CogxError::not_found(format!(
+                "plugin index.html is unavailable: {} ({error})",
+                index_path.display()
+            ))
+        })?;
+        if !metadata.is_file() {
+            return Err(CogxError::not_found("plugin index.html is unavailable").into());
+        }
+        Ok(index_path)
     }
 
     // 解析候选插件的扫描信息与来源展示信息：工作区私有插件按工作区扫描，挂载源插件按挂载目录扫描。
