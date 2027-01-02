@@ -140,12 +140,12 @@ fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
     }
     assert_eq!(targets.len(), 2);
     let remote = manifest.to_json_string()?;
-    let prepared = state.prepare_publish(&source_id, &targets, &remote)?;
+    let prepared = state.prepare_publish(&source_id, &targets)?;
     assert_eq!(prepared.packages.len(), 2);
     assert!(prepared.release_tag.starts_with("release-"));
     assert!(prepared.release_title.contains("批量源"));
     let staging_dir = state.publish_staging_dir(&source_id)?;
-    assert!(staging_dir.join("cogx-source.json").is_file());
+    assert!(!staging_dir.join("cogx-source.json").exists());
     for pkg in &prepared.packages {
         assert!(Path::new(&pkg.zip_path).is_file());
         assert_eq!(
@@ -158,7 +158,7 @@ fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
     // 重复生成完全覆盖：旧版本遗留文件会被清理。
     let stale = staging_dir.join("stale.txt");
     fs::write(&stale, b"old")?;
-    let again = state.prepare_publish(&source_id, &targets, &remote)?;
+    let again = state.prepare_publish(&source_id, &targets)?;
     assert_eq!(again.packages.len(), 2);
     assert!(!stale.exists());
 
@@ -181,6 +181,7 @@ fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
     let parsed = SourceManifest::parse(&built.source_json)?;
     assert_eq!(parsed.list.len(), 2);
     assert!(built.source_json.contains("https://example.com/"));
+    assert!(!staging_dir.join("cogx-source.json").exists());
 
     let _ = fs::remove_dir_all(&root);
     Ok(())

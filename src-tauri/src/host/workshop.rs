@@ -259,25 +259,11 @@ pub(super) async fn handle_workshop_source_register(
     result_value(result)
 }
 
-/// 生成一个或多个插件包并合并本地 cogx-source.json；网络拉取当前清单在宿主层完成。
+/// 生成一个或多个插件包并写入该源共用暂存目录（目录内只保留 zip）。
 pub(super) async fn handle_workshop_publish_prepare(
     state: &Arc<ServerState>,
     parsed: WorkshopPublishPrepareParams,
 ) -> anyhow::Result<Value> {
-    let source_id = parsed.source_id.clone();
-    let record = state
-        .core
-        .call(move |core| {
-            core.mount_sources()
-                .github_source(&source_id)
-                .ok_or_else(|| CogxError::not_found("github source not found"))
-        })
-        .await??;
-    let raw = fetch_manifest_required(
-        &record.repo,
-        "目标源还没有 cogx-source.json，请先完成「创建一个插件源」",
-    )
-    .await?;
     let plugins: Vec<(
         Option<cogx_core::contract::WorkspaceId>,
         cogx_core::contract::PluginId,
@@ -289,7 +275,7 @@ pub(super) async fn handle_workshop_publish_prepare(
     let source_id = parsed.source_id;
     let result = state
         .core
-        .call(move |core| core.prepare_publish(&source_id, &plugins, &raw))
+        .call(move |core| core.prepare_publish(&source_id, &plugins))
         .await??;
     state.logger().log_system(
         "info",
@@ -299,11 +285,10 @@ pub(super) async fn handle_workshop_publish_prepare(
         "PREPARED",
         Some(
             format!(
-                "source={} packages={} tag={} entries={}",
+                "source={} packages={} tag={}",
                 result.source_id.as_str(),
                 result.packages.len(),
-                result.release_tag,
-                result.entry_count
+                result.release_tag
             )
             .as_str(),
         ),

@@ -345,12 +345,11 @@ impl CoreRuntime {
             .join(source_id.as_str()))
     }
 
-    /// 生成一个或多个插件包：校验候选、打包 zip、计算 sha256、合并远程 cogx-source.json 并写入暂存目录。
+    /// 生成一个或多个插件包：校验候选、打包 zip、计算 sha256 并写入该源共用暂存目录。
     pub fn prepare_publish(
         &self,
         source_id: &SourceId,
         plugins: &[(Option<WorkspaceId>, PluginId)],
-        remote_manifest: &str,
     ) -> anyhow::Result<WorkshopPublishPrepareResult> {
         if plugins.is_empty() {
             return Err(CogxError::invalid_argument("至少选择一个要发布的插件").into());
@@ -395,12 +394,8 @@ impl CoreRuntime {
             });
         }
 
-        let mut manifest = SourceManifest::parse(remote_manifest)?;
-        if manifest.title.trim().is_empty() {
-            manifest.title = source.title.clone();
-        }
         let (release_tag, release_title) = release_metadata(&source.title, &source.repo, &resolved);
-        // 重复生成完全覆盖：先清空该源旧的暂存目录，再写入本次全部插件包与一份清单。
+        // 重复生成完全覆盖：先清空该源旧的暂存目录，再写入本次全部插件包；目录内不保存 cogx-source.json。
         let staging_dir = self.publish_staging_dir(source_id)?;
         if staging_dir.exists() {
             fs::remove_dir_all(&staging_dir)?;
@@ -420,18 +415,6 @@ impl CoreRuntime {
             let zip_size = build_plugin_zip(&scanned.directory, &plugin_name, &zip_path)?;
             let zip_bytes = fs::read(&zip_path)?;
             let sha256 = sha256_hex(&zip_bytes);
-            let entry = SourceManifestEntry {
-                kind: "plugin".to_string(),
-                id: plugin_name.clone(),
-                title: scanned.meta.title.clone(),
-                description: scanned.meta.description.clone(),
-                version: version.clone(),
-                url: asset_url.clone(),
-                sha256: sha256.clone(),
-                keywords: scanned.meta.keywords.clone(),
-                platforms: Vec::new(),
-            };
-            manifest.upsert_plugin(entry)?;
             packages.push(WorkshopPublishPackage {
                 workspace_id: item.workspace_id.clone(),
                 plugin_id: item.plugin_id.clone(),
@@ -445,10 +428,6 @@ impl CoreRuntime {
                 sha256,
             });
         }
-        let (_, timestamp) = format_timestamp(SystemTime::now());
-        manifest.updated_at = Some(timestamp);
-        let source_json = manifest.to_json_string()?;
-        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
         Ok(WorkshopPublishPrepareResult {
             source_id: source_id.clone(),
             source_title: source.title.clone(),
@@ -456,8 +435,6 @@ impl CoreRuntime {
             release_title,
             packages,
             staging_dir: path_to_text(&staging_dir)?,
-            source_json,
-            entry_count: manifest.list.len() as u64,
         })
     }
 
@@ -541,7 +518,6 @@ impl CoreRuntime {
         let (_, timestamp) = format_timestamp(SystemTime::now());
         manifest.updated_at = Some(timestamp);
         let source_json = manifest.to_json_string()?;
-        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
         Ok(WorkshopPublishManifestResult {
             source_json,
             entry_count: manifest.list.len() as u64,

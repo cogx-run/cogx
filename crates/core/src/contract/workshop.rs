@@ -203,7 +203,7 @@ pub struct WorkshopPublishPackage {
     pub sha256: String,
 }
 
-/// `workshop.publish_prepare` 响应：本次 Release 信息、多个插件包与本地生成的 cogx-source.json。
+/// `workshop.publish_prepare` 响应：本次 Release 信息、多个插件包与其共用目录。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishPrepareResult {
@@ -217,12 +217,8 @@ pub struct WorkshopPublishPrepareResult {
     pub release_title: String,
     /// 本次生成的插件包列表。
     pub packages: Vec<WorkshopPublishPackage>,
-    /// 本次发布共用的暂存目录绝对路径（位于 `~/.cogx_global/cache/publish/` 下），包含全部 zip 与 cogx-source.json。
+    /// 本次发布共用的暂存目录绝对路径（位于 `~/.cogx_global/cache/publish/` 下），目录内只有本次生成的 zip 插件包。
     pub staging_dir: String,
-    /// 合并后的完整 cogx-source.json 内容（使用默认预期下载地址）。
-    pub source_json: String,
-    /// 已合并的清单条目数量。
-    pub entry_count: u64,
 }
 
 /// `workshop.publish_manifest` 请求：按用户填写并检测通过的下载地址刷新本地 cogx-source.json。

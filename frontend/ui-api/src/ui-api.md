@@ -631,8 +631,8 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 行为：重新拉取并校验仓库 `cogx-source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源与侧边栏 GitHub 源列表项）。
 - `workshop.publish_prepare({ source_id, plugins })`
   - 入参：`source_id` 必填且必须是已登记的 GitHub 源；`plugins` 为要发布的本地插件数组（至少一个），每项含 `plugin_id` 与可选的 `workspace_id`（仅工作区私有插件需要）。
-  - 返回：`{ source_id, source_title, release_tag, release_title, packages, staging_dir, source_json, entry_count }`；每个 `package` 含 `workspace_id`、`plugin_id`、`plugin_name`、`title`、`version`、`asset_name`、`asset_url`（默认预期下载地址）、`zip_path`、`zip_size` 与 `sha256`。
-  - 行为：校验所有候选插件无阻塞问题且插件名不重复；单插件时 `release_tag` 为 `<插件名>-v<版本>`、`release_title` 为 `<标题> v<版本>`，多插件时使用时间戳批次 Tag 与标题；所有插件包共用同一个暂存目录 `~/.cogx_global/cache/publish/<source_id>/`，逐个按顶层 `<插件名>/` 打包 zip、计算 sha256，合并远程最新 `cogx-source.json`（同版本内容不同拒绝）并把全部 zip 与一份清单写入该目录；重复生成先清空该源旧暂存目录再完全覆盖。
+  - 返回：`{ source_id, source_title, release_tag, release_title, packages, staging_dir }`；每个 `package` 含 `workspace_id`、`plugin_id`、`plugin_name`、`title`、`version`、`asset_name`、`asset_url`（默认预期下载地址）、`zip_path`、`zip_size` 与 `sha256`。
+  - 行为：校验所有候选插件无阻塞问题且插件名不重复；单插件时 `release_tag` 为 `<插件名>-v<版本>`、`release_title` 为 `<标题> v<版本>`，多插件时使用时间戳批次 Tag 与标题；所有插件包共用同一个暂存目录 `~/.cogx_global/cache/publish/<source_id>/`，逐个按顶层 `<插件名>/` 打包 zip 并计算 sha256，目录内只保留 zip，不写入 `cogx-source.json`；重复生成先清空该源旧暂存目录再完全覆盖。
 - `workshop.publish_check_asset({ url })`
   - 入参：`url` 必填，必须是 `https://` 完整地址。
   - 返回：`{ reachable: boolean }`。
@@ -640,7 +640,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.publish_manifest({ source_id, packages })`
   - 入参：`source_id` 必填；`packages` 每项含 `plugin_id`、可选 `workspace_id` 与用户填写检测通过的 `asset_url`。
   - 返回：`{ source_json, entry_count }`。
-  - 行为：校验 `asset_url` 为 https 完整地址，读取已生成的插件包文件重新计算 sha256，合并远程最新 `cogx-source.json` 并按最终下载地址写回该源共用暂存目录。
+  - 行为：校验 `asset_url` 为 https 完整地址，读取已生成的插件包文件重新计算 sha256，合并远程最新 `cogx-source.json` 并按最终下载地址生成清单文本；只返回结果，不在本地写入 `cogx-source.json`。
 - `workshop.publish_verify({ source_id, plugin_id, version, sha256 })`
   - 入参：四项必填。
   - 返回：`{ source_id, entry_found, version_matches, sha256_matches, asset_reachable, entry_version, entry_sha256 }`。
@@ -648,7 +648,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.open_publish_dir({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`{ ok: true }`。
-  - 行为：在系统文件管理器中打开该源共用的插件包暂存目录（包含全部 zip 与 `cogx-source.json`）；目录不存在返回 `NOT_FOUND`。
+  - 行为：在系统文件管理器中打开该源共用的插件包暂存目录（目录内只有本次生成的 zip 包）；目录不存在返回 `NOT_FOUND`。
 - `workshop.open_plugin_code_dir({ workspace_id?, plugin_id })`
   - 入参：`plugin_id` 必填；`workspace_id` 仅工作区私有插件需要，挂载源插件可省略；插件必须是本地工作区私有插件或挂载源插件。
   - 返回：`{ ok: true }`。

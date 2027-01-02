@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 发布插件：可多选插件，生成共用目录内的多个插件包，分两步完成上传检测与 cogx-source.json 提交验证。
+// 工坊发布页 → 发布插件：四步一体化流程，步骤说明与操作控件、生成信息融合在同一页面。
 
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -119,6 +119,13 @@ const pickerPlaceholder = computed(() => {
     return t("workshopPublish.pickCategoryFirst");
   }
   return t("workshopPublish.pluginPickerPlaceholder");
+});
+const submitRepoUrl = computed(() => {
+  const source = selectedSource.value;
+  if (source === null || source.repo.trim().length === 0) {
+    return "-";
+  }
+  return `https://github.com/${source.repo}`;
 });
 const canGenerate = computed(
   () =>
@@ -399,7 +406,7 @@ async function checkAllAssets(): Promise<void> {
   }
 }
 
-// 所有插件包地址检测通过后自动用最终下载地址刷新本地 cogx-source.json。
+// 所有插件包地址检测通过后自动用最终下载地址刷新 cogx-source.json（不落盘）。
 async function buildManifest(): Promise<void> {
   const current = prepared.value;
   if (current === null) {
@@ -505,47 +512,35 @@ watch(manifestSignature, (signature) => {
 
 <template>
   <div class="cogx-workshop-publish-plugin flex flex-col gap-5">
-    <section class="cogx-workshop-publish-plugin__form flex flex-col gap-4">
-      <div class="cogx-workshop-publish-plugin__source-row flex flex-col gap-1">
-        <span class="cogx-workshop-publish-plugin__label text-xs font-medium text-muted-foreground">
-          {{ t("workshopPublish.sourceSelectTitle") }}
-        </span>
-        <Select v-model="sourceSelectModel">
-          <SelectTrigger class="cogx-workshop-publish-plugin__source-select w-full sm:max-w-sm">
-            <SelectValue :placeholder="t('workshopPublish.sourcePlaceholder')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-if="sources.length === 0" value="__empty__" disabled>
-              {{ t("workshopPublish.sourcePlaceholderEmpty") }}
-            </SelectItem>
-            <SelectItem v-for="source in sources" :key="source.source_id" :value="source.source_id">
-              {{ source.title }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <div
-          v-if="sources.length === 0"
-          class="cogx-workshop-publish-plugin__source-empty-block flex flex-wrap items-center gap-2"
-        >
-          <span class="text-xs text-muted-foreground">
-            {{ t("workshopPublish.sourceEmpty") }}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            bem="cogx-workshop-publish-plugin__go-source-button"
-            @click="emit('go-source')"
-          >
-            {{ t("workshopPublish.goCreateSource") }}
-          </Button>
+    <section class="cogx-workshop-publish-plugin__select flex flex-col gap-3">
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.stepSelectTitle")
+      }}</span>
+      <div class="cogx-workshop-publish-plugin__select-grid grid gap-3 md:grid-cols-3">
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-muted-foreground">{{
+            t("workshopPublish.sourceSelectTitle")
+          }}</span>
+          <Select v-model="sourceSelectModel">
+            <SelectTrigger class="cogx-workshop-publish-plugin__source-select w-full">
+              <SelectValue :placeholder="t('workshopPublish.sourcePlaceholder')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-if="sources.length === 0" value="__empty__" disabled>
+                {{ t("workshopPublish.sourcePlaceholderEmpty") }}
+              </SelectItem>
+              <SelectItem
+                v-for="source in sources"
+                :key="source.source_id"
+                :value="source.source_id"
+              >
+                {{ source.title }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-      </div>
-
-      <div class="cogx-workshop-publish-plugin__pick-row flex flex-col gap-3">
-        <div class="cogx-workshop-publish-plugin__category flex flex-col gap-1 sm:max-w-sm">
-          <span class="text-xs font-medium text-muted-foreground">
-            {{ t("workshopPublish.filterLabel") }}
-          </span>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-muted-foreground">{{ t("workshopPublish.filterLabel") }}</span>
           <Select v-model="filterSelectModel">
             <SelectTrigger class="cogx-workshop-publish-plugin__filter-select w-full">
               <SelectValue :placeholder="t('workshopPublish.filterPlaceholder')" />
@@ -564,43 +559,53 @@ watch(manifestSignature, (signature) => {
             </SelectContent>
           </Select>
         </div>
-
-        <div
-          v-if="loading && view === null"
-          class="cogx-workshop-publish-plugin__loading flex min-h-20 items-center justify-center"
-        >
-          <Spinner class="size-5 text-muted-foreground" />
-        </div>
-        <div
-          v-else-if="candidates.length === 0"
-          class="cogx-workshop-publish-plugin__empty flex flex-col items-start gap-2 py-3"
-        >
-          <span class="text-sm text-muted-foreground">{{
-            t("workshopPublish.candidateEmpty")
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-muted-foreground">{{
+            t("workshopPublish.pickPluginTitle")
           }}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            bem="cogx-workshop-publish-plugin__develop-button"
-            @click="emit('go-develop')"
-          >
-            {{ t("workshopPublish.developPluginAction") }}
-          </Button>
+          <WorkshopPluginPicker
+            :candidates="filteredCandidates"
+            :model-value="selectedCandidateKeys"
+            :disabled="filteredCandidates.length === 0"
+            :placeholder="pickerPlaceholder"
+            @update:model-value="selectedCandidateKeys = $event"
+          />
         </div>
-        <div v-else class="cogx-workshop-publish-plugin__plugin-row flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-foreground">
-            {{ t("workshopPublish.pickPluginTitle") }}
-          </span>
-          <div class="w-full sm:max-w-sm">
-            <WorkshopPluginPicker
-              :candidates="filteredCandidates"
-              :model-value="selectedCandidateKeys"
-              :disabled="filteredCandidates.length === 0"
-              :placeholder="pickerPlaceholder"
-              @update:model-value="selectedCandidateKeys = $event"
-            />
-          </div>
-        </div>
+      </div>
+
+      <div
+        v-if="sources.length === 0"
+        class="cogx-workshop-publish-plugin__source-empty-block flex flex-wrap items-center gap-2"
+      >
+        <span class="text-xs text-muted-foreground">{{ t("workshopPublish.sourceEmpty") }}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          bem="cogx-workshop-publish-plugin__go-source-button"
+          @click="emit('go-source')"
+        >
+          {{ t("workshopPublish.goCreateSource") }}
+        </Button>
+      </div>
+      <div
+        v-if="loading && view === null"
+        class="cogx-workshop-publish-plugin__loading flex min-h-16 items-center"
+      >
+        <Spinner class="size-5 text-muted-foreground" />
+      </div>
+      <div
+        v-else-if="candidates.length === 0"
+        class="cogx-workshop-publish-plugin__empty flex flex-wrap items-center gap-2"
+      >
+        <span class="text-sm text-muted-foreground">{{ t("workshopPublish.candidateEmpty") }}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          bem="cogx-workshop-publish-plugin__develop-button"
+          @click="emit('go-develop')"
+        >
+          {{ t("workshopPublish.developPluginAction") }}
+        </Button>
       </div>
 
       <div
@@ -860,124 +865,105 @@ watch(manifestSignature, (signature) => {
     </section>
 
     <section
-      class="cogx-workshop-publish-plugin__flow flex flex-col gap-2 border-t border-border/60 pt-4"
-    >
-      <span class="text-sm font-medium text-foreground">{{ t("workshopPublish.stepsTitle") }}</span>
-      <div
-        class="cogx-workshop-publish-plugin__steps cogx-selectable flex flex-col gap-2 text-xs text-muted-foreground"
-      >
-        <div class="flex flex-col gap-1">
-          <span class="font-medium text-foreground">{{ t("workshopPublish.flowOneTitle") }}</span>
-          <span>1. {{ t("workshopPublish.flowOneStepOne") }}</span>
-          <span>
-            2.
-            <button
-              type="button"
-              class="cogx-workshop-publish-plugin__releases-link font-medium text-primary underline underline-offset-2 hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
-              :disabled="selectedSource === null"
-              @click="openReleases"
-            >
-              {{ t("workshopPublish.flowReleasesLink") }}
-            </button>
-            {{ t("workshopPublish.flowOneStepTwoAfter") }}
-          </span>
-          <span>3. {{ t("workshopPublish.flowOneStepThree") }}</span>
-        </div>
-        <div class="flex flex-col gap-1">
-          <span class="font-medium text-foreground">{{ t("workshopPublish.flowTwoTitle") }}</span>
-          <span>1. {{ t("workshopPublish.flowTwoStepOne") }}</span>
-          <span>2. {{ t("workshopPublish.flowTwoStepTwo") }}</span>
-        </div>
-      </div>
-    </section>
-
-    <section
-      class="cogx-workshop-publish-plugin__prepare flex flex-col gap-3 border-t border-border/60 pt-4"
+      class="cogx-workshop-publish-plugin__generate flex flex-col gap-3 border-t border-border/60 pt-4"
     >
       <span class="text-sm font-medium text-foreground">{{
-        t("workshopPublish.resultTitle")
+        t("workshopPublish.stepGenerateTitle")
       }}</span>
-      <div class="cogx-workshop-publish-plugin__prepare-row flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button :loading="preparing" :disabled="!canGenerate" @click="generate">
           {{ t("workshopPublish.prepareAction") }}
         </Button>
         <span class="text-xs text-muted-foreground">{{ t("workshopPublish.generateHint") }}</span>
       </div>
-
       <template v-if="prepared !== null">
-        <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-xs text-muted-foreground">{{
-                t("workshopPublish.releaseTagLabel")
-              }}</span>
-              <code class="cogx-selectable break-all text-sm">{{ prepared.release_tag }}</code>
-            </div>
-            <Button variant="outline" size="sm" @click="copyText(prepared.release_tag)">
-              {{ t("workshopPublish.copyAction") }}
-            </Button>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-xs text-muted-foreground">{{
-                t("workshopPublish.releaseTitleLabel")
-              }}</span>
-              <code class="cogx-selectable break-all text-sm">{{ prepared.release_title }}</code>
-            </div>
-            <Button variant="outline" size="sm" @click="copyText(prepared.release_title)">
-              {{ t("workshopPublish.copyAction") }}
-            </Button>
-          </div>
-          <div
-            class="cogx-workshop-publish-plugin__staging-row flex flex-wrap items-center justify-between gap-2"
+        <span class="text-xs text-muted-foreground">
+          {{ t("workshopPublish.stepGenerateLinkPrefix") }}
+          <button
+            type="button"
+            class="cogx-workshop-publish-plugin__releases-link font-medium text-primary underline underline-offset-2 hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+            :disabled="selectedSource === null"
+            @click="openReleases"
           >
-            <span class="cogx-selectable break-all text-xs text-muted-foreground">
-              {{ prepared.staging_dir }}
-            </span>
-            <Button variant="outline" size="sm" @click="openBatchDir">
-              {{ t("workshopPublish.openStagingDir") }}
-            </Button>
-          </div>
-        </div>
-
-        <div class="cogx-workshop-publish-plugin__packages flex flex-col divide-y divide-border/50">
-          <div
-            v-for="pkg in packages"
-            :key="pkg.plugin_id"
-            class="cogx-workshop-publish-plugin__package flex flex-col gap-1.5 py-2.5"
-          >
+            {{ t("workshopPublish.stepGenerateLinkText") }}
+          </button>
+          {{ t("workshopPublish.stepGenerateLinkSuffix") }}
+        </span>
+        <div class="flex flex-col gap-2">
+          <div class="flex flex-col gap-0.5">
+            <span class="text-xs text-muted-foreground">{{
+              t("workshopPublish.releaseTagLabel")
+            }}</span>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-foreground">{{ pkg.title }}</span>
-              <Badge variant="secondary">{{ pkg.version }}</Badge>
-              <span class="cogx-selectable break-all text-xs text-muted-foreground">
-                {{ pkg.asset_name }}
-              </span>
-              <Button variant="ghost" size="sm" @click="copyText(pkg.asset_name)">
+              <code class="cogx-selectable break-all text-sm">{{ prepared.release_tag }}</code>
+              <Button variant="outline" size="sm" @click="copyText(prepared.release_tag)">
                 {{ t("workshopPublish.copyAction") }}
               </Button>
             </div>
-            <div class="flex flex-col gap-1">
-              <span class="text-xs font-medium text-muted-foreground">
-                {{ t("workshopPublish.uploadUrlLabel") }}
-              </span>
-              <div class="flex flex-wrap items-center gap-2">
-                <Input
-                  v-model="pkg.url"
-                  class="cogx-workshop-publish-plugin__url-input h-8 min-w-56 flex-1 text-xs"
-                  :placeholder="t('workshopPublish.uploadUrlPlaceholder')"
-                  @input="onPackageUrlChange(pkg)"
-                />
-                <Badge v-if="pkg.checkState === 'ok'" variant="secondary">
-                  {{ t("workshopPublish.assetCheckOk") }}
-                </Badge>
-              </div>
-              <span v-if="pkg.checkError.length > 0" class="text-xs text-destructive">
-                {{ pkg.checkError }}
-              </span>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="text-xs text-muted-foreground">{{
+              t("workshopPublish.releaseTitleLabel")
+            }}</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <code class="cogx-selectable break-all text-sm">{{ prepared.release_title }}</code>
+              <Button variant="outline" size="sm" @click="copyText(prepared.release_title)">
+                {{ t("workshopPublish.copyAction") }}
+              </Button>
             </div>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-muted-foreground">{{
+              t("workshopPublish.packageDirLabel")
+            }}</span>
+            <Button variant="outline" size="sm" @click="openBatchDir">
+              {{ t("workshopPublish.openStagingDir") }}
+            </Button>
+            <span class="cogx-selectable break-all text-xs text-muted-foreground">
+              {{ prepared.staging_dir }}
+            </span>
+          </div>
         </div>
+      </template>
+    </section>
 
+    <section
+      class="cogx-workshop-publish-plugin__check flex flex-col gap-3 border-t border-border/60 pt-4"
+    >
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.stepCheckTitle")
+      }}</span>
+      <span class="text-xs text-muted-foreground">{{ t("workshopPublish.stepCheckDesc") }}</span>
+      <template v-if="prepared !== null">
+        <div class="cogx-workshop-publish-plugin__packages flex flex-col gap-3">
+          <div
+            v-for="pkg in packages"
+            :key="pkg.plugin_id"
+            class="cogx-workshop-publish-plugin__package flex flex-col gap-1"
+          >
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-sm font-medium text-foreground">{{ pkg.title }}</span>
+              <Badge variant="secondary">{{ pkg.version }}</Badge>
+              <span class="cogx-selectable break-all text-muted-foreground">{{
+                pkg.asset_name
+              }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <Input
+                v-model="pkg.url"
+                class="cogx-workshop-publish-plugin__url-input h-8 min-w-56 flex-1 text-xs"
+                :placeholder="t('workshopPublish.uploadUrlPlaceholder')"
+                @input="onPackageUrlChange(pkg)"
+              />
+              <Badge v-if="pkg.checkState === 'ok'" variant="secondary">
+                {{ t("workshopPublish.assetCheckOk") }}
+              </Badge>
+            </div>
+            <span v-if="pkg.checkError.length > 0" class="text-xs text-destructive">
+              {{ pkg.checkError }}
+            </span>
+          </div>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
@@ -991,45 +977,44 @@ watch(manifestSignature, (signature) => {
             {{ t("workshopPublish.assetCheckOk") }}
           </Badge>
         </div>
+        <span v-if="!allChecked" class="text-xs text-muted-foreground">
+          {{ t("workshopPublish.manifestWaitingHint") }}
+        </span>
+        <div v-else-if="manifestLoading" class="flex min-h-8 items-center">
+          <Spinner class="size-4 text-muted-foreground" />
+        </div>
+        <pre
+          v-else-if="manifestError.length > 0"
+          class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
+          >{{ manifestError }}</pre>
+        <template v-else-if="manifestResult !== null">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="cogx-selectable text-xs text-muted-foreground">
+              {{ t("workshopPublish.sourceJsonLabel") }}
+            </span>
+            <Button variant="outline" size="sm" @click="copyText(manifestResult.source_json)">
+              {{ t("workshopPublish.copyAction") }}
+            </Button>
+          </div>
+          <pre class="cogx-selectable max-h-56 overflow-auto rounded-md bg-muted/40 p-2 text-xs">{{
+            manifestResult.source_json
+          }}</pre>
+        </template>
       </template>
+      <span v-else class="text-xs text-muted-foreground">
+        {{ t("workshopPublish.stepWaitingPrev") }}
+      </span>
     </section>
 
     <section
-      v-if="prepared !== null"
-      class="cogx-workshop-publish-plugin__manifest flex flex-col gap-3 border-t border-border/60 pt-4"
+      class="cogx-workshop-publish-plugin__submit flex flex-col gap-2 border-t border-border/60 pt-4"
     >
       <span class="text-sm font-medium text-foreground">{{
-        t("workshopPublish.manifestTitle")
+        t("workshopPublish.stepSubmitTitle")
       }}</span>
-      <span
-        v-if="!allChecked"
-        class="cogx-workshop-publish-plugin__manifest-waiting text-xs text-muted-foreground"
-      >
-        {{ t("workshopPublish.manifestWaitingHint") }}
+      <span class="text-xs text-muted-foreground">
+        {{ t("workshopPublish.stepSubmitDesc", { repo: submitRepoUrl }) }}
       </span>
-      <div
-        v-else-if="manifestLoading"
-        class="cogx-workshop-publish-plugin__manifest-loading flex min-h-10 items-center"
-      >
-        <Spinner class="size-4 text-muted-foreground" />
-      </div>
-      <pre
-        v-else-if="manifestError.length > 0"
-        class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
-        >{{ manifestError }}</pre>
-      <template v-else-if="manifestResult !== null">
-        <div class="flex items-center justify-between gap-2">
-          <span class="cogx-selectable text-xs text-muted-foreground">
-            {{ t("workshopPublish.sourceJsonLabel") }}
-          </span>
-          <Button variant="outline" size="sm" @click="copyText(manifestResult.source_json)">
-            {{ t("workshopPublish.copyAction") }}
-          </Button>
-        </div>
-        <pre class="cogx-selectable max-h-56 overflow-auto rounded-md bg-muted/40 p-2 text-xs">{{
-          manifestResult.source_json
-        }}</pre>
-      </template>
       <div class="flex flex-wrap items-center gap-2">
         <Button :loading="verifying" :disabled="manifestResult === null" @click="verifyAll">
           {{ t("workshopPublish.verifyAction") }}
@@ -1041,6 +1026,7 @@ watch(manifestSignature, (signature) => {
       <div class="cogx-workshop-publish-plugin__verify-list flex flex-col gap-1 text-xs">
         <div
           v-for="pkg in packages"
+          v-show="pkg.verifyResult !== null || pkg.verifyError.length > 0"
           :key="`${pkg.plugin_id}:verify`"
           class="cogx-workshop-publish-plugin__verify-row flex flex-col gap-0.5"
         >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 创建一个插件源：选源类型，按步骤生成 cogx-source.json，测试通过后显式登记 Github 源。
+// 工坊发布页 → 创建一个插件源：四步一体化流程，步骤说明与表单、生成信息、操作按钮融合在同一页面。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -149,100 +149,156 @@ watch(title, () => {
 </script>
 
 <template>
-  <div class="cogx-workshop-publish-source flex flex-col gap-3">
-    <div class="cogx-workshop-publish-source__types flex flex-wrap gap-2">
-      <Button
-        v-for="item in sourceTypes"
-        :key="item.key"
-        size="sm"
-        :variant="activeType === item.key ? 'default' : 'outline'"
-        @click="chooseType(item.key)"
+  <div class="cogx-workshop-publish-source flex flex-col gap-4">
+    <section class="cogx-workshop-publish-source__type flex flex-col gap-2">
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.createStepTypeTitle")
+      }}</span>
+      <div class="cogx-workshop-publish-source__types flex flex-wrap gap-2">
+        <Button
+          v-for="item in sourceTypes"
+          :key="item.key"
+          size="sm"
+          :variant="activeType === item.key ? 'default' : 'outline'"
+          @click="chooseType(item.key)"
+        >
+          {{ item.title }}
+        </Button>
+      </div>
+      <p
+        v-if="futureNotice.length > 0"
+        class="cogx-workshop-publish-source__future-notice text-xs text-muted-foreground"
       >
-        {{ item.title }}
-      </Button>
-    </div>
-    <p
-      v-if="futureNotice.length > 0"
-      class="cogx-workshop-publish-source__future-notice text-xs text-muted-foreground"
-    >
-      {{ futureNotice }}
-    </p>
+        {{ futureNotice }}
+      </p>
+    </section>
 
     <template v-if="activeType === 'github'">
-      <div class="cogx-workshop-publish-source__steps-block flex flex-col gap-1.5">
+      <section
+        class="cogx-workshop-publish-source__info flex flex-col gap-3 border-t border-border/50 pt-4"
+      >
+        <span class="text-sm font-medium text-foreground">{{
+          t("workshopPublish.createStepInfoTitle")
+        }}</span>
         <p
           class="cogx-workshop-publish-source__intro-text cogx-selectable text-xs text-muted-foreground"
         >
           {{ t("workshopPublish.sourceJsonExplain") }}
         </p>
+        <div class="cogx-workshop-publish-source__form flex flex-col gap-3">
+          <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
+            <span
+              class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
+            >
+              {{ t("workshopPublish.sourceRepoLabel") }}
+              <span class="text-destructive">*</span>
+            </span>
+            <Input
+              v-model="repo"
+              class="cogx-workshop-publish-source__repo-input"
+              :placeholder="t('workshopPublish.sourceRepoPlaceholder')"
+            />
+            <span v-if="repoError.length > 0" class="text-xs text-destructive">{{
+              repoError
+            }}</span>
+            <span v-else class="text-xs text-muted-foreground">
+              {{ t("workshopPublish.sourceRepoHint") }}
+            </span>
+          </div>
+          <div class="cogx-workshop-publish-source__field-grid grid gap-3 sm:grid-cols-2">
+            <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
+              <span
+                class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
+              >
+                {{ t("workshopPublish.sourceTitleLabel") }}
+                <span class="text-destructive">*</span>
+              </span>
+              <Input v-model="title" :placeholder="t('workshopPublish.sourceTitlePlaceholder')" />
+              <span v-if="titleError.length > 0" class="text-xs text-destructive">
+                {{ titleError }}
+              </span>
+            </div>
+            <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
+              <span
+                class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
+              >
+                {{ t("workshopPublish.sourceAuthorLabel") }}
+              </span>
+              <Input v-model="author" :placeholder="t('workshopPublish.sourceAuthorPlaceholder')" />
+            </div>
+          </div>
+          <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
+            <span
+              class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
+            >
+              {{ t("workshopPublish.sourceDescriptionLabel") }}
+            </span>
+            <Input
+              v-model="description"
+              :placeholder="t('workshopPublish.sourceDescriptionPlaceholder')"
+            />
+          </div>
+          <div class="cogx-workshop-publish-source__actions flex flex-wrap items-center gap-2">
+            <Button :loading="preparing" @click="generate">
+              {{ t("workshopPublish.sourceGenerateAction") }}
+            </Button>
+          </div>
+          <div v-if="generateError.length > 0" class="flex flex-col gap-1">
+            <span class="text-xs font-medium text-destructive">
+              {{ t("workshopPublish.sourceGenerateErrorTitle") }}
+            </span>
+            <pre class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive">{{
+              generateError
+            }}</pre>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="cogx-workshop-publish-source__commit flex flex-col gap-2 border-t border-border/50 pt-4"
+      >
+        <span class="text-sm font-medium text-foreground">{{
+          t("workshopPublish.createStepCommitTitle")
+        }}</span>
         <div
           class="cogx-workshop-publish-source__steps cogx-selectable flex flex-col gap-0.5 text-xs text-muted-foreground"
         >
-          <span class="font-medium text-foreground">{{
-            t("workshopPublish.sourceStepsTitle")
-          }}</span>
           <span>1. {{ t("workshopPublish.sourceStepOne") }}</span>
           <span>2. {{ t("workshopPublish.sourceStepTwo") }}</span>
           <span>3. {{ t("workshopPublish.sourceStepThree") }}</span>
         </div>
-      </div>
-
-      <div class="cogx-workshop-publish-source__form flex flex-col gap-3">
-        <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
-          <span
-            class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
-          >
-            {{ t("workshopPublish.sourceRepoLabel") }}
-            <span class="text-destructive">*</span>
-          </span>
-          <Input
-            v-model="repo"
-            class="cogx-workshop-publish-source__repo-input"
-            :placeholder="t('workshopPublish.sourceRepoPlaceholder')"
-          />
-          <span v-if="repoError.length > 0" class="text-xs text-destructive">{{ repoError }}</span>
-          <span v-else class="text-xs text-muted-foreground">
-            {{ t("workshopPublish.sourceRepoHint") }}
-          </span>
-        </div>
-        <div class="cogx-workshop-publish-source__field-grid grid gap-3 sm:grid-cols-2">
-          <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
-            <span
-              class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
-            >
-              {{ t("workshopPublish.sourceTitleLabel") }}
-              <span class="text-destructive">*</span>
-            </span>
-            <Input v-model="title" :placeholder="t('workshopPublish.sourceTitlePlaceholder')" />
-            <span v-if="titleError.length > 0" class="text-xs text-destructive">
-              {{ titleError }}
+        <template v-if="prepareResult !== null">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary">{{ prepareResult.title }}</Badge>
+            <span>
+              {{
+                prepareResult.has_existing
+                  ? t("workshopPublish.sourceExisting")
+                  : t("workshopPublish.sourceGenerated")
+              }}
             </span>
           </div>
-          <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
-            <span
-              class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
-            >
-              {{ t("workshopPublish.sourceAuthorLabel") }}
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="cogx-selectable text-xs text-muted-foreground">
+              {{ t("workshopPublish.sourceJsonLabel") }}
             </span>
-            <Input v-model="author" :placeholder="t('workshopPublish.sourceAuthorPlaceholder')" />
+            <Button variant="outline" size="sm" @click="copyText(prepareResult.source_json)">
+              {{ t("workshopPublish.copyAction") }}
+            </Button>
           </div>
-        </div>
-        <div class="cogx-workshop-publish-source__field flex flex-col gap-1">
-          <span
-            class="cogx-workshop-publish-source__label text-xs font-medium text-muted-foreground"
-          >
-            {{ t("workshopPublish.sourceDescriptionLabel") }}
-          </span>
-          <Input
-            v-model="description"
-            :placeholder="t('workshopPublish.sourceDescriptionPlaceholder')"
-          />
-        </div>
+          <pre class="cogx-selectable max-h-56 overflow-auto rounded-md bg-muted/40 p-2 text-xs">{{
+            prepareResult.source_json
+          }}</pre>
+        </template>
+      </section>
 
+      <section
+        class="cogx-workshop-publish-source__register flex flex-col gap-2 border-t border-border/50 pt-4"
+      >
+        <span class="text-sm font-medium text-foreground">{{
+          t("workshopPublish.createStepTestTitle")
+        }}</span>
         <div class="cogx-workshop-publish-source__actions flex flex-wrap items-center gap-2">
-          <Button :loading="preparing" @click="generate">
-            {{ t("workshopPublish.sourceGenerateAction") }}
-          </Button>
           <Button variant="outline" :loading="testing" @click="testSource">
             {{ t("workshopPublish.sourceTestAction") }}
           </Button>
@@ -256,15 +312,6 @@ watch(title, () => {
           <Button v-if="registered" variant="outline" @click="emit('go-publish')">
             {{ t("workshopPublish.goPublishPlugin") }}
           </Button>
-        </div>
-
-        <div v-if="generateError.length > 0" class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-destructive">
-            {{ t("workshopPublish.sourceGenerateErrorTitle") }}
-          </span>
-          <pre class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive">{{
-            generateError
-          }}</pre>
         </div>
         <div v-if="testError.length > 0" class="flex flex-col gap-1">
           <span class="text-xs font-medium text-destructive">
@@ -296,34 +343,7 @@ watch(title, () => {
             class="cogx-selectable whitespace-pre-wrap break-all text-xs text-destructive"
             >{{ registerError }}</pre>
         </div>
-
-        <div
-          v-if="prepareResult !== null"
-          class="cogx-workshop-publish-source__result flex flex-col gap-2 border-t border-border/60 pt-3"
-        >
-          <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="secondary">{{ prepareResult.title }}</Badge>
-            <span>
-              {{
-                prepareResult.has_existing
-                  ? t("workshopPublish.sourceExisting")
-                  : t("workshopPublish.sourceGenerated")
-              }}
-            </span>
-          </span>
-          <div class="flex items-center justify-between gap-2">
-            <span class="cogx-selectable text-xs text-muted-foreground">
-              {{ t("workshopPublish.sourceJsonLabel") }}
-            </span>
-            <Button variant="outline" size="sm" @click="copyText(prepareResult.source_json)">
-              {{ t("workshopPublish.copyAction") }}
-            </Button>
-          </div>
-          <pre class="cogx-selectable max-h-56 overflow-auto rounded-md bg-muted/40 p-2 text-xs">{{
-            prepareResult.source_json
-          }}</pre>
-        </div>
-      </div>
+      </section>
     </template>
   </div>
 </template>

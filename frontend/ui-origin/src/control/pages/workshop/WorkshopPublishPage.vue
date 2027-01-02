@@ -13,7 +13,7 @@ const { t } = useI18n();
 const store = useControlStore();
 const activeTab = ref<"plugin" | "source">("plugin");
 
-// 候选为空时的「开发一个插件」入口：跳转到插件开发占位页。
+// 候选为空时的「插件开发」入口：跳转到插件开发占位页。
 function openDevelop(): void {
   store.selectMenu("develop");
 }
