@@ -620,7 +620,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.source_prepare({ repo, title, description?, author? })`
   - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），`title` 为源名称且必填；`description`、`author` 选填。
   - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
-  - 行为：校验必填项与仓库格式（空值或格式非法返回 `INVALID_ARGUMENT`），归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `cogx-source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
+  - 行为：校验必填项与仓库格式（空值或格式非法返回 `INVALID_ARGUMENT`），归一化仓库并计算 `github-<32hex>`；校验 GitHub 仓库存在且为公开可访问仓库（不存在或私有返回 `NOT_FOUND`）；拉取仓库默认分支 `cogx-source.json`，已有则校验并保留并返回 `has_existing: true`，没有则生成初始空清单；不向 GitHub 写入任何内容。
 - `workshop.source_test({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
@@ -669,6 +669,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`source_id` 必填，必须是已登记的 GitHub 源。
   - 返回：`{ ok: true }`。
   - 行为：按来源记录的仓库地址拼出 `https://github.com/<owner>/<repo>/releases`，调用系统默认浏览器打开该页面。
+- `workshop.open_source_repo({ source_id })`
+  - 入参：`source_id` 必填，必须是已登记的 GitHub 源。
+  - 返回：`{ ok: true }`。
+  - 行为：按来源记录的仓库地址拼出 `https://github.com/<owner>/<repo>`，调用系统默认浏览器打开仓库主页。
 
 ### dialog
 

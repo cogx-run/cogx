@@ -302,6 +302,9 @@ async fn dispatch_host_request(
         HostRequest::WorkshopOpenSourceReleases(parsed) => {
             workshop::handle_workshop_open_source_releases(state, parsed).await
         }
+        HostRequest::WorkshopOpenSourceRepo(parsed) => {
+            workshop::handle_workshop_open_source_repo(state, parsed).await
+        }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
         HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,

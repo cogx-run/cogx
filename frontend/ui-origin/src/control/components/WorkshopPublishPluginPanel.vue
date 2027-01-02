@@ -301,6 +301,18 @@ async function openReleases(): Promise<void> {
   }
 }
 
+async function openRepo(): Promise<void> {
+  const source = selectedSource.value;
+  if (source === null) {
+    return;
+  }
+  try {
+    await api.workshop.open_source_repo({ source_id: source.source_id });
+  } catch (error) {
+    showToast(errorDetail(error), "error");
+  }
+}
+
 async function generate(): Promise<void> {
   const source = selectedSource.value;
   if (source === null || !canGenerate.value) {
@@ -977,6 +989,43 @@ watch(manifestSignature, (signature) => {
             {{ t("workshopPublish.assetCheckOk") }}
           </Badge>
         </div>
+      </template>
+      <span v-else class="text-xs text-muted-foreground">
+        {{ t("workshopPublish.stepWaitingPrev") }}
+      </span>
+    </section>
+
+    <section
+      class="cogx-workshop-publish-plugin__submit flex flex-col gap-3 border-t border-border/60 pt-4"
+    >
+      <span class="text-sm font-medium text-foreground">{{
+        t("workshopPublish.stepSubmitTitle")
+      }}</span>
+      <span class="text-xs text-muted-foreground">
+        {{ t("workshopPublish.stepSubmitDescPrefix") }}
+        <button
+          type="button"
+          class="cogx-workshop-publish-plugin__repo-link font-medium text-primary underline underline-offset-2 hover:opacity-80 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+          :disabled="selectedSource === null"
+          @click="openRepo"
+        >
+          {{ submitRepoUrl }}
+        </button>
+        {{ t("workshopPublish.stepSubmitDescSuffix") }}
+      </span>
+      <div
+        class="cogx-workshop-publish-plugin__submit-steps cogx-selectable flex flex-col gap-0.5 text-xs text-muted-foreground"
+      >
+        <span>1. {{ t("workshopPublish.submitGuideOne") }}</span>
+        <span>2. {{ t("workshopPublish.submitGuideTwo") }}</span>
+        <span>3. {{ t("workshopPublish.submitGuideThree") }}</span>
+        <span>4. {{ t("workshopPublish.submitGuideFour") }}</span>
+        <span>5. {{ t("workshopPublish.submitGuideFive") }}</span>
+      </div>
+      <span v-if="prepared === null" class="text-xs text-muted-foreground">
+        {{ t("workshopPublish.stepWaitingPrev") }}
+      </span>
+      <template v-else>
         <span v-if="!allChecked" class="text-xs text-muted-foreground">
           {{ t("workshopPublish.manifestWaitingHint") }}
         </span>
@@ -1001,20 +1050,6 @@ watch(manifestSignature, (signature) => {
           }}</pre>
         </template>
       </template>
-      <span v-else class="text-xs text-muted-foreground">
-        {{ t("workshopPublish.stepWaitingPrev") }}
-      </span>
-    </section>
-
-    <section
-      class="cogx-workshop-publish-plugin__submit flex flex-col gap-2 border-t border-border/60 pt-4"
-    >
-      <span class="text-sm font-medium text-foreground">{{
-        t("workshopPublish.stepSubmitTitle")
-      }}</span>
-      <span class="text-xs text-muted-foreground">
-        {{ t("workshopPublish.stepSubmitDesc", { repo: submitRepoUrl }) }}
-      </span>
       <div class="flex flex-wrap items-center gap-2">
         <Button :loading="verifying" :disabled="manifestResult === null" @click="verifyAll">
           {{ t("workshopPublish.verifyAction") }}

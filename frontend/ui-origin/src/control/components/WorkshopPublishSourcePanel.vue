@@ -37,6 +37,13 @@ const generateError = ref("");
 const testError = ref("");
 const registerError = ref("");
 const registered = ref(false);
+const alreadyRegistered = computed(() => {
+  const current = prepareResult.value;
+  if (current === null) {
+    return false;
+  }
+  return store.githubSources.value.some((item) => item.source_id === current.source_id);
+});
 
 const sourceTypes = computed(() => [
   { key: "github", title: t("workshopPublish.sourceTypeGithub") },
@@ -260,7 +267,14 @@ watch(title, () => {
         <span class="text-sm font-medium text-foreground">{{
           t("workshopPublish.createStepCommitTitle")
         }}</span>
+        <span
+          v-if="prepareResult !== null && prepareResult.has_existing"
+          class="cogx-workshop-publish-source__existing-note text-xs text-muted-foreground"
+        >
+          {{ t("workshopPublish.sourceExistingSkipCommit") }}
+        </span>
         <div
+          v-else
           class="cogx-workshop-publish-source__steps cogx-selectable flex flex-col gap-0.5 text-xs text-muted-foreground"
         >
           <span>1. {{ t("workshopPublish.sourceStepOne") }}</span>
@@ -280,7 +294,11 @@ watch(title, () => {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="cogx-selectable text-xs text-muted-foreground">
-              {{ t("workshopPublish.sourceJsonLabel") }}
+              {{
+                prepareResult.has_existing
+                  ? t("workshopPublish.sourceExistingJsonLabel")
+                  : t("workshopPublish.sourceJsonLabel")
+              }}
             </span>
             <Button variant="outline" size="sm" @click="copyText(prepareResult.source_json)">
               {{ t("workshopPublish.copyAction") }}
@@ -298,18 +316,28 @@ watch(title, () => {
         <span class="text-sm font-medium text-foreground">{{
           t("workshopPublish.createStepTestTitle")
         }}</span>
+        <span
+          v-if="alreadyRegistered && !registered"
+          class="cogx-workshop-publish-source__registered-note text-xs text-muted-foreground"
+        >
+          {{ t("workshopPublish.sourceAlreadyRegistered") }}
+        </span>
         <div class="cogx-workshop-publish-source__actions flex flex-wrap items-center gap-2">
           <Button variant="outline" :loading="testing" @click="testSource">
             {{ t("workshopPublish.sourceTestAction") }}
           </Button>
           <Button
-            v-if="testResult !== null && !registered"
+            v-if="testResult !== null && !registered && !alreadyRegistered"
             :loading="registering"
             @click="registerSource"
           >
             {{ t("workshopPublish.sourceRegisterAction") }}
           </Button>
-          <Button v-if="registered" variant="outline" @click="emit('go-publish')">
+          <Button
+            v-if="registered || alreadyRegistered"
+            variant="outline"
+            @click="emit('go-publish')"
+          >
             {{ t("workshopPublish.goPublishPlugin") }}
           </Button>
         </div>

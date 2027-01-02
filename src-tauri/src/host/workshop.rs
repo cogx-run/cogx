@@ -122,6 +122,35 @@ async fn fetch_manifest_required(repo: &str, missing_hint: &str) -> anyhow::Resu
     Ok(raw)
 }
 
+// 校验 GitHub 仓库地址存在且为公开可访问仓库；不存在、私有或无权限时返回明确中文错误。
+async fn ensure_github_repo_accessible(repo: &str) -> anyhow::Result<()> {
+    let url = format!("https://github.com/{repo}");
+    let client = http_client()?;
+    let response = client.head(&url).send().await.map_err(|error| {
+        CogxError::new(
+            ErrorCode::NetworkError,
+            format!("无法校验仓库 {url}：{error}"),
+        )
+    })?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    if status == reqwest::StatusCode::NOT_FOUND
+        || status == reqwest::StatusCode::FORBIDDEN
+        || status == reqwest::StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS
+    {
+        return Err(
+            CogxError::not_found(format!("GitHub 仓库不存在或不是公开仓库：{repo}")).into(),
+        );
+    }
+    Err(CogxError::new(
+        ErrorCode::NetworkError,
+        format!("校验仓库 {url} 返回 HTTP {status}"),
+    )
+    .into())
+}
+
 // 检查 Release 资产地址是否可访问；不整包下载，只请求首个字节。
 async fn asset_reachable(url: &str) -> bool {
     let Ok(client) = http_client() else {
@@ -159,6 +188,7 @@ pub(super) async fn handle_workshop_source_prepare(
         return Err(CogxError::invalid_argument("请填写源名称").into());
     }
     let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
+    ensure_github_repo_accessible(&repo).await?;
     let existing = fetch_manifest_raw(&repo).await?;
     if let Some(raw) = existing {
         let manifest = parse_manifest_with_source(&raw, &repo)?;
@@ -543,6 +573,25 @@ pub(super) async fn handle_workshop_open_source_releases(
         })
         .await??;
     let url = format!("https://github.com/{}/releases", record.repo);
+    crate::platform::opener::open_external_url(state.app_handle.as_ref(), &url)?;
+    result_value(OkResult { ok: true })
+}
+
+/// 用系统默认浏览器打开发布源仓库主页。
+pub(super) async fn handle_workshop_open_source_repo(
+    state: &Arc<ServerState>,
+    parsed: WorkshopGithubSourceIdParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id;
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let url = format!("https://github.com/{}", record.repo);
     crate::platform::opener::open_external_url(state.app_handle.as_ref(), &url)?;
     result_value(OkResult { ok: true })
 }

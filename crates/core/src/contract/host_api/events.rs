@@ -217,6 +217,7 @@ host_events! {
     "workshop.github_source_detail" => WorkshopGithubSourceDetail(WorkshopGithubSourceIdParams) -> WorkshopGithubSourceDetailResult, Business, "读取 GitHub 源最新清单作为详情视图";
     "workshop.source_unregister" => WorkshopSourceUnregister(WorkshopGithubSourceIdParams) -> RemovedResult, Business, "取消登记已登记的 GitHub 源";
     "workshop.open_source_releases" => WorkshopOpenSourceReleases(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库的 Releases 页面";
+    "workshop.open_source_repo" => WorkshopOpenSourceRepo(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库主页";
     "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "生成一个或多个插件包并合并本地源清单";
     "workshop.publish_check_asset" => WorkshopPublishCheckAsset(WorkshopPublishAssetCheckParams) -> WorkshopPublishAssetCheckResult, Business, "检测用户填写的插件包下载地址是否可访问";
     "workshop.publish_manifest" => WorkshopPublishManifest(WorkshopPublishManifestParams) -> WorkshopPublishManifestResult, Business, "按最终下载地址刷新本地 cogx-source.json";
