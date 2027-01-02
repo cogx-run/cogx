@@ -1,8 +1,10 @@
 /**
- * 本地发布打包入口：构建发布版本，按当前系统输出可直接分发的 zip 与配套 .sha256 到 dist/。
+ * 本地打包入口：按当前根 package.json 的 version 构建发布版本，输出当前系统可直接分发的 zip 与配套 .sha256
+ * 到 dist/，保留用于本地测试与备用打包。
  * Windows：dist/CogX-<version>-windows-x64.zip，内含单个 CogX.exe（绿色免安装）。
  * macOS：dist/CogX-<version>-macos-arm64.zip，内含 CogX.app（解压后拖入应用程序）。
- * 打包完成后由人工在 GitHub 创建 tag 并手动上传产物到 Release，仓库不配置自动发布流水线。
+ * 正式发版由推送 v* tag 触发 .github/workflows/release.yml 自动构建并发布 GitHub Release；
+ * 本地运行在非 CI 环境仍打印手动发布提示。
  * 版本号取根 package.json（唯一基准）；打包前由 Tauri 构建钩子调用 `bun run precompile` 同步版本并生成随包资源。
  *
  * 运行：bun run package
@@ -42,7 +44,7 @@ function archivePath(name) {
   return join(distDirectory, name);
 }
 
-// 写入 sha256sum 兼容格式的校验文件（`<hex>  <文件名>`），并打印手动上传提示。
+// 写入 sha256sum 兼容格式的校验文件（`<hex>  <文件名>`），并打印本地发布提示。
 function writeChecksum(zipPath) {
   const digest = createHash("sha256").update(readFileSync(zipPath)).digest("hex");
   const name = basename(zipPath);
@@ -52,16 +54,19 @@ function writeChecksum(zipPath) {
   console.info(`校验文件：${checksumPath}`);
 }
 
-// 打印 GitHub 手动发布提示：创建 Release 与上传当前平台产物。
+// 打印本地发布提示：正式发版由 v* tag 触发自动流水线；CI 环境跳过，非 CI 环境补充手动上传的备用命令。
 function printReleaseHint(zipPath) {
+  if (process.env.CI) {
+    return;
+  }
   const versionTag = `v${version}`;
   const name = basename(zipPath);
   console.info(
-    `\nGitHub 手动发布：在 GitHub 网页新建 Release（tag ${versionTag}）并上传 ${name} 与 ${name}.sha256；`,
+    `\n正式发版：推送 tag ${versionTag} 后由 GitHub Actions 自动创建 Release 并上传产物。`,
   );
   console.info(
-    `或执行：gh release create ${versionTag} --title "CogX ${versionTag}" --generate-notes\n` +
-      `（随后在本机执行：gh release upload ${versionTag} dist/${name} dist/${name}.sha256）`,
+    `手动发布（备用）：gh release create ${versionTag} --title "CogX ${versionTag}" --generate-notes\n` +
+      `随后执行：gh release upload ${versionTag} dist/${name} dist/${name}.sha256`,
   );
 }
 
@@ -105,9 +110,17 @@ function packageMacos() {
   );
 }
 
+// 按平台挑选 Tauri 构建参数：绿色包只需要可执行文件或 .app，跳过安装器与 DMG。
+function tauriBuildArgs() {
+  if (process.platform === "darwin") {
+    return ["--bundles", "app"];
+  }
+  return ["--no-bundle"];
+}
+
 // 先执行 Tauri 发布构建，再按当前系统输出分发 zip。
 async function main() {
-  run(BUN, ["run", "tauri", "build"]);
+  run(BUN, ["run", "tauri", "build", ...tauriBuildArgs()]);
   resetDist();
   if (process.platform === "darwin") {
     packageMacos();

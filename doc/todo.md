@@ -10,14 +10,14 @@
   - Steam 版隐藏站外下载 CogX 本体入口，版本窗口只提示由 Steam 客户端更新；GitHub 源、`net-` 源、挂载源等内容源照常保留。
   - 验收：Steam 版从 Steam 启动时显示创意工坊入口；便携版或脱离 Steam 启动时自动隐藏且功能正常；Steam 版不出现应用内自更新。
 
-- [ ] **GitHub 手动分发收尾**
-  - 打包产物已实现：Windows 与 macOS 各自在本地执行 `bun run package`，zip 与配套 `.sha256` 输出到 `dist/`；不配置自动构建发布流水线。
-  - 在 GitHub 手动创建 `vX.Y.Z` tag 的 Release 并上传两端产物（网页上传或 `gh release upload`）；固定 Release 说明模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）。
+- [ ] **GitHub 自动分发**
+  - 本地打包入口继续保留：`bun run package` 按当前根 `package.json` 的 `version` 输出当前系统 zip 与配套 `.sha256` 到 `dist/`，用于本地测试与备用。
+  - 自动发布流水线已落地：推送 `vX.Y.Z` tag 触发 `.github/workflows/release.yml`，先校验 tag 与根 `package.json` 版本一致，再在 Windows 与 macOS（arm64）runner 并行构建，自动创建 GitHub Release 并上传两端 zip 与 `.sha256`；Release 正文使用 `.github/release-notes.md` 固定模板（Windows SmartScreen、macOS 首次打开说明、校验文件用法）；仅使用自动注入的 `GITHUB_TOKEN`。
   - Windows 发布签名后续接入 SignPath Foundation（开源项目免费，需要接入 CI 审核流程），当前阶段先保持未签名发布；不使用自签名证书。
   - Microsoft Store（MSIX）作为未来发布渠道之一，当前阶段不做。
   - macOS 改为 Developer ID 签名 + 公证 + staple + `spctl` 校验，替换 `script/package.js` 的 ad-hoc 签名；Apple 证书、公证凭据与 Team ID 保存在本地钥匙串或发布环境变量（账号由作者准备）。
-  - 打包后由本地发布脚本生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），手动随 Release 上传。
-  - 验收：两台机器各自打包后在 GitHub 手动发布的 Release 含两端 zip、`.sha256` 与 `latest.json`，干净机器首次双击行为符合发布说明。
+  - 打包后生成、签名更新清单 `latest.json`（版本、说明、平台文件、`sha256` 与 Ed25519 签名，见《自动更新设计》），随自动发布流水线一起上传 Release。
+  - 验收：推送 `vX.Y.Z` tag 后 Release 自动包含两端 zip 与 `.sha256`，干净机器首次双击行为符合发布说明；本地 `bun run package` 仍可按当前版本打包用于本地测试。
 
 - [ ] **更新方式窗口与一键更新**
   - 按《自动更新设计》第一期：本地打包后生成并签名 `latest.json`（手动上传 Release）；GitHub 版启动静默检查、控制中心显示当前版本与“有新版本”徽标；点击打开单例独立窗口「版本与更新」，展示当前版本、最新版本说明，并列出全部更新方式：自动更新按钮、GitHub Releases、官网绿色包、Steam 客户端、Scoop、winget、Homebrew（命令带复制按钮）；Steam 版不检查版本、不提示新版本。
