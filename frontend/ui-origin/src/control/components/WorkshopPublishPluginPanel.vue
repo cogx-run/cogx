@@ -57,6 +57,11 @@ const canPrepare = computed(
     selectedCandidate.value?.publishable === true &&
     !preparing.value,
 );
+const sourcePlaceholderText = computed(() =>
+  sources.value.length === 0
+    ? t("workshopPublish.sourcePlaceholderEmpty")
+    : t("workshopPublish.sourcePlaceholder"),
+);
 const verifyPassed = computed(() => {
   const value = verifyResult.value;
   return (
@@ -267,7 +272,7 @@ watch(selectedPluginId, () => {
           </label>
           <Select v-model="selectedSourceId">
             <SelectTrigger class="cogx-workshop-publish-plugin__source-select w-full">
-              <SelectValue :placeholder="t('workshopPublish.sourcePlaceholder')" />
+              <SelectValue :placeholder="sourcePlaceholderText" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem

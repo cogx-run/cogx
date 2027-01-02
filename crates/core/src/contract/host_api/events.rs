@@ -204,7 +204,7 @@ host_events! {
     "source.reveal" => SourceReveal(SourceIdParams) -> OkResult, Business, "在系统文件管理器中打开挂载源目录";
     "source.remove" => SourceRemove(SourceIdParams) -> RemovedResult, Business, "移除挂载源";
     "workshop.publish_view" => WorkshopPublishView(WorkshopPublishViewParams) -> WorkshopPublishViewResult, Business, "列出工坊已添加源与可发布插件候选";
-    "workshop.source_prepare" => WorkshopSourcePrepare(WorkshopSourcePrepareParams) -> WorkshopSourcePrepareResult, Business, "生成 GitHub 建源 source.json 内容与指引";
+    "workshop.source_prepare" => WorkshopSourcePrepare(WorkshopSourcePrepareParams) -> WorkshopSourcePrepareResult, Business, "生成 GitHub 建源 cogx-source.json 内容与指引";
     "workshop.source_test" => WorkshopSourceTest(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "测试 GitHub 源是否建立成功";
     "workshop.source_register" => WorkshopSourceRegister(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "登记已建立的 GitHub 源";
     "workshop.open_plugin_code_dir" => WorkshopOpenPluginCodeDir(PluginScopedParams) -> OkResult, Business, "在系统文件管理器中打开发布插件的代码目录";

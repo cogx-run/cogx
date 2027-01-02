@@ -612,23 +612,23 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.source_prepare({ repo, title?, description?, author? })`
   - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），其余为源信息（标题留空取仓库名）。
   - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
-  - 行为：归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
+  - 行为：归一化仓库并计算 `github-<32hex>`；拉取仓库默认分支 `cogx-source.json`，已有则校验并保留，没有则生成初始空清单；不联网写 GitHub。
 - `workshop.source_test({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
-  - 行为：匿名拉取公开仓库默认分支 `source.json` 并严格校验，只返回测试结果，不落盘登记；失败返回包含访问 URL、HTTP 状态码或 JSON 校验细节的诊断错误。
+  - 行为：匿名拉取公开仓库默认分支 `cogx-source.json` 并严格校验，只返回测试结果，不落盘登记；失败返回包含访问 URL、HTTP 状态码或 JSON 校验细节的诊断错误。
 - `workshop.source_register({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
-  - 行为：重新拉取并校验仓库 `source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源）。
+  - 行为：重新拉取并校验仓库 `cogx-source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源）。
 - `workshop.publish_prepare({ workspace_id, plugin_id, source_id })`
   - 入参：三项均必填；`source_id` 必须是已登记的 GitHub 源。
-  - 返回：`WorkshopPublishPrepareResult`（含暂存目录、zip 路径、sha256、Release tag、资产名与地址、合并后的 `source.json`）。
-  - 行为：校验候选无阻塞问题，按顶层 `<插件名>/` 规范化打包 zip、计算 sha256，拉取远程最新 `source.json` 按 `(type=plugin, id)` 合并（同版本内容不同拒绝），全部写入 `~/.cogx_global/cache/publish/<source_id>/<plugin_id>/` 暂存目录。
+  - 返回：`WorkshopPublishPrepareResult`（含暂存目录、zip 路径、sha256、Release tag、资产名与地址、合并后的 `cogx-source.json`）。
+  - 行为：校验候选无阻塞问题，按顶层 `<插件名>/` 规范化打包 zip、计算 sha256，拉取远程最新 `cogx-source.json` 按 `(type=plugin, id)` 合并（同版本内容不同拒绝），全部写入 `~/.cogx_global/cache/publish/<source_id>/<plugin_id>/` 暂存目录。
 - `workshop.publish_verify({ source_id, plugin_id, version, sha256 })`
   - 入参：四项必填。
   - 返回：`{ source_id, entry_found, version_matches, sha256_matches, asset_reachable, entry_version, entry_sha256 }`。
-  - 行为：重新拉取远程 `source.json` 核对插件条目版本与 sha256，并检查 Release 资产地址可访问；同时刷新来源快照。
+  - 行为：重新拉取远程 `cogx-source.json` 核对插件条目版本与 sha256，并检查 Release 资产地址可访问；同时刷新来源快照。
 - `workshop.open_publish_dir({ source_id, plugin_id })`
   - 入参：两项均必填。
   - 返回：`{ ok: true }`。

@@ -124,7 +124,7 @@ pub struct WorkshopPublishViewParams {
     pub workspace_id: WorkspaceId,
 }
 
-/// `workshop.source_prepare` 请求：生成建源指引用的 source.json 内容。
+/// `workshop.source_prepare` 请求：生成建源指引用的 cogx-source.json 内容。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct WorkshopSourcePrepareParams {
@@ -149,9 +149,9 @@ pub struct WorkshopSourcePrepareResult {
     pub source_id: SourceId,
     /// 归一化后的仓库 `owner/repo`。
     pub repo: String,
-    /// 仓库里是否已存在 source.json。
+    /// 仓库里是否已存在 cogx-source.json。
     pub has_existing: bool,
-    /// 可复制到仓库根目录的 source.json 内容。
+    /// 可复制到仓库根目录的 cogx-source.json 内容。
     pub source_json: String,
     /// 源名称。
     pub title: String,
@@ -203,7 +203,7 @@ pub struct WorkshopPublishPrepareParams {
     pub source_id: SourceId,
 }
 
-/// `workshop.publish_prepare` 响应：暂存目录、zip、sha256 与合并后的 source.json。
+/// `workshop.publish_prepare` 响应：暂存目录、zip、sha256 与合并后的 cogx-source.json。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopPublishPrepareResult {
@@ -231,7 +231,7 @@ pub struct WorkshopPublishPrepareResult {
     pub zip_size: u64,
     /// zip 的 sha256（64 位小写十六进制）。
     pub sha256: String,
-    /// 合并后的完整 source.json 内容。
+    /// 合并后的完整 cogx-source.json 内容。
     pub source_json: String,
     /// 已合并的清单条目数量。
     pub entry_count: u64,

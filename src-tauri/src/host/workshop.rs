@@ -35,12 +35,12 @@ fn http_client() -> anyhow::Result<reqwest::Client> {
         })
 }
 
-// 拼出仓库默认分支根目录 source.json 的原始访问地址。
+// 拼出仓库默认分支根目录 cogx-source.json 的原始访问地址。
 fn manifest_url(repo: &str) -> String {
-    format!("{GITHUB_RAW_BASE}/{repo}/HEAD/source.json")
+    format!("{GITHUB_RAW_BASE}/{repo}/HEAD/cogx-source.json")
 }
 
-// 读取仓库默认分支根目录的 source.json；404 返回 None，其余非 2xx 转带地址与状态码的网络错误。
+// 读取仓库默认分支根目录的 cogx-source.json；404 返回 None，其余非 2xx 转带地址与状态码的网络错误。
 async fn fetch_manifest_raw(repo: &str) -> anyhow::Result<Option<String>> {
     let url = manifest_url(repo);
     let client = http_client()?;
@@ -75,7 +75,7 @@ async fn fetch_manifest_raw(repo: &str) -> anyhow::Result<Option<String>> {
 fn parse_manifest_with_source(raw: &str, repo: &str) -> anyhow::Result<SourceManifest> {
     let url = manifest_url(repo);
     SourceManifest::parse(raw).map_err(|error| {
-        CogxError::invalid_argument(format!("source.json 校验失败（{url}）：{error}")).into()
+        CogxError::invalid_argument(format!("cogx-source.json 校验失败（{url}）：{error}")).into()
     })
 }
 
@@ -127,7 +127,7 @@ pub(super) async fn handle_workshop_publish_view(
     result_value(view)
 }
 
-/// 生成 GitHub 建源指引内容：已有 source.json 则原样校验返回，否则按表单字段生成空清单。
+/// 生成 GitHub 建源指引内容：已有 cogx-source.json 则原样校验返回，否则按表单字段生成空清单。
 pub(super) async fn handle_workshop_source_prepare(
     state: &Arc<ServerState>,
     parsed: WorkshopSourcePrepareParams,
@@ -183,7 +183,7 @@ pub(super) async fn handle_workshop_source_test(
     let Some(raw) = row else {
         let url = manifest_url(&repo);
         return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 source.json"
+            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json"
         ))
         .into());
     };
@@ -217,7 +217,7 @@ pub(super) async fn handle_workshop_source_register(
     let Some(raw) = row else {
         let url = manifest_url(&repo);
         return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 source.json"
+            "未找到 {url}（HTTP 404）：请确认仓库是公开仓库，且默认分支根目录已提交 cogx-source.json"
         ))
         .into());
     };
@@ -245,7 +245,7 @@ pub(super) async fn handle_workshop_source_register(
     result_value(result)
 }
 
-/// 打包选中插件并生成合并后的 source.json；网络拉取当前清单在宿主层完成。
+/// 打包选中插件并生成合并后的 cogx-source.json；网络拉取当前清单在宿主层完成。
 pub(super) async fn handle_workshop_publish_prepare(
     state: &Arc<ServerState>,
     parsed: WorkshopPublishPrepareParams,
@@ -262,7 +262,7 @@ pub(super) async fn handle_workshop_publish_prepare(
     let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
         let url = manifest_url(&record.repo);
         return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：目标源还没有 source.json，请先完成「建立我的私有源」"
+            "未找到 {url}（HTTP 404）：目标源还没有 cogx-source.json，请先完成「建立我的插件源」"
         ))
         .into());
     };
@@ -310,7 +310,7 @@ pub(super) async fn handle_workshop_publish_verify(
     let Some(raw) = fetch_manifest_raw(&record.repo).await? else {
         let url = manifest_url(&record.repo);
         return Err(CogxError::not_found(format!(
-            "未找到 {url}（HTTP 404）：请确认已提交最新 source.json 到仓库默认分支"
+            "未找到 {url}（HTTP 404）：请确认已提交最新 cogx-source.json 到仓库默认分支"
         ))
         .into());
     };

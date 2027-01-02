@@ -1,4 +1,4 @@
-//! `source.json` 清单模型：解析、校验、生成与按 `(type, id)` 合并。
+//! `cogx-source.json` 清单模型：解析、校验、生成与按 `(type, id)` 合并。
 //!
 //! 清单是工坊源的内容目录：`schema_version` 固定为 1，条目按类型与插件名唯一。
 
@@ -14,7 +14,7 @@ pub const SOURCE_MANIFEST_SCHEMA_VERSION: u32 = 1;
 /// 支持的内容类型：插件、主题、UI。
 pub const SUPPORTED_TYPES: [&str; 3] = ["plugin", "theme", "ui"];
 
-/// `source.json` 顶层结构。
+/// `cogx-source.json` 顶层结构。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceManifest {
     /// 清单格式版本，固定为 1。
@@ -39,7 +39,7 @@ pub struct SourceManifest {
     pub list: Vec<SourceManifestEntry>,
 }
 
-/// `source.json` 中的单个内容条目。
+/// `cogx-source.json` 中的单个内容条目。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceManifestEntry {
     /// 内容类型：`plugin` / `theme` / `ui`。
@@ -85,7 +85,7 @@ impl SourceManifest {
     /// 解析并校验清单文本。
     pub fn parse(raw: &str) -> anyhow::Result<Self> {
         let manifest: Self = serde_json::from_str(raw).map_err(|error| {
-            CogxError::invalid_argument(format!("source.json is not valid JSON: {error}"))
+            CogxError::invalid_argument(format!("cogx-source.json is not valid JSON: {error}"))
         })?;
         manifest.validate()?;
         Ok(manifest)
@@ -95,7 +95,7 @@ impl SourceManifest {
     pub fn validate(&self) -> anyhow::Result<()> {
         if self.schema_version != SOURCE_MANIFEST_SCHEMA_VERSION {
             return Err(CogxError::invalid_argument(format!(
-                "unsupported source.json schema_version: {} (expected {})",
+                "unsupported cogx-source.json schema_version: {} (expected {})",
                 self.schema_version, SOURCE_MANIFEST_SCHEMA_VERSION
             ))
             .into());
@@ -106,7 +106,7 @@ impl SourceManifest {
             let key = (entry.kind.clone(), entry.id.as_str().to_string());
             if seen.contains(&key) {
                 return Err(CogxError::invalid_argument(format!(
-                    "duplicate source.json entry: {} {}",
+                    "duplicate cogx-source.json entry: {} {}",
                     entry.kind,
                     entry.id.as_str()
                 ))
@@ -166,7 +166,7 @@ impl SourceManifestEntry {
     pub fn validate(&self) -> anyhow::Result<()> {
         if !SUPPORTED_TYPES.contains(&self.kind.as_str()) {
             return Err(CogxError::invalid_argument(format!(
-                "unsupported source.json entry type: {}",
+                "unsupported cogx-source.json entry type: {}",
                 self.kind
             ))
             .into());
@@ -195,32 +195,36 @@ impl SourceManifestEntry {
 pub fn validate_entry_url(url: &str) -> anyhow::Result<()> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
-        return Err(CogxError::invalid_argument("source.json entry url must not be empty").into());
+        return Err(
+            CogxError::invalid_argument("cogx-source.json entry url must not be empty").into(),
+        );
     }
     if trimmed.contains("://") {
         let parsed = Url::parse(trimmed).map_err(|error| {
-            CogxError::invalid_argument(format!("invalid source.json entry url: {error}"))
+            CogxError::invalid_argument(format!("invalid cogx-source.json entry url: {error}"))
         })?;
         if parsed.scheme() != "https" {
-            return Err(CogxError::invalid_argument("source.json entry url must use https").into());
+            return Err(
+                CogxError::invalid_argument("cogx-source.json entry url must use https").into(),
+            );
         }
         if parsed.host_str().is_none() {
             return Err(
-                CogxError::invalid_argument("source.json entry url host is missing").into(),
+                CogxError::invalid_argument("cogx-source.json entry url host is missing").into(),
             );
         }
         return Ok(());
     }
     if trimmed.starts_with('/') || trimmed.contains('\\') {
         return Err(CogxError::invalid_argument(
-            "relative source.json entry url must be relative to source.json",
+            "relative cogx-source.json entry url must be relative to cogx-source.json",
         )
         .into());
     }
     for segment in trimmed.split('/') {
         if segment.is_empty() || segment == "." || segment == ".." {
             return Err(CogxError::invalid_argument(format!(
-                "invalid relative source.json entry url: {trimmed}"
+                "invalid relative cogx-source.json entry url: {trimmed}"
             ))
             .into());
         }

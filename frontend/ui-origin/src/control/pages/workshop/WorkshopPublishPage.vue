@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// CogX 工坊 → 发布我的插件：顶部两枚横向标签，分别承载「发布本地插件」与「建立我的私有源」。
+// CogX 工坊 → 发布我的插件：顶部两枚横向标签，分别承载「发布本地插件」与「建立我的插件源」。
 
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";

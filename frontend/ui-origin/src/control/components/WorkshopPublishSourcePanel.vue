@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 工坊发布页 → 建立我的私有源：选源类型、看建源步骤、填 GitHub 信息、生成 source.json 并测试与登记。
+// 工坊发布页 → 建立我的插件源：选源类型、看建源步骤、填 GitHub 信息、生成 cogx-source.json 并测试与登记。
 
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -73,7 +73,7 @@ function chooseType(key: string): void {
   futureNotice.value = key === "github" ? "" : t("workshopPublish.sourceTypeFuture");
 }
 
-// 复制文本到剪贴板并提示；source.json 文件名与清单内容都走这里。
+// 复制文本到剪贴板并提示；清单内容复制走这里。
 async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
@@ -83,7 +83,7 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-// 生成建源指引：Rust 检测仓库是否已有 source.json，否则生成空清单模板。
+// 生成建源指引：Rust 检测仓库是否已有 cogx-source.json，否则生成空清单模板。
 async function generate(): Promise<void> {
   if (repo.value.trim().length === 0) {
     showToast(t("workshopPublish.noticeNoRepo"), "error");
@@ -112,7 +112,7 @@ async function generate(): Promise<void> {
   }
 }
 
-// 测试建源：只拉取校验仓库 source.json，不自动登记；成功后提示用户去登记 Github 源。
+// 测试建源：只拉取校验仓库 cogx-source.json，不自动登记；成功后提示用户去登记 Github 源。
 async function testSource(): Promise<void> {
   if (repo.value.trim().length === 0) {
     showToast(t("workshopPublish.noticeNoRepo"), "error");
@@ -207,29 +207,13 @@ watch(repo, () => {
         :title="t('workshopPublish.sourceStepsTitle')"
       >
         <div class="cogx-workshop-publish-source__intro flex flex-col gap-2">
-          <p class="cogx-workshop-publish-source__intro-text text-xs text-muted-foreground">
+          <p
+            class="cogx-workshop-publish-source__intro-text cogx-selectable text-xs text-muted-foreground"
+          >
             {{ t("workshopPublish.sourceJsonExplain") }}
           </p>
-          <div class="cogx-workshop-publish-source__file-row flex flex-wrap items-center gap-2">
-            <span class="cogx-workshop-publish-source__label text-xs text-muted-foreground">
-              {{ t("workshopPublish.sourceFileNameLabel") }}
-            </span>
-            <Input
-              class="cogx-workshop-publish-source__file-name cogx-selectable w-40"
-              model-value="source.json"
-              readonly
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              bem="cogx-workshop-publish-source__copy-file-button"
-              @click="copyText('source.json')"
-            >
-              {{ t("workshopPublish.copyAction") }}
-            </Button>
-          </div>
         </div>
-        <div class="cogx-workshop-publish-source__steps flex flex-col gap-1">
+        <div class="cogx-workshop-publish-source__steps cogx-selectable flex flex-col gap-1">
           <span class="cogx-workshop-publish-source__step text-xs text-muted-foreground">
             1. {{ t("workshopPublish.sourceStepOne") }}
           </span>
@@ -324,6 +308,14 @@ watch(repo, () => {
             >
               {{ t("workshopPublish.sourceTestAction") }}
             </Button>
+            <Button
+              v-if="testResult !== null && !registered"
+              bem="cogx-workshop-publish-source__register-inline-button"
+              :loading="registering"
+              @click="registerSource"
+            >
+              {{ t("workshopPublish.sourceRegisterAction") }}
+            </Button>
           </div>
           <div
             v-if="generateError.length > 0"
@@ -357,7 +349,7 @@ watch(repo, () => {
       <SectionCard
         v-if="prepareResult !== null"
         block="cogx-workshop-publish-source__result-card"
-        :title="t('workshopPublish.sourceJsonLabel')"
+        :title="t('workshopPublish.resultTitle')"
       >
         <div class="cogx-workshop-publish-source__result flex flex-col gap-3">
           <span
@@ -376,7 +368,9 @@ watch(repo, () => {
             <div
               class="cogx-workshop-publish-source__json-header flex items-center justify-between gap-2"
             >
-              <span class="cogx-workshop-publish-source__label text-xs text-muted-foreground">
+              <span
+                class="cogx-workshop-publish-source__label cogx-selectable text-xs text-muted-foreground"
+              >
                 {{ t("workshopPublish.sourceJsonLabel") }}
               </span>
               <Button variant="outline" size="sm" @click="copyText(prepareResult.source_json)">

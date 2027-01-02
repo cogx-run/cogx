@@ -343,7 +343,7 @@ impl CoreRuntime {
             .join(plugin_id.as_str()))
     }
 
-    /// 生成发布产物：校验候选、打包 zip、计算 sha256、合并远程 source.json 并写入暂存目录。
+    /// 生成发布产物：校验候选、打包 zip、计算 sha256、合并远程 cogx-source.json 并写入暂存目录。
     pub fn prepare_publish(
         &self,
         workspace_id: &WorkspaceId,
@@ -445,7 +445,7 @@ impl CoreRuntime {
         let (_, timestamp) = format_timestamp(SystemTime::now());
         manifest.updated_at = Some(timestamp);
         let source_json = manifest.to_json_string()?;
-        fs::write(staging_dir.join("source.json"), source_json.as_bytes())?;
+        fs::write(staging_dir.join("cogx-source.json"), source_json.as_bytes())?;
 
         Ok(WorkshopPublishPrepareResult {
             source_id: source_id.clone(),
