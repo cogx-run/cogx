@@ -18,7 +18,7 @@ use super::TOKEN_ISSUE_ATTEMPTS;
 use super::Token;
 use super::TokenIdentity;
 use super::WindowKind;
-use super::plugin_domain;
+use super::plugin_domain_for_namespace;
 
 /// 已结束令牌的保留上限；超出后按先进先出淘汰，避免长驻进程无限增长。
 const MAX_ENDED_TOKENS: usize = 1024;
@@ -138,9 +138,9 @@ impl TokenTable {
         workspace_id: &WorkspaceId,
         plugin_id: &PluginId,
     ) -> Option<(Token, TokenIdentity)> {
-        let source = plugin_id.source().ok()?;
+        let namespace = plugin_id.namespace().ok()?;
         let plugin_name = plugin_id.plugin_name().ok()?;
-        let domain = plugin_domain(&plugin_name, &source, workspace_id);
+        let domain = plugin_domain_for_namespace(&plugin_name, namespace.as_str(), workspace_id);
         self.find_by_domain(&domain)
     }
 

@@ -410,18 +410,43 @@ impl TokenIdentity {
     }
 }
 
-/// 拼出插件域：`<插件名>.<来源>.<短ID>.localhost`（不带端口）。
-pub fn plugin_domain(
+/// 拼出插件域：`<插件名>.<命名空间>.<短ID>.localhost`（不带端口）。
+///
+/// 命名空间为来源标识（普通插件）或开发者云身份（`cog-<slug>`）。
+pub fn plugin_domain_for_namespace(
     plugin_name: &PluginName,
-    source: &SourceId,
+    namespace: &str,
     workspace_id: &WorkspaceId,
 ) -> String {
     format!(
         "{}.{}.{}.localhost",
         plugin_name.as_str(),
-        source.as_str(),
+        namespace,
         workspace_id.as_str()
     )
+}
+
+/// 拼出来源命名空间插件的域：`<插件名>.<来源>.<短ID>.localhost`（不带端口）。
+pub fn plugin_domain(
+    plugin_name: &PluginName,
+    source: &SourceId,
+    workspace_id: &WorkspaceId,
+) -> String {
+    plugin_domain_for_namespace(plugin_name, source.as_str(), workspace_id)
+}
+
+/// 按插件标识拼出插件域，兼容来源与开发者两种命名空间。
+pub fn plugin_domain_of(
+    plugin_id: &PluginId,
+    workspace_id: &WorkspaceId,
+) -> anyhow::Result<String> {
+    let namespace = plugin_id.namespace()?;
+    let plugin_name = plugin_id.plugin_name()?;
+    Ok(plugin_domain_for_namespace(
+        &plugin_name,
+        namespace.as_str(),
+        workspace_id,
+    ))
 }
 
 /// `mark_ready` 的结果：是否首次从 loading 切到 ready，以及实例启动时间。

@@ -112,7 +112,10 @@ pub use host_api::{
     WorkspaceReorderParams, WorkspaceTabTargetParams, WorkspaceTabsCloseAllParams,
     WorkspaceTabsReorderParams, WorkspaceUpdateParams,
 };
-pub use identifiers::{EventName, PluginId, PluginMode, PluginName, SourceId, WorkspaceId};
+pub use identifiers::{
+    DeveloperId, EventName, PluginId, PluginMode, PluginName, PluginNamespace, RESERVED_KEYWORDS,
+    SourceId, WorkspaceId, is_reserved_keyword,
+};
 pub use import::{
     ImportCandidateView, ImportOutcomeView, ImportPathOutcomeView, ImportResourceKind,
     ImportedPluginView, ImportedThemeView,

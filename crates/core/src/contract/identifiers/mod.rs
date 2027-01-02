@@ -3,15 +3,21 @@ use ts_rs::TS;
 
 use crate::error::CogxError;
 
+mod developer_id;
 mod event_name;
 mod plugin_id;
 mod plugin_name;
+mod reserved;
 mod source_id;
 mod workspace_id;
 
+pub use developer_id::DeveloperId;
 pub use event_name::EventName;
 pub use plugin_id::PluginId;
+pub use plugin_id::PluginNamespace;
 pub use plugin_name::PluginName;
+pub use reserved::RESERVED_KEYWORDS;
+pub use reserved::is_reserved_keyword;
 pub use source_id::SourceId;
 pub use workspace_id::WorkspaceId;
 

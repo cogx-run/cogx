@@ -34,8 +34,11 @@ pub fn scan_plugin_disk_stats(
         Some(value) => value,
         None => default_code_dir.as_path(),
     };
-    let code_source = plugin_id.source()?;
-    let code_bytes = if code_source == SourceId::local() || code_directory.is_some() {
+    let is_local = matches!(
+        plugin_id.namespace()?,
+        crate::contract::PluginNamespace::Source(source) if source == SourceId::local()
+    );
+    let code_bytes = if is_local || code_directory.is_some() {
         let (bytes, _) = directory_stats(code_path)?;
         bytes
     } else {
@@ -83,6 +86,15 @@ mod tests {
         assert_eq!(empty.code_bytes, 0);
         assert_eq!(empty.data_bytes, 0);
         assert!(empty.last_write_at.is_none());
+
+        // 开发者云身份插件同样按完整插件标识统计存储，不按来源猜测代码目录。
+        let developer_plugin = PluginId::parse("cog-mo7.alpha")?;
+        let developer_storage = root.join(".cogx").join("storage").join("cog-mo7.alpha");
+        fs::create_dir_all(&developer_storage)?;
+        fs::write(developer_storage.join("data.bin"), b"123456")?;
+        let developer_stats = scan_plugin_disk_stats(&root, &developer_plugin, None)?;
+        assert_eq!(developer_stats.code_bytes, 0);
+        assert_eq!(developer_stats.data_bytes, 6);
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }

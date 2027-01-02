@@ -181,6 +181,24 @@ fn resolve_targets_matches_source_prefix_and_wildcards() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：目标解析按命名空间匹配，开发者云身份插件也能被指定命名空间命中。
+#[test]
+fn resolve_targets_matches_developer_namespace() -> anyhow::Result<()> {
+    let sender_source = SourceId::local();
+    let running = vec![
+        parse_plugin_id("cog-mo7.pet")?,
+        parse_plugin_id("local.pet")?,
+    ];
+    let matched = resolve_targets(&["cog-mo7.*".to_string()], &sender_source, &running)?;
+    assert_eq!(matched.recipients, vec![parse_plugin_id("cog-mo7.pet")?]);
+    let matched = resolve_targets(&["cog-mo7.pet".to_string()], &sender_source, &running)?;
+    assert_eq!(matched.recipients.len(), 1);
+    // 通配来源同时命中来源与开发者命名空间。
+    let matched = resolve_targets(&["*.pet".to_string()], &sender_source, &running)?;
+    assert_eq!(matched.recipients.len(), 2);
+    Ok(())
+}
+
 // 覆盖：空目标、多段标识与非法字符在解析阶段直接报参数错误。
 #[test]
 fn resolve_targets_rejects_invalid_patterns() -> anyhow::Result<()> {

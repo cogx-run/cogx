@@ -245,7 +245,7 @@ fn parse_target_pattern(pattern: &str, sender_source: &SourceId) -> anyhow::Resu
 
 // 判断候选插件是否命中目标模式：先比来源，再比全名或前缀。
 fn matches_candidate(pattern: &TargetPattern, candidate: &PluginId) -> bool {
-    let source = match candidate.source() {
+    let namespace = match candidate.namespace() {
         Ok(value) => value,
         Err(_) => return false,
     };
@@ -253,7 +253,7 @@ fn matches_candidate(pattern: &TargetPattern, candidate: &PluginId) -> bool {
         Ok(value) => value,
         Err(_) => return false,
     };
-    let source_ok = pattern.source == "*" || pattern.source == source.as_str();
+    let source_ok = pattern.source == "*" || pattern.source == namespace.as_str();
     if !source_ok {
         return false;
     }

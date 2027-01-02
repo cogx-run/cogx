@@ -2,8 +2,9 @@
 
 use super::HostRoute;
 use super::parse_host;
+use crate::contract::PluginNamespace;
 
-// 覆盖：宿主域与插件域解析成功，Host 大小写不敏感。
+// 覆盖：宿主域与插件域解析成功，Host 大小写不敏感；来源与开发者命名空间都能解析。
 #[test]
 fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
     assert_eq!(
@@ -16,12 +17,12 @@ fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
     match route {
         Some(HostRoute::Plugin {
             plugin_name,
-            source,
+            namespace,
             workspace_id,
             domain,
         }) => {
             assert_eq!(plugin_name.as_str(), "pet");
-            assert_eq!(source.as_str(), "local");
+            assert_eq!(namespace.as_str(), "local");
             assert_eq!(workspace_id.as_str(), "w-00");
             assert_eq!(domain, "pet.local.w-00.localhost");
         }
@@ -31,12 +32,27 @@ fn accepts_host_and_plugin_domains() -> anyhow::Result<()> {
     match parse_host("pet.official.w-00.localhost:51234", 51234) {
         Some(HostRoute::Plugin {
             plugin_name,
-            source,
+            namespace,
             workspace_id,
             ..
         }) => {
             assert_eq!(plugin_name.as_str(), "pet");
-            assert_eq!(source.as_str(), "official");
+            assert_eq!(namespace.as_str(), "official");
+            assert_eq!(workspace_id.as_str(), "w-00");
+        }
+        other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
+    }
+    // 开发者云身份作为命名空间：`cog-` 前缀解析为开发者命名空间。
+    match parse_host("pet.cog-mo7.w-00.localhost:51234", 51234) {
+        Some(HostRoute::Plugin {
+            plugin_name,
+            namespace,
+            workspace_id,
+            ..
+        }) => {
+            assert_eq!(plugin_name.as_str(), "pet");
+            assert_eq!(namespace.as_str(), "cog-mo7");
+            assert!(matches!(namespace, PluginNamespace::Developer(_)));
             assert_eq!(workspace_id.as_str(), "w-00");
         }
         other => return Err(anyhow::anyhow!("unexpected route: {other:?}")),
@@ -63,6 +79,10 @@ fn rejects_retired_host_and_invalid_domains() {
         "pet.local.w-00.localhost:51235",
         "pet.local.w-00.localhost:",
         "pet.unknown.w-00.localhost:51234",
+        "pet.cog-.w-00.localhost:51234",
+        "pet.cog-steam.w-00.localhost:51234",
+        "pet.cog-admin-1.w-00.localhost:51234",
+        "pet.cog-a.w-00.localhost:51234",
         "pet.local.w-00.localhost:51234:99",
         "cogx.localhost.:51234",
         "x.cogx.localhost:51234",

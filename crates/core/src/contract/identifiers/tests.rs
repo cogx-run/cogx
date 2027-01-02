@@ -1,11 +1,15 @@
 // 本模块单元测试：通过 super 访问父模块私有实现。
 
+use super::DeveloperId;
 use super::EventName;
 use super::PluginId;
 use super::PluginMode;
 use super::PluginName;
+use super::PluginNamespace;
+use super::RESERVED_KEYWORDS;
 use super::SourceId;
 use super::WorkspaceId;
+use super::is_reserved_keyword;
 use super::is_valid_label;
 
 // 覆盖：共享标签校验的长度、字符集与首尾字母数字约束。
@@ -248,6 +252,186 @@ fn plugin_id_round_trips_through_json() -> anyhow::Result<()> {
     let parsed: PluginId = serde_json::from_str(&json)?;
     assert_eq!(parsed, id);
     assert!(serde_json::from_str::<PluginId>("\"bad\"").is_err());
+    Ok(())
+}
+
+// 覆盖：开发者云身份格式至少 2 位 slug、标签规则、保留词整词与前缀拦截。
+#[test]
+fn developer_id_enforces_prefix_label_and_reservation() -> anyhow::Result<()> {
+    for valid in [
+        "cog-mo7",
+        "cog-ab",
+        "cog-a1-b2",
+        "cog-steampunk",
+        "cog-mo7-admin",
+    ] {
+        let id = DeveloperId::parse(valid)?;
+        assert_eq!(id.as_str(), valid);
+        assert_eq!(id.to_string(), valid);
+    }
+    let mo7 = DeveloperId::parse("cog-mo7")?;
+    assert_eq!(mo7.slug(), "mo7");
+
+    let invalid = [
+        "",
+        "mo7",
+        "cog-",
+        "cog-a",
+        "COG-mo7",
+        "cog-Mo7",
+        "cog--a",
+        "cog-a-",
+        "cog-a_b",
+        "cog-a.b",
+        "cog-工具",
+        "cog-steam",
+        "cog-steam-x",
+        "cog-admin",
+        "cog-admin-2",
+        "cog-cogx",
+        "cog-cog",
+        "cog-official",
+        "cog-built-in",
+        "cog-cogx-run",
+    ];
+    for value in invalid {
+        assert!(DeveloperId::parse(value).is_err(), "should reject {value}");
+    }
+    let too_long = format!("cog-{}", "a".repeat(DeveloperId::SLUG_MAX_LEN + 1));
+    assert!(DeveloperId::parse(&too_long).is_err());
+    Ok(())
+}
+
+// 覆盖：开发者云身份 JSON 往返一致，非法值反序列化失败。
+#[test]
+fn developer_id_round_trips_through_json() -> anyhow::Result<()> {
+    let id = DeveloperId::parse("cog-mo7")?;
+    let json = serde_json::to_string(&id)?;
+    assert_eq!(json, "\"cog-mo7\"");
+    let parsed: DeveloperId = serde_json::from_str(&json)?;
+    assert_eq!(parsed, id);
+    assert!(serde_json::from_str::<DeveloperId>("\"mo7\"").is_err());
+    Ok(())
+}
+
+// 覆盖：插件标识支持来源与开发者两种命名空间，命名空间前缀判定与错误边界明确。
+#[test]
+fn plugin_id_supports_developer_namespace() -> anyhow::Result<()> {
+    let id = PluginId::parse("cog-mo7.pomodoro")?;
+    assert_eq!(id.as_str(), "cog-mo7.pomodoro");
+    assert!(id.is_developer());
+    assert_eq!(id.namespace()?.as_str(), "cog-mo7");
+    assert!(matches!(id.namespace()?, PluginNamespace::Developer(_)));
+    assert_eq!(
+        id.developer_id()?.map(|value| value.as_str().to_string()),
+        Some("cog-mo7".to_string())
+    );
+    assert!(id.source().is_err());
+    assert_eq!(id.plugin_name()?.as_str(), "pomodoro");
+
+    let developer = DeveloperId::parse("cog-mo7")?;
+    let name = PluginName::parse("pomodoro")?;
+    assert_eq!(PluginId::from_developer_parts(&developer, &name), id);
+    assert_eq!(
+        PluginId::from_namespace(&PluginNamespace::Developer(developer), &name),
+        id
+    );
+
+    // `cogx-run` 是来源而不是开发者云身份，前缀判定只认 `cog-`。
+    let source_id = PluginId::parse("cogx-run.pomodoro")?;
+    assert!(!source_id.is_developer());
+    assert_eq!(source_id.source()?.as_str(), "cogx-run");
+    assert!(source_id.developer_id()?.is_none());
+    assert!(matches!(source_id.namespace()?, PluginNamespace::Source(_)));
+
+    let invalid = [
+        "cog-.pomodoro",
+        "cog-mo7.",
+        "cog-steam.pomodoro",
+        "cog-admin-1.pomodoro",
+        "cog-mo7.a.b",
+        "cogx.mo7.pomodoro",
+    ];
+    for value in invalid {
+        assert!(PluginId::parse(value).is_err(), "should reject {value}");
+    }
+
+    let workspace = WorkspaceId::parse("w-00")?;
+    let domain = crate::identity::plugin_domain_of(&id, &workspace)?;
+    assert_eq!(domain, "pomodoro.cog-mo7.w-00.localhost");
+    assert_eq!(
+        crate::identity::plugin_domain_for_namespace(&name, "cog-mo7", &workspace),
+        domain
+    );
+    Ok(())
+}
+
+// 覆盖：保留词表有序、唯一、符合标签规则，包含关键保留名，匹配规则为整词或前缀段。
+#[test]
+fn reserved_keywords_are_sorted_unique_and_match_prefix_segments() {
+    for pair in RESERVED_KEYWORDS.windows(2) {
+        assert!(
+            pair[0] < pair[1],
+            "reserved keywords out of order: {pair:?}"
+        );
+    }
+    for keyword in RESERVED_KEYWORDS {
+        assert!(
+            is_valid_label(keyword),
+            "reserved keyword is not a valid label: {keyword}"
+        );
+        assert!(is_reserved_keyword(keyword));
+    }
+    for required in [
+        "cogx", "cog", "official", "steam", "admin", "local", "built-in", "cogx-run", "net",
+        "github", "mount",
+    ] {
+        assert!(
+            RESERVED_KEYWORDS.contains(&required),
+            "missing reserved keyword: {required}"
+        );
+    }
+    assert!(is_reserved_keyword("steam-community"));
+    assert!(is_reserved_keyword("admin-team"));
+    assert!(is_reserved_keyword("cog-steam"));
+    assert!(!is_reserved_keyword("steampunk"));
+    assert!(!is_reserved_keyword("my-admin"));
+    assert!(!is_reserved_keyword("mo7"));
+}
+
+// 覆盖：未来短源 ID 注册校验拦截保留词、哈希来源前缀与 cog- 前缀，当前解析器仍不接受未注册短名。
+#[test]
+fn short_source_id_validation_blocks_reserved_and_cog_prefix() -> anyhow::Result<()> {
+    for valid in ["mo7", "my-source-1", "a"] {
+        SourceId::validate_short_registered(valid)?;
+    }
+    let too_long = "a".repeat(SourceId::SHORT_MAX_LEN + 1);
+    let invalid = [
+        "",
+        "Steam",
+        "-a",
+        "a-",
+        "a_b",
+        "cog-mo7",
+        "cogx-run",
+        "official",
+        "steam-x",
+        "admin",
+        "net",
+        "github",
+        "mount-abc",
+        "built-in",
+        too_long.as_str(),
+    ];
+    for value in invalid {
+        assert!(
+            SourceId::validate_short_registered(value).is_err(),
+            "should reject {value}"
+        );
+    }
+    // 注册通道未开放：普通解析仍只接受固定保留来源与哈希来源。
+    assert!(SourceId::parse("mo7").is_err());
+    assert!(SourceId::parse("cog-mo7").is_err());
     Ok(())
 }
 

@@ -6,7 +6,10 @@ use ts_rs::TS;
 
 use crate::validation::is_lower_hex_32;
 
+use super::DeveloperId;
 use super::invalid;
+use super::is_reserved_keyword;
+use super::is_valid_label;
 
 /// 插件来源标识：保留内置、精品、Steam、社区、网络、挂载与本地来源。
 ///
@@ -36,10 +39,14 @@ impl SourceId {
     pub const MOUNT_LEN: usize = 38;
     /// 网络源标识总长度：`net-` 加 32 位小写十六进制。
     pub const NET_LEN: usize = 36;
+    /// 未来注册短源 ID 的最大长度。
+    pub const SHORT_MAX_LEN: usize = 32;
 
     /// 解析来源标识：接受固定保留来源与 `net-<32hex>`、`mount-<32hex>`。
     ///
     /// 思路：先比对五个固定保留名，再按长度、前缀与 32 位小写十六进制校验哈希来源。
+    /// `cog-` 前缀属于开发者云身份命名空间，来源标识一律拒绝；
+    /// 未来注册的短源 ID 需走注册校验（`validate_short_registered`），当前解析器不接受未注册短名。
     pub fn parse(value: &str) -> anyhow::Result<Self> {
         if value == Self::BUILT_IN
             || value == Self::OFFICIAL
@@ -48,6 +55,11 @@ impl SourceId {
             || value == Self::LOCAL
         {
             return Ok(Self(value.to_string()));
+        }
+        if value.starts_with(DeveloperId::PREFIX) {
+            return Err(invalid(format!(
+                "source id must not start with reserved developer prefix cog-: {value}"
+            )));
         }
         if value.len() == Self::MOUNT_LEN
             && let Some(hash) = value.strip_prefix(Self::MOUNT_PREFIX)
@@ -89,6 +101,33 @@ impl SourceId {
     /// 判断是否为挂载源标识。
     pub fn is_mount(&self) -> bool {
         self.0.starts_with(Self::MOUNT_PREFIX)
+    }
+
+    /// 校验未来通过开发者云身份注册的短源 ID：单段小写标签、长度上限、禁止保留词与 `cog-` 前缀。
+    ///
+    /// 注册通道未开放前只提供格式校验，不进入 `SourceId::parse`，避免未注册短名被当作合法来源。
+    pub fn validate_short_registered(value: &str) -> anyhow::Result<()> {
+        if value.starts_with(DeveloperId::PREFIX) {
+            return Err(invalid(format!(
+                "short source id must not start with reserved developer prefix cog-: {value}"
+            )));
+        }
+        if value.is_empty() || value.len() > Self::SHORT_MAX_LEN {
+            return Err(invalid(format!(
+                "short source id must be 1-{} characters, got {}",
+                Self::SHORT_MAX_LEN,
+                value.len()
+            )));
+        }
+        if !is_valid_label(value) {
+            return Err(invalid(
+                "short source id must contain only lowercase letters, digits and hyphens, and start and end with a letter or digit",
+            ));
+        }
+        if is_reserved_keyword(value) {
+            return Err(invalid(format!("short source id is reserved: {value}")));
+        }
+        Ok(())
     }
 
     /// 返回来源标识的原始字符串。

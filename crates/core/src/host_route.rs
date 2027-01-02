@@ -1,7 +1,7 @@
 //! 宿主与插件域名解析：只认宿主域与插件域两种精确形态。
 
 use crate::contract::PluginName;
-use crate::contract::SourceId;
+use crate::contract::PluginNamespace;
 use crate::contract::WorkspaceId;
 use crate::identity::HOST_DOMAIN;
 
@@ -10,12 +10,12 @@ use crate::identity::HOST_DOMAIN;
 pub enum HostRoute {
     /// 宿主域 `cogx.localhost`，服务全部宿主页面与宿主 API 端点。
     Host,
-    /// 插件域 `<插件名>.<来源>.<短ID>.localhost`。
+    /// 插件域 `<插件名>.<命名空间>.<短ID>.localhost`，命名空间为来源或开发者云身份。
     Plugin {
         /// 插件目录名。
         plugin_name: PluginName,
-        /// 插件来源标识。
-        source: SourceId,
+        /// 命名空间：来源标识或开发者云身份 `cog-<slug>`。
+        namespace: PluginNamespace,
         /// 所属工作区短 ID。
         workspace_id: WorkspaceId,
         /// 规范化后的完整域名（不含端口）。
@@ -57,7 +57,7 @@ pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
         Ok(value) => value,
         Err(_) => return None,
     };
-    let source = match SourceId::parse(labels[1]) {
+    let namespace = match PluginNamespace::parse(labels[1]) {
         Ok(value) => value,
         Err(_) => return None,
     };
@@ -67,7 +67,7 @@ pub fn parse_host(host_value: &str, port: u16) -> Option<HostRoute> {
     };
     Some(HostRoute::Plugin {
         plugin_name,
-        source,
+        namespace,
         workspace_id,
         domain: hostname,
     })

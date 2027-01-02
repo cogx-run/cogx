@@ -56,16 +56,17 @@ pub use cache::{
     list_import_sessions,
 };
 pub use contract::{
-    CacheListView, ErrorCode, EventName, GlobalSettings, HelperCopyResult, HelperDocView,
-    HelperDocsResult, HostError, ImportHistoryPluginView, ImportHistoryView, ImportSessionView,
-    LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult, MountPluginView,
-    MountSourceView, MountThemeView, MountUiView, PermissionRecordView, PluginDetailView, PluginId,
-    PluginMode, PluginName, PluginState, PluginUsageView, PluginView, ResidualEntryView,
-    ResidualReportView, RunningPluginView, SoloWindowState, SourceId, StartupEntry,
-    StartupPhaseView, StartupPreferences, StartupTarget, StartupTargetKind,
-    ThemeBackupResidualView, ThemeDetailView, ThemeView, UiDetailView, UiLanguage, UiView,
-    WallpaperListResult, WallpaperMonitor, WallpaperSlotTarget, WallpaperSlotView,
-    WallpaperTargetKind, WorkspaceDataView, WorkspaceId, WorkspaceView,
+    CacheListView, DeveloperId, ErrorCode, EventName, GlobalSettings, HelperCopyResult,
+    HelperDocView, HelperDocsResult, HostError, ImportHistoryPluginView, ImportHistoryView,
+    ImportSessionView, LogCleanupResult, LogEntryView, LogExportResult, LogQueryResult,
+    MountPluginView, MountSourceView, MountThemeView, MountUiView, PermissionRecordView,
+    PluginDetailView, PluginId, PluginMode, PluginName, PluginNamespace, PluginState,
+    PluginUsageView, PluginView, RESERVED_KEYWORDS, ResidualEntryView, ResidualReportView,
+    RunningPluginView, SoloWindowState, SourceId, StartupEntry, StartupPhaseView,
+    StartupPreferences, StartupTarget, StartupTargetKind, ThemeBackupResidualView, ThemeDetailView,
+    ThemeView, UiDetailView, UiLanguage, UiView, WallpaperListResult, WallpaperMonitor,
+    WallpaperSlotTarget, WallpaperSlotView, WallpaperTargetKind, WorkspaceDataView, WorkspaceId,
+    WorkspaceView,
 };
 pub use data::{PluginDiskStats, scan_plugin_disk_stats};
 pub use dock::DockStore;
@@ -77,6 +78,7 @@ pub use file::{
 pub use host_route::{HostRoute, parse_host};
 pub use identity::{
     HOST_DOMAIN, MarkReadyOutcome, Token, TokenIdentity, TokenTable, WindowKind, plugin_domain,
+    plugin_domain_for_namespace, plugin_domain_of,
 };
 pub use import::{
     ImportCandidate, ImportKind, ImportProgress, ImportProgressPhase, ImportSessionStatus,

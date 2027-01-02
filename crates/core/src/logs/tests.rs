@@ -364,6 +364,20 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
             "elapsed_ms": 5
         }),
     )?;
+    append_line(
+        &root,
+        "startup",
+        "2026-12-19",
+        serde_json::json!({
+            "time": "2026-12-19T10:00:03.000Z",
+            "level": "info",
+            "type": "startup",
+            "workspace_id": "w-00",
+            "plugin_id": "cog-mo7.alpha",
+            "phase": "page_ready",
+            "elapsed_ms": 9
+        }),
+    )?;
 
     let workspace_id = WorkspaceId::parse("w-00")?;
     let plugin_id = PluginId::parse("local.alpha")?;
@@ -377,6 +391,11 @@ fn extracts_latest_startup_phases_per_plugin() -> anyhow::Result<()> {
 
     let other = PluginId::parse("local.gamma")?;
     assert!(latest_startup_phases(&root, &workspace_id, &other)?.is_empty());
+    let developer_id = PluginId::parse("cog-mo7.alpha")?;
+    let developer_phases = latest_startup_phases(&root, &workspace_id, &developer_id)?;
+    assert_eq!(developer_phases.len(), 1);
+    assert_eq!(developer_phases[0].phase, "page_ready");
+    assert_eq!(developer_phases[0].elapsed_ms, 9);
     let _ = fs::remove_dir_all(&root);
     Ok(())
 }
