@@ -23,27 +23,27 @@
     },
     "frontend/i18n": {
       "name": "@cogx/i18n",
-      "version": "0.1.0",
+      "version": "0.2.7",
     },
     "frontend/origin-themes": {
       "name": "@cogx/origin-themes",
-      "version": "0.1.0",
+      "version": "0.2.7",
     },
     "frontend/plugin-api": {
       "name": "@cogx/plugin-api",
-      "version": "0.1.0",
+      "version": "0.2.7",
     },
     "frontend/shared": {
       "name": "@cogx/shared",
-      "version": "0.1.0",
+      "version": "0.2.7",
     },
     "frontend/ui-api": {
       "name": "@cogx/ui-api",
-      "version": "0.1.0",
+      "version": "0.2.7",
     },
     "frontend/ui-origin": {
       "name": "@cogx/ui-origin",
-      "version": "0.1.0",
+      "version": "0.2.7",
       "dependencies": {
         "@phosphor-icons/vue": "^2.2.1",
         "@vueuse/core": "^15.1.0",
