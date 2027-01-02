@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// CogX 工坊 → 工作区私有源：只读插件卡片列表，提供启动、终止、打开工作区主窗与独立打开 Dock 栏。
+// 工作区私有源面板：展示工作区信息与 .cogx/plugins 私有插件卡片，可启动、终止、打开主窗或独立 Dock 栏。
 
 import { setNotice } from "@src/control/toast";
-import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -13,29 +12,34 @@ import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
 import { Card, CardContent } from "@src/components/ui/card";
 import { Input } from "@src/components/ui/input";
+import { Spinner } from "@src/components/ui/spinner";
 import EmptyState from "@src/components/common/EmptyState.vue";
-import PageShell from "@src/components/common/PageShell.vue";
 import SectionCard from "@src/components/common/SectionCard.vue";
 
 const props = defineProps<{ workspaceId: string }>();
 const { t } = useI18n();
 const store = useControlStore();
 const { api } = store.client;
+
 const plugins = ref<PluginViewModel[]>([]);
 const search = ref("");
-const loading = ref(true);
+const loaded = ref(false);
+const loading = ref(false);
 const busyId = ref<string | null>(null);
+const searchResults = ref<PluginViewModel[] | null>(null);
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const workspace = computed(
   () => store.workspaces.value.find((item) => item.workspace_id === props.workspaceId) ?? null,
 );
 const sourcePlugins = computed(() => plugins.value.filter((plugin) => plugin.source === "local"));
-const searchResults = ref<PluginViewModel[] | null>(null);
 const displayed = computed(() => searchResults.value ?? sourcePlugins.value);
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-// 刷新本地插件清单：始终拉取全量本地插件用于计数，搜索关键字由宿主过滤。
+// 刷新本地插件清单：拉取全量本地插件用于计数，搜索关键字由宿主过滤。
 async function refresh(): Promise<void> {
+  if (props.workspaceId.length === 0) {
+    return;
+  }
   loading.value = true;
   try {
     const bundle = await loadPluginModelsBundle(api, props.workspaceId, {
@@ -49,6 +53,7 @@ async function refresh(): Promise<void> {
     setNotice(errorMessage(error));
   } finally {
     loading.value = false;
+    loaded.value = true;
   }
 }
 
@@ -77,6 +82,16 @@ watch(search, (value) => {
     });
   }, 180);
 });
+
+watch(
+  () => props.workspaceId,
+  () => {
+    searchResults.value = null;
+    plugins.value = [];
+    loaded.value = false;
+    void refresh();
+  },
+);
 
 // 启动插件：普通插件用 Dock 形态（附带启动工作区主窗），Weblet 用 Solo 形态。
 async function launch(plugin: PluginViewModel): Promise<void> {
@@ -147,105 +162,98 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageShell
-    block="cogx-page-workshop-workspace-source"
-    :title="workspace?.name ?? workspaceId"
-    :description="t('workshopWorkspaceSource.desc')"
-  >
-    <SectionCard block="cogx-page-workshop-workspace-source__summary-card">
+  <div class="cogx-workspace-source-panel flex flex-col gap-4">
+    <SectionCard block="cogx-workspace-source-panel__summary-card">
       <div
-        class="cogx-page-workshop-workspace-source__summary-header flex flex-wrap items-center justify-between gap-2"
+        class="cogx-workspace-source-panel__summary-header flex flex-wrap items-center justify-between gap-2"
       >
-        <div
-          class="cogx-page-workshop-workspace-source__summary-main flex min-w-0 flex-col gap-0.5"
-        >
+        <div class="cogx-workspace-source-panel__summary-main flex min-w-0 flex-col gap-0.5">
           <span
-            class="cogx-page-workshop-workspace-source__summary-title truncate text-sm font-medium text-foreground"
+            class="cogx-workspace-source-panel__summary-title truncate text-sm font-medium text-foreground"
           >
-            {{ workspace?.name ?? workspaceId }}
+            {{ workspace?.name ?? "" }}
           </span>
           <span
-            class="cogx-page-workshop-workspace-source__summary-path cogx-selectable break-all text-xs text-muted-foreground"
+            class="cogx-workspace-source-panel__summary-path cogx-selectable break-all text-xs text-muted-foreground"
           >
-            {{ workspace?.path ?? workspaceId }} · .cogx/plugins ·
+            {{ workspace?.path ?? "" }} · .cogx/plugins ·
             {{ t("workshopWorkspaceSource.total", { count: sourcePlugins.length }) }}
           </span>
         </div>
-        <div
-          class="cogx-page-workshop-workspace-source__summary-actions flex flex-wrap items-center gap-2"
-        >
+        <div class="cogx-workspace-source-panel__summary-actions flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
-            bem="cogx-page-workshop-workspace-source__open-main-window-button"
+            bem="cogx-workspace-source-panel__open-main-window-button"
             @click="openMainWindow"
           >
             {{ t("workshopWorkspaceSource.openMainWindow") }}
           </Button>
           <Button
             variant="outline"
-            bem="cogx-page-workshop-workspace-source__open-dock-window-button"
+            bem="cogx-workspace-source-panel__open-dock-window-button"
             @click="openDockWindow"
           >
             {{ t("workshopWorkspaceSource.openDockWindow") }}
           </Button>
         </div>
       </div>
-      <Input
-        v-model="search"
-        class="max-w-sm"
-        :placeholder="t('workshopMountSource.searchPlaceholder')"
-      />
-      <p class="cogx-page-workshop-workspace-source__loading min-h-4 text-xs text-muted-foreground">
-        {{ loading ? t("workshopWorkspaceSource.loading") : "" }}
-      </p>
+      <div class="cogx-workspace-source-panel__search-row flex items-center gap-2">
+        <Input
+          v-model="search"
+          class="cogx-workspace-source-panel__search max-w-sm"
+          :placeholder="t('workshopMountSource.searchPlaceholder')"
+        />
+        <Button variant="outline" size="sm" :loading="loading" @click="refresh">
+          {{ t("workshopGithub.refresh") }}
+        </Button>
+      </div>
     </SectionCard>
-    <SectionCard block="cogx-page-workshop-workspace-source__plugins-card">
-      <EmptyState
-        v-if="!loading && displayed.length === 0"
-        :title="t('workshopWorkspaceSource.empty')"
-      />
+    <SectionCard block="cogx-workspace-source-panel__plugins-card">
       <div
-        v-else
-        class="cogx-page-workshop-workspace-source__plugin-list grid gap-2 sm:grid-cols-2"
+        v-if="!loaded"
+        class="cogx-workspace-source-panel__loading flex min-h-24 items-center justify-center"
       >
+        <Spinner class="size-5 text-muted-foreground" />
+      </div>
+      <EmptyState v-else-if="displayed.length === 0" :title="t('workshopWorkspaceSource.empty')" />
+      <div v-else class="cogx-workspace-source-panel__plugin-list grid gap-2 sm:grid-cols-2">
         <Card
           v-for="plugin in displayed"
           :key="plugin.plugin_id"
-          bem="cogx-page-workshop-workspace-source__plugin-card"
+          bem="cogx-workspace-source-panel__plugin-card"
           class="gap-0 border-border/70 bg-card/80 py-4"
         >
           <CardContent class="flex flex-col gap-2 px-4">
             <div
-              class="cogx-page-workshop-workspace-source__plugin-header flex flex-wrap items-center gap-2"
+              class="cogx-workspace-source-panel__plugin-header flex flex-wrap items-center gap-2"
             >
               <span
-                class="cogx-page-workshop-workspace-source__plugin-title truncate text-sm font-medium text-foreground"
+                class="cogx-workspace-source-panel__plugin-title truncate text-sm font-medium text-foreground"
               >
                 {{ plugin.title }}
               </span>
               <Badge v-if="plugin.running" variant="default">
                 {{ t("workspacePlugins.tagRunning") }}
               </Badge>
+              <Badge variant="outline">v{{ plugin.version }}</Badge>
               <Badge v-if="plugin.is_weblet" variant="outline">Weblet</Badge>
             </div>
-            <p
-              class="cogx-page-workshop-workspace-source__plugin-meta text-xs text-muted-foreground"
-            >
-              v{{ plugin.version }} · {{ pluginSourceDisplayName(plugin) }}
-            </p>
+            <span class="cogx-workspace-source-panel__plugin-name text-xs text-muted-foreground">
+              {{ plugin.plugin_name }}
+            </span>
             <p
               v-if="plugin.description"
-              class="cogx-page-workshop-workspace-source__plugin-desc text-xs text-muted-foreground"
+              class="cogx-workspace-source-panel__plugin-desc text-xs text-muted-foreground"
             >
               {{ plugin.description }}
             </p>
             <div
-              class="cogx-page-workshop-workspace-source__plugin-actions flex flex-wrap items-center gap-1.5"
+              class="cogx-workspace-source-panel__plugin-actions flex flex-wrap items-center gap-1.5"
             >
               <Button
                 v-if="!plugin.running"
                 size="sm"
-                bem="cogx-page-workshop-workspace-source__launch-button"
+                bem="cogx-workspace-source-panel__launch-button"
                 :disabled="busyId !== null || !plugin.enabled"
                 :loading="busyId === plugin.plugin_id"
                 @click="launch(plugin)"
@@ -256,7 +264,7 @@ onBeforeUnmount(() => {
                 v-else
                 variant="destructive"
                 size="sm"
-                bem="cogx-page-workshop-workspace-source__terminate-button"
+                bem="cogx-workspace-source-panel__terminate-button"
                 :disabled="busyId !== null"
                 :loading="busyId === plugin.plugin_id"
                 @click="terminate(plugin)"
@@ -268,5 +276,5 @@ onBeforeUnmount(() => {
         </Card>
       </div>
     </SectionCard>
-  </PageShell>
+  </div>
 </template>

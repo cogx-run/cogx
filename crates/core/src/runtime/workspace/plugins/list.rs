@@ -5,8 +5,11 @@ use crate::CogxError;
 use crate::TokenIdentity;
 use crate::contract::PluginDetailView;
 use crate::contract::PluginId;
+use crate::contract::PluginMeta;
 use crate::contract::PluginMode;
+use crate::contract::PluginPermissions;
 use crate::contract::PluginView;
+use crate::contract::SoloMeta;
 use crate::contract::SourceId;
 use crate::contract::WorkspaceId;
 use crate::lock_recover;
@@ -101,6 +104,50 @@ impl CoreRuntime {
                 target.entry.as_ref(),
                 target.scanned.as_ref(),
             )?);
+        }
+        // 已登记 GitHub 源的插件即使本机尚未安装，也加入列表供安装并添加。
+        for (source_id, record) in self.mount_sources().github_sources() {
+            for entry in &record.entries {
+                if entry.kind != "plugin" {
+                    continue;
+                }
+                let Ok(plugin_name) = crate::contract::PluginName::parse(&entry.id) else {
+                    continue;
+                };
+                let plugin_id = PluginId::from_parts(&source_id, &plugin_name);
+                if views.iter().any(|item| item.plugin_id == plugin_id) {
+                    continue;
+                }
+                let meta = PluginMeta {
+                    title: if entry.title.trim().is_empty() {
+                        plugin_name.as_str().to_string()
+                    } else {
+                        entry.title.clone()
+                    },
+                    description: entry.description.clone(),
+                    version: entry.version.clone(),
+                    keywords: entry.keywords.clone(),
+                    author: record.author.clone(),
+                    icon: None,
+                    default_mode: PluginMode::Dock,
+                    navbar: false,
+                    solo: SoloMeta::default(),
+                    weblet: None,
+                    permissions: PluginPermissions::default(),
+                    config: serde_json::json!({}),
+                    shortcuts: Vec::new(),
+                };
+                views.push(PluginView {
+                    plugin_id: plugin_id.clone(),
+                    source: source_id.clone(),
+                    plugin_name: plugin_name.clone(),
+                    installed: false,
+                    domain: plugin_domain(&plugin_name, &source_id, workspace_id),
+                    icon_path: None,
+                    meta: Some(meta),
+                    record: None,
+                });
+            }
         }
         Ok(views)
     }

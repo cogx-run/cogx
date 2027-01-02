@@ -305,6 +305,18 @@ async fn dispatch_host_request(
         HostRequest::WorkshopOpenSourceRepo(parsed) => {
             workshop::handle_workshop_open_source_repo(state, parsed).await
         }
+        HostRequest::WorkshopSourceCheckRepo(parsed) => {
+            workshop::handle_workshop_source_check_repo(state, parsed).await
+        }
+        HostRequest::WorkshopOpenGithubNewRepo(parsed) => {
+            workshop::handle_workshop_open_github_new_repo(state, parsed).await
+        }
+        HostRequest::WorkshopOpenGithubRepo(parsed) => {
+            workshop::handle_workshop_open_github_repo(state, parsed).await
+        }
+        HostRequest::WorkshopInstallPlugin(parsed) => {
+            workshop::handle_workshop_install_plugin(state, parsed).await
+        }
         HostRequest::HelperDocs(_) => helper::handle_helper_docs(state).await,
         HostRequest::HelperCopyPrompt(_) => helper::handle_helper_copy(state).await,
         HostRequest::HelperDownloadTypes(_) => helper::handle_helper_download_types(state).await,

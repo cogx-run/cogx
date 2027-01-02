@@ -103,6 +103,25 @@ fn registers_scans_and_rescans_mount_source() -> anyhow::Result<()> {
     Ok(())
 }
 
+// 覆盖：挂载源首次登记使用自定义名称，重复登记忽略新名称；GitHub 安装根目录按来源标识隔离。
+#[test]
+fn register_with_title_keeps_first_title_and_prepares_github_install_root() -> anyhow::Result<()> {
+    let root = create_temp_root("mount-source-title")?;
+    let sources_root = root.join("sources");
+    let mount_dir = root.join("titled-mount");
+    write_plugin(&mount_dir, "alpha", "Alpha")?;
+    let registry = MountSourceRegistry::load(sources_root);
+    let first = registry.register_with_title(&mount_dir, Some("  我的挂载源  "), 100)?;
+    assert_eq!(first.title, "我的挂载源");
+    let again = registry.register_with_title(&mount_dir, Some("新名字"), 200)?;
+    assert_eq!(again.title, "我的挂载源");
+    let (_, github_source_id) = crate::identity::github_source_id_for_repo("mo7/plugins")?;
+    let install_root = registry.github_plugin_install_root(&github_source_id)?;
+    assert!(install_root.ends_with(github_source_id.as_str()));
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
 // 覆盖：路径哈希确定性、目录不可用回退上次结果、损坏登记文件给警告、非法输入被拒。
 #[test]
 fn handles_hash_unavailable_and_corrupted_sources() -> anyhow::Result<()> {

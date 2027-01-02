@@ -59,6 +59,31 @@ struct MountSourceFile {
     uis: Vec<MountUiView>,
 }
 
+/// GitHub 源清单条目的轻量快照：供离线插件列表与展示使用。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitHubEntryRecord {
+    /// 内容类型：`plugin` / `theme` / `ui`。
+    pub kind: String,
+    /// 内容名。
+    pub id: String,
+    /// 展示标题。
+    #[serde(default)]
+    pub title: String,
+    /// 简介。
+    #[serde(default)]
+    pub description: String,
+    /// 版本。
+    pub version: String,
+    /// 包下载地址。
+    pub url: String,
+    /// 包 sha256。
+    #[serde(default)]
+    pub sha256: String,
+    /// 关键词。
+    #[serde(default)]
+    pub keywords: Vec<String>,
+}
+
 /// GitHub 源登记记录：落在 `sources/<github-id>.json`，保存仓库与最近一次清单摘要。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubSourceRecord {
@@ -83,6 +108,9 @@ pub struct GitHubSourceRecord {
     /// 清单条目数量。
     #[serde(default)]
     pub entry_count: u64,
+    /// 最近一次清单条目快照；旧记录为空。
+    #[serde(default)]
+    pub entries: Vec<GitHubEntryRecord>,
 }
 
 struct MountSourceState {
@@ -268,6 +296,55 @@ impl MountSourceRegistry {
         Ok(())
     }
 
+    /// GitHub 源插件本地安装根目录：`~/.cogx_global/cache/plugin_sources/<source_id>/`。
+    pub fn github_plugin_install_root(&self, source_id: &SourceId) -> anyhow::Result<PathBuf> {
+        if !source_id.is_github() {
+            return Err(CogxError::invalid_argument(format!(
+                "source is not a github source: {source_id}"
+            ))
+            .into());
+        }
+        let global_root = self
+            .root
+            .parent()
+            .map(|path| path.to_path_buf())
+            .unwrap_or_else(|| self.root.clone());
+        Ok(global_root
+            .join("cache")
+            .join("plugin_sources")
+            .join(source_id.as_str()))
+    }
+
+    /// 列出条目数大于 0 但快照缺少条目明细的 GitHub 源，供宿主拉取远程清单补齐。
+    pub fn github_sources_missing_entries(&self) -> Vec<(SourceId, String)> {
+        let state = lock_recover(&self.state);
+        let mut items: Vec<(SourceId, String)> = Vec::new();
+        for (source_id, record) in &state.github_sources {
+            if record.entry_count > 0 && record.entries.is_empty() {
+                items.push((source_id.clone(), record.repo.clone()));
+            }
+        }
+        items
+    }
+
+    /// 列出已登记 GitHub 源中已下载插件代码的安装根目录，供工作区运行时扫描。
+    pub fn github_install_roots(&self) -> Vec<(SourceId, PathBuf)> {
+        let source_ids: Vec<SourceId> = {
+            let state = lock_recover(&self.state);
+            state.github_sources.keys().cloned().collect()
+        };
+        let mut roots: Vec<(SourceId, PathBuf)> = Vec::new();
+        for source_id in source_ids {
+            let Ok(directory) = self.github_plugin_install_root(&source_id) else {
+                continue;
+            };
+            if directory.is_dir() {
+                roots.push((source_id, directory));
+            }
+        }
+        roots
+    }
+
     /// 列出当前可用的挂载源标识与目录路径；只读内存登记，不重新扫描插件。
     pub fn roots(&self) -> Vec<(SourceId, PathBuf)> {
         let state = lock_recover(&self.state);
@@ -283,6 +360,20 @@ impl MountSourceRegistry {
 
     /// 登记本地目录为挂载源：扫描目录并原子写盘，重复登记同一路径会刷新扫描结果并保留已有名称。
     pub fn register(&self, directory: &Path, now_ms: i64) -> anyhow::Result<MountSourceView> {
+        self.register_with_title(directory, None, now_ms)
+    }
+
+    /// 登记本地目录为挂载源并在首次登记时设置不可变名称；重复登记忽略新名称。
+    pub fn register_with_title(
+        &self,
+        directory: &Path,
+        title: Option<&str>,
+        now_ms: i64,
+    ) -> anyhow::Result<MountSourceView> {
+        let requested_title = title.map(str::trim).unwrap_or("");
+        if requested_title.chars().count() > MOUNT_SOURCE_TITLE_MAX_CHARS {
+            return Err(CogxError::invalid_argument("mount source title is too long").into());
+        }
         let canonical = validate_mount_directory(directory)?;
         let path_text = path_to_text(&canonical)?;
         let source_id = resolve_mount_source_id(&canonical, &path_text)?;
@@ -304,7 +395,14 @@ impl MountSourceRegistry {
                 };
                 (existing.created_at, title)
             }
-            None => (now_ms, default_title),
+            None => (
+                now_ms,
+                if requested_title.is_empty() {
+                    default_title
+                } else {
+                    requested_title.to_string()
+                },
+            ),
         };
         let file = MountSourceFile {
             title: title.clone(),

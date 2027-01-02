@@ -1,9 +1,6 @@
 // 控制中心侧栏导航模型：按域分组并把 Phosphor 图标绑定到菜单项。
 
 import type { Component } from "vue";
-import type { MountSourceView } from "@cogx/shared/types/MountSourceView";
-import type { WorkshopGithubSourceView } from "@cogx/shared/types/WorkshopGithubSourceView";
-import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import {
   PhAppWindow,
   PhArchive,
@@ -48,79 +45,21 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/// CogX工坊动态侧栏：首页 + 本地源 / Github 源 / Steam 源 / 自定义源；分类标题只作分隔不可点击。
-export function buildWorkshopNav(
-  mountSources: MountSourceView[],
-  workspaces: WorkspaceView[],
-  githubSources: WorkshopGithubSourceView[] = [],
-): NavGroup[] {
-  const localItems: NavItem[] = [
-    { id: "mount", labelKey: "workshopNav.registerMount", icon: PhHardDrives },
-  ];
-  for (const source of mountSources) {
-    const segments = source.path.split(/[\\/]/).filter((part) => part.length > 0);
-    const fallback = segments[segments.length - 1] ?? source.source_id;
-    const title = source.title.trim();
-    const name = title.length > 0 ? title : fallback;
-    localItems.push({
-      id: `mount:${source.source_id}`,
-      labelKey: "menu.mount",
-      label: name,
-      icon: PhHardDrives,
-    });
-  }
-  for (const workspace of workspaces) {
-    if (!workspace.has_private_plugins) {
-      continue;
-    }
-    localItems.push({
-      id: `workspace-source:${workspace.workspace_id}`,
-      labelKey: "menu.prefs",
-      label: workspace.name,
-      icon: PhFolders,
-    });
-  }
+/// CogX工坊固定侧栏：首页、插件开发、发布插件、工作区私有源、挂载源、Github 源、Steam 源、自定义源。
+export function buildWorkshopNav(): NavGroup[] {
   return [
     {
-      id: "home",
-      labelKey: "workshopNav.homeGroup",
+      id: "workshop",
+      labelKey: "",
       items: [
         { id: "home", labelKey: "menu.workshopHome", icon: PhSquaresFour },
         { id: "develop", labelKey: "workshopNav.developPlugin", icon: PhWrench },
         { id: "publish", labelKey: "workshopNav.publish", icon: PhPackage },
-      ],
-    },
-    {
-      id: "local",
-      labelKey: "workshopNav.local",
-      items: localItems,
-    },
-    {
-      id: "github",
-      labelKey: "workshopNav.github",
-      items: [
-        { id: "github:register", labelKey: "workshopNav.registerGithub", icon: PhGlobe },
-        ...githubSources.map((source) => ({
-          id: `github:${source.source_id}`,
-          labelKey: "workshopNav.github",
-          label: source.title.trim().length > 0 ? source.title : source.repo,
-          icon: PhGlobe,
-        })),
-      ],
-    },
-    {
-      id: "steam",
-      labelKey: "workshopNav.steam",
-      items: [
-        { id: "steam:dlc", labelKey: "workshopNav.steamDlc", icon: PhPackage },
-        { id: "steam:workshop", labelKey: "workshopNav.steamWorkshop", icon: PhPackage },
-      ],
-    },
-    {
-      id: "custom",
-      labelKey: "workshopNav.custom",
-      items: [
-        { id: "custom:register", labelKey: "workshopNav.registerCustom", icon: PhSquaresFour },
+        { id: "workspace-source", labelKey: "workshopNav.workspaceSource", icon: PhFolders },
+        { id: "mount", labelKey: "workshopNav.mount", icon: PhHardDrives },
+        { id: "github", labelKey: "workshopNav.github", icon: PhGlobe },
+        { id: "steam", labelKey: "workshopNav.steam", icon: PhPackage },
+        { id: "custom", labelKey: "workshopNav.custom", icon: PhSquaresFour },
       ],
     },
   ];

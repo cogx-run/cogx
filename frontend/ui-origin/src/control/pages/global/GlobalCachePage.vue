@@ -500,7 +500,7 @@ useActivePage({ domain: "global", menu: "cache", refresh });
                 :key="item.workspace_id"
                 :value="item.workspace_id"
               >
-                {{ t("globalCache.importTo", { name: item.name, id: item.workspace_id }) }}
+                {{ item.name }}
               </SelectItem>
             </SelectContent>
           </Select>

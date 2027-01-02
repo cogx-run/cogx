@@ -16,7 +16,7 @@ defineProps<{
   searchText: string;
   sourceFilter: string;
   enabledFilter: EnabledFilter;
-  sources: string[];
+  sources: Array<{ value: string; label: string }>;
   shown: number;
   total: number;
   disabled?: boolean;
@@ -44,13 +44,13 @@ const { t } = useI18n();
       :disabled="disabled === true"
       @update:model-value="(value) => emit('source', String(value))"
     >
-      <SelectTrigger class="w-40">
+      <SelectTrigger class="w-48">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">{{ t("workspacePlugins.allSources") }}</SelectItem>
-        <SelectItem v-for="source in sources" :key="source" :value="source">
-          {{ source }}
+        <SelectItem v-for="source in sources" :key="source.value" :value="source.value">
+          {{ source.label }}
         </SelectItem>
       </SelectContent>
     </Select>

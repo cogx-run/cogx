@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::contract::shortcut::ShortcutUpdateParams;
 use crate::contract::workshop::WorkshopGithubSourceIdParams;
+use crate::contract::workshop::WorkshopInstallPluginParams;
 use crate::contract::workshop::WorkshopOpenPublishDirParams;
 use crate::contract::workshop::WorkshopPluginTargetParams;
 use crate::contract::workshop::WorkshopPublishAssetCheckParams;
@@ -207,6 +208,9 @@ host_events! {
     "source.reveal" => SourceReveal(SourceIdParams) -> OkResult, Business, "在系统文件管理器中打开挂载源目录";
     "source.remove" => SourceRemove(SourceIdParams) -> RemovedResult, Business, "移除挂载源";
     "workshop.publish_view" => WorkshopPublishView(NoParams) -> WorkshopPublishViewResult, Business, "列出已登记 GitHub 发布源与全部本地可发布插件候选";
+    "workshop.source_check_repo" => WorkshopSourceCheckRepo(WorkshopSourceRepoParams) -> WorkshopSourceRepoCheckResult, Business, "校验 GitHub 仓库地址与 cogx-source.json 是否存在";
+    "workshop.open_github_new_repo" => WorkshopOpenGithubNewRepo(NoParams) -> OkResult, Business, "用默认浏览器打开 GitHub 新建仓库页面";
+    "workshop.open_github_repo" => WorkshopOpenGithubRepo(WorkshopSourceRepoParams) -> OkResult, Business, "用默认浏览器打开 GitHub 仓库主页";
     "workshop.source_prepare" => WorkshopSourcePrepare(WorkshopSourcePrepareParams) -> WorkshopSourcePrepareResult, Business, "生成 GitHub 建源 cogx-source.json 内容与指引";
     "workshop.source_test" => WorkshopSourceTest(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "测试 GitHub 源是否建立成功";
     "workshop.source_register" => WorkshopSourceRegister(WorkshopSourceRepoParams) -> WorkshopSourceTestResult, Business, "登记已建立的 GitHub 源";
@@ -218,6 +222,7 @@ host_events! {
     "workshop.source_unregister" => WorkshopSourceUnregister(WorkshopGithubSourceIdParams) -> RemovedResult, Business, "取消登记已登记的 GitHub 源";
     "workshop.open_source_releases" => WorkshopOpenSourceReleases(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库的 Releases 页面";
     "workshop.open_source_repo" => WorkshopOpenSourceRepo(WorkshopGithubSourceIdParams) -> OkResult, Business, "用默认浏览器打开发布源仓库主页";
+    "workshop.install_plugin" => WorkshopInstallPlugin(WorkshopInstallPluginParams) -> PluginView, Business, "从已登记 GitHub 源下载安装插件并添加到工作区";
     "workshop.publish_prepare" => WorkshopPublishPrepare(WorkshopPublishPrepareParams) -> WorkshopPublishPrepareResult, Business, "生成一个或多个插件包并合并本地源清单";
     "workshop.publish_check_asset" => WorkshopPublishCheckAsset(WorkshopPublishAssetCheckParams) -> WorkshopPublishAssetCheckResult, Business, "检测用户填写的插件包下载地址是否可访问";
     "workshop.publish_manifest" => WorkshopPublishManifest(WorkshopPublishManifestParams) -> WorkshopPublishManifestResult, Business, "按最终下载地址刷新本地 cogx-source.json";

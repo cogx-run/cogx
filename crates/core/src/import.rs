@@ -26,6 +26,7 @@ use crate::error::CogxError;
 use crate::plugin::clean::resolve_unique_plugin_name;
 use crate::workspace::COGX_DIR_NAME;
 
+pub(crate) use extract::extract_zip_safely;
 pub use path::create_path_session;
 pub use scan::CandidateSource;
 pub use scan::ImportCandidate;

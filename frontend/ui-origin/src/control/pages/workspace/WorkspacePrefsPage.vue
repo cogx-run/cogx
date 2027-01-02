@@ -188,7 +188,6 @@ function closeWithPlugins(): void {
           >
             {{ selectedWorkspace.name }}
           </span>
-          <Badge variant="secondary">{{ selectedWorkspace.workspace_id }}</Badge>
           <Badge :variant="selectedWorkspace.open ? 'default' : 'secondary'">
             {{ selectedWorkspace.open ? t("workspacePrefs.running") : t("workspacePrefs.notOpen") }}
           </Badge>

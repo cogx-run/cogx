@@ -67,7 +67,7 @@ fn icon_media_type(relative: &str) -> Option<&'static str> {
 }
 
 // 计算字节内容的 sha256 十六进制小写字符串。
-fn sha256_hex(bytes: &[u8]) -> String {
+pub fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -546,6 +546,20 @@ impl CoreRuntime {
         } else {
             repo.to_string()
         };
+        let entries = manifest
+            .list
+            .iter()
+            .map(|item| crate::source::GitHubEntryRecord {
+                kind: item.kind.clone(),
+                id: item.id.as_str().to_string(),
+                title: item.title.clone(),
+                description: item.description.clone(),
+                version: item.version.clone(),
+                url: item.url.clone(),
+                sha256: item.sha256.clone(),
+                keywords: item.keywords.clone(),
+            })
+            .collect();
         let record = GitHubSourceRecord {
             title: title.clone(),
             description: manifest.description.clone(),
@@ -555,6 +569,7 @@ impl CoreRuntime {
             updated_at: now,
             manifest_updated_at: manifest.updated_at.clone(),
             entry_count: manifest.list.len() as u64,
+            entries,
         };
         self.mount_sources()
             .save_github_source(source_id, &record)?;

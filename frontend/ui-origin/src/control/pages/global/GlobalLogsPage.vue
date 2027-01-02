@@ -11,6 +11,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { useDraft } from "@src/control/composables/useDraft";
 import { showToast, setNotice } from "@src/control/toast";
 import { errorMessage } from "@cogx/ui-api";
+import { pluginShortName } from "@src/ui/display-name";
 import { basename, formatBytes } from "@src/ui/format";
 import { DEFAULT_PAGE_SIZE } from "@src/ui/pagination";
 import { phaseText } from "@src/ui/phase";
@@ -117,6 +118,18 @@ function workspaceLabel(id: string): string {
     }
   }
   return id;
+}
+
+// 日志来源列：工作区显示名称、插件显示短名，避免长标识占满表格。
+function logSourceText(entry: { workspace_id: string | null; plugin_id: string | null }): string {
+  const parts: string[] = [];
+  if (entry.workspace_id !== null && entry.workspace_id.length > 0) {
+    parts.push(workspaceLabel(entry.workspace_id));
+  }
+  if (entry.plugin_id !== null && entry.plugin_id.length > 0) {
+    parts.push(pluginShortName(entry.plugin_id));
+  }
+  return parts.join(" · ");
 }
 
 // 组装完整筛选条件：列表、导出与清理共用，空值与非全部选项不传。
@@ -380,7 +393,7 @@ onMounted(() => {
             <SelectContent>
               <SelectItem :value="ALL">{{ t("globalLogs.allWorkspaces") }}</SelectItem>
               <SelectItem v-for="item in options.workspace_ids" :key="item" :value="item">
-                {{ workspaceLabel(item) }}（{{ item }}）
+                {{ workspaceLabel(item) }}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -524,9 +537,7 @@ onMounted(() => {
                   v-if="entry.workspace_id || entry.plugin_id"
                   class="cogx-page-global-logs__source cogx-selectable"
                 >
-                  {{
-                    [entry.workspace_id ?? "", entry.plugin_id ?? ""].filter(Boolean).join(" · ")
-                  }}
+                  {{ logSourceText(entry) }}
                 </span>
               </td>
               <td class="cogx-page-global-logs__cell cogx-page-global-logs__cell--event px-2 py-2">

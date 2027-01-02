@@ -13,6 +13,7 @@ use cogx_core::contract::WorkshopGithubSourceDetailResult;
 use cogx_core::contract::WorkshopGithubSourceIdParams;
 use cogx_core::contract::WorkshopGithubSourceListResult;
 use cogx_core::contract::WorkshopGithubSourceView;
+use cogx_core::contract::WorkshopInstallPluginParams;
 use cogx_core::contract::WorkshopOpenPublishDirParams;
 use cogx_core::contract::WorkshopPluginIconResult;
 use cogx_core::contract::WorkshopPluginTargetParams;
@@ -22,6 +23,7 @@ use cogx_core::contract::WorkshopPublishManifestParams;
 use cogx_core::contract::WorkshopPublishPrepareParams;
 use cogx_core::contract::WorkshopPublishVerifyParams;
 use cogx_core::contract::WorkshopSourcePrepareParams;
+use cogx_core::contract::WorkshopSourceRepoCheckResult;
 use cogx_core::contract::WorkshopSourceRepoParams;
 use cogx_core::github_source_id_for_repo;
 use cogx_core::source_manifest::SourceManifest;
@@ -48,6 +50,27 @@ fn http_client() -> anyhow::Result<reqwest::Client> {
 // 拼出仓库默认分支根目录 cogx-source.json 的原始访问地址。
 fn manifest_url(repo: &str) -> String {
     format!("{GITHUB_RAW_BASE}/{repo}/HEAD/cogx-source.json")
+}
+
+// 读取仓库默认分支根目录 README.md；404 或读取失败返回 None，不阻断详情展示。
+async fn fetch_readme_raw(repo: &str) -> Option<String> {
+    let client = http_client().ok()?;
+    for name in ["README.md", "readme.md"] {
+        let url = format!("{GITHUB_RAW_BASE}/{repo}/HEAD/{name}");
+        let response = client.get(&url).send().await.ok()?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            continue;
+        }
+        if !response.status().is_success() {
+            return None;
+        }
+        let text = response.text().await.ok()?;
+        if text.len() > MANIFEST_MAX_BYTES {
+            return None;
+        }
+        return Some(text);
+    }
+    None
 }
 
 // 读取仓库默认分支根目录的 cogx-source.json；404 返回 None，其余非 2xx 转带地址与状态码的网络错误。
@@ -176,6 +199,64 @@ pub(super) async fn handle_workshop_publish_view(
 ) -> anyhow::Result<Value> {
     let view = state.core.call(|core| core.publish_view()).await??;
     result_value(view)
+}
+
+/// 校验仓库地址是否存在且公开，并检查默认分支根目录是否已有 cogx-source.json。
+pub(super) async fn handle_workshop_source_check_repo(
+    _state: &Arc<ServerState>,
+    parsed: WorkshopSourceRepoParams,
+) -> anyhow::Result<Value> {
+    let (repo, source_id) = github_source_id_for_repo(&parsed.repo)?;
+    ensure_github_repo_accessible(&repo).await?;
+    let existing = fetch_manifest_raw(&repo).await?;
+    if let Some(raw) = existing {
+        let manifest = parse_manifest_with_source(&raw, &repo)?;
+        return result_value(WorkshopSourceRepoCheckResult {
+            source_id,
+            repo,
+            has_manifest: true,
+            title: manifest.title.clone(),
+            description: manifest.description.clone(),
+            author: manifest.author.clone(),
+            entry_count: manifest.list.len() as u64,
+            updated_at: manifest.updated_at.clone(),
+            source_json: Some(manifest.to_json_string()?),
+        });
+    }
+    result_value(WorkshopSourceRepoCheckResult {
+        source_id,
+        repo,
+        has_manifest: false,
+        title: String::new(),
+        description: String::new(),
+        author: String::new(),
+        entry_count: 0,
+        updated_at: None,
+        source_json: None,
+    })
+}
+
+/// 用默认浏览器打开 GitHub 新建仓库页面。
+pub(super) async fn handle_workshop_open_github_new_repo(
+    state: &Arc<ServerState>,
+    _parsed: NoParams,
+) -> anyhow::Result<Value> {
+    crate::platform::opener::open_external_url(
+        state.app_handle.as_ref(),
+        "https://github.com/new",
+    )?;
+    result_value(OkResult { ok: true })
+}
+
+/// 用默认浏览器打开任意 GitHub 仓库主页；仓库地址经统一规则归一化后再拼接。
+pub(super) async fn handle_workshop_open_github_repo(
+    state: &Arc<ServerState>,
+    parsed: WorkshopSourceRepoParams,
+) -> anyhow::Result<Value> {
+    let (repo, _) = github_source_id_for_repo(&parsed.repo)?;
+    let url = format!("https://github.com/{repo}");
+    crate::platform::opener::open_external_url(state.app_handle.as_ref(), &url)?;
+    result_value(OkResult { ok: true })
 }
 
 /// 生成 GitHub 建源指引内容：已有 cogx-source.json 则原样校验返回，否则按表单字段生成空清单。
@@ -524,6 +605,34 @@ pub(super) async fn handle_workshop_open_plugin_index(
     result_value(OkResult { ok: true })
 }
 
+/// 补齐缺少条目明细的 GitHub 源快照：拉取远程清单并刷新记录，失败时静默跳过下次再试。
+pub(super) async fn refresh_stale_github_sources(state: &Arc<ServerState>) {
+    let stale = state
+        .core
+        .call(|core| Ok::<_, anyhow::Error>(core.mount_sources().github_sources_missing_entries()))
+        .await;
+    let Ok(Ok(items)) = stale else {
+        return;
+    };
+    for (source_id, repo) in items {
+        // 插件列表属于交互路径，补齐快照最多等待 6 秒，超时直接跳过避免卡住列表刷新。
+        let Ok(Ok(Some(raw))) =
+            tokio::time::timeout(Duration::from_secs(6), fetch_manifest_raw(&repo)).await
+        else {
+            continue;
+        };
+        let Ok(manifest) = parse_manifest_with_source(&raw, &repo) else {
+            continue;
+        };
+        let source = source_id.clone();
+        let repo_text = repo.clone();
+        let _ = state
+            .core
+            .call(move |core| core.register_github_source(&source, &repo_text, &manifest))
+            .await;
+    }
+}
+
 /// 列出已登记的 GitHub 源，供工坊侧栏与 GitHub 源页展示。
 pub(super) async fn handle_workshop_github_sources(
     state: &Arc<ServerState>,
@@ -596,6 +705,71 @@ pub(super) async fn handle_workshop_open_source_repo(
     result_value(OkResult { ok: true })
 }
 
+/// 从已登记 GitHub 源下载插件包，校验 sha256 后安装到缓存并添加到工作区。
+pub(super) async fn handle_workshop_install_plugin(
+    state: &Arc<ServerState>,
+    parsed: WorkshopInstallPluginParams,
+) -> anyhow::Result<Value> {
+    let source_id = parsed.source_id.clone();
+    let record = state
+        .core
+        .call(move |core| {
+            core.mount_sources()
+                .github_source(&source_id)
+                .ok_or_else(|| CogxError::not_found("github source not found"))
+        })
+        .await??;
+    let raw = fetch_manifest_required(&record.repo, "请确认已提交 cogx-source.json 到仓库默认分支")
+        .await?;
+    let manifest = parse_manifest_with_source(&raw, &record.repo)?;
+    let plugin_name = parsed.plugin_name;
+    let mut selected: Option<cogx_core::source_manifest::SourceManifestEntry> = None;
+    for entry in manifest.list {
+        if entry.kind == "plugin" && entry.id == plugin_name {
+            selected = Some(entry);
+            break;
+        }
+    }
+    let entry = selected.ok_or_else(|| CogxError::not_found("源清单里找不到该插件"))?;
+    let url = if entry.url.starts_with("https://") {
+        entry.url.clone()
+    } else {
+        format!(
+            "https://raw.githubusercontent.com/{}/HEAD/{}",
+            record.repo, entry.url
+        )
+    };
+    let client = http_client()?;
+    let response = client.get(&url).send().await.map_err(|error| {
+        CogxError::new(ErrorCode::NetworkError, format!("下载插件包失败：{error}"))
+    })?;
+    if !response.status().is_success() {
+        return Err(CogxError::new(
+            ErrorCode::NetworkError,
+            format!("下载插件包失败：HTTP {}", response.status()),
+        )
+        .into());
+    }
+    let bytes = response.bytes().await.map_err(|error| {
+        CogxError::new(ErrorCode::NetworkError, format!("读取插件包失败：{error}"))
+    })?;
+    if !entry.sha256.is_empty() {
+        let actual = cogx_core::publish::sha256_hex(&bytes);
+        if actual != entry.sha256.to_ascii_lowercase() {
+            return Err(CogxError::invalid_argument("插件包 sha256 校验失败").into());
+        }
+    }
+    let workspace_id = parsed.workspace_id;
+    let source_id = parsed.source_id;
+    let view = state
+        .core
+        .call(move |core| {
+            core.install_github_plugin(&workspace_id, &source_id, &plugin_name, &bytes)
+        })
+        .await??;
+    result_value(view)
+}
+
 /// 读取 GitHub 源最新远程清单，作为源详情页展示并刷新本地快照。
 pub(super) async fn handle_workshop_github_source_detail(
     state: &Arc<ServerState>,
@@ -640,8 +814,10 @@ pub(super) async fn handle_workshop_github_source_detail(
             version: entry.version.clone(),
             url: entry.url.clone(),
             sha256: entry.sha256.clone(),
+            keywords: entry.keywords.clone(),
         })
         .collect();
+    let readme = fetch_readme_raw(&record.repo).await;
     let source = WorkshopGithubSourceView {
         source_id,
         title: manifest.title.clone(),
@@ -651,5 +827,9 @@ pub(super) async fn handle_workshop_github_source_detail(
         entry_count: entries.len() as u64,
         updated_at: manifest.updated_at.clone(),
     };
-    result_value(WorkshopGithubSourceDetailResult { source, entries })
+    result_value(WorkshopGithubSourceDetailResult {
+        source,
+        entries,
+        readme,
+    })
 }

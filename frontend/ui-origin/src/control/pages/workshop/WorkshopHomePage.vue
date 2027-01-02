@@ -30,7 +30,7 @@ function openPublish(): void {
 const heroTags = computed(() => t("workshopHome.heroTags").split("|"));
 
 const categories = [
-  { key: "local", icon: PhHardDrives, labelKey: "workshopNav.local" },
+  { key: "mount", icon: PhHardDrives, labelKey: "workshopNav.mount" },
   { key: "github", icon: PhGlobe, labelKey: "workshopNav.github" },
   { key: "steam", icon: PhPackage, labelKey: "workshopNav.steam" },
   { key: "custom", icon: PhSquaresFour, labelKey: "workshopNav.custom" },

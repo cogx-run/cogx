@@ -15,6 +15,7 @@ import { useActivePage } from "@src/control/composables/useActivePage";
 import { usePageNotice } from "@src/control/composables/usePageNotice";
 import { useDraft } from "@src/control/composables/useDraft";
 import { errorMessage } from "@cogx/ui-api";
+import { showToast } from "@src/control/toast";
 import { Button } from "@src/components/ui/button";
 import { Spinner } from "@src/components/ui/spinner";
 import {
@@ -78,6 +79,10 @@ const hasActiveFilter = computed(
     searchText.value.trim().length > 0 ||
     sourceFilter.value !== "all" ||
     enabledFilter.value !== "all",
+);
+// 来源筛选展示源 title：内置/本地走字典，挂载源与 Github 源按 source_id 查登记名称。
+const sourceOptions = computed(() =>
+  sources.value.map((value) => ({ value, label: store.sourceLabel(value) })),
 );
 
 // 用原始插件列表与当前关联数据（运行实例、授权、占用）重新组合展示模型。
@@ -281,6 +286,22 @@ async function runPluginAction(
   } finally {
     pendingAction.value = null;
   }
+}
+
+// 安装 Github 源插件：下载插件包校验后自动添加到工作区并启用。
+function installPlugin(plugin: PluginViewModel): void {
+  const workspaceId = selectedWorkspaceId.value;
+  if (workspaceId === null) {
+    return;
+  }
+  void runPluginAction(plugin, "install", async () => {
+    await api.workshop.install_plugin({
+      workspace_id: workspaceId,
+      source_id: plugin.source,
+      plugin_name: plugin.plugin_name,
+    });
+    showToast(t("workspacePlugins.installSuccess", { title: plugin.title }), "success");
+  });
 }
 
 function setAdded(plugin: PluginViewModel): void {
@@ -508,7 +529,7 @@ watch(
       :search-text="searchText"
       :source-filter="sourceFilter"
       :enabled-filter="enabledFilter"
-      :sources="sources"
+      :sources="sourceOptions"
       :shown="plugins.length"
       :total="total"
       :disabled="loading"
@@ -546,6 +567,7 @@ watch(
             ? pendingAction.action
             : ''
         "
+        @install="installPlugin(plugin)"
         @toggle-added="setAdded(plugin)"
         @set-enabled="setEnabled(plugin, $event)"
         @open="open(plugin)"
@@ -605,7 +627,7 @@ watch(
               pendingClone !== null
                 ? t("workspacePlugins.confirmCloneMessage", {
                     title: pendingClone.title,
-                    source: pendingClone.plugin_id,
+                    source: store.sourceLabel(pendingClone.source),
                     target: ".cogx/plugins",
                   })
                 : ""

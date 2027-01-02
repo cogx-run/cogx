@@ -77,6 +77,7 @@ export interface ControlStore {
   refreshUis(): Promise<void>;
   refreshMountSources(): Promise<void>;
   refreshGithubSources(): Promise<void>;
+  sourceLabel(sourceId: string): string;
   setNotice(message: string | null): void;
   selectMenu(menu: string): void;
   switchDomain(domain: DomainKey, workspaceId?: string | null, menu?: string): void;

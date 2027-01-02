@@ -39,6 +39,9 @@ export function sourceDisplayName(source: string): string {
   if (source.startsWith("mount-")) {
     return t("sources.mount");
   }
+  if (source.startsWith("github-")) {
+    return t("sources.github");
+  }
   if (source.startsWith("net-")) {
     return t("sources.network");
   }

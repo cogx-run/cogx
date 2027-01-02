@@ -101,12 +101,15 @@ pub(super) async fn handle_source_register(
     if trimmed.is_empty() {
         return Err(cogx_core::CogxError::invalid_argument("mount path must not be empty").into());
     }
+    let title = parsed.title;
     let source = state
         .core
         .call(move |core| {
-            let source = core
-                .mount_sources()
-                .register(Path::new(&trimmed), now_unix_ms())?;
+            let source = core.mount_sources().register_with_title(
+                Path::new(&trimmed),
+                title.as_deref(),
+                now_unix_ms(),
+            )?;
             core.rescan_open_workspaces();
             Ok::<_, anyhow::Error>(source)
         })

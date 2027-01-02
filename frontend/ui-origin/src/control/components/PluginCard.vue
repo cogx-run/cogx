@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // 单张插件卡片：图标、标题与状态标签、简介与快捷操作按钮；完整设置与说明书在独立详情窗口。
 
-import { pluginSourceDisplayName } from "@src/ui/display-name";
 import { useI18n } from "vue-i18n";
 import type { PluginViewModel } from "@src/ui/plugin-model";
 import { pluginIconUrl } from "@src/ui/plugin-model";
 import { formatBytes } from "@src/ui/format";
+import { useControlStore } from "@src/control/context";
 import PluginAvatar from "@src/components/PluginAvatar.vue";
 import { Badge } from "@src/components/ui/badge";
 import { Button } from "@src/components/ui/button";
@@ -18,6 +18,7 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{
+  install: [];
   "toggle-added": [];
   "set-enabled": [enabled: boolean];
   open: [];
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const store = useControlStore();
 
 // 内置插件来源固定在安装包只读目录，不可删除、卸载或查看代码。
 function isBuiltIn(plugin: PluginViewModel): boolean {
@@ -38,6 +40,11 @@ function isBuiltIn(plugin: PluginViewModel): boolean {
 // 只有工作区私有插件允许删除与克隆。
 function isPrivate(plugin: PluginViewModel): boolean {
   return plugin.source === "local";
+}
+
+// 来源展示名：挂载源与 Github 源显示登记 title，不显示长 source_id。
+function sourceLabel(plugin: PluginViewModel): string {
+  return store.sourceLabel(plugin.source);
 }
 </script>
 
@@ -71,8 +78,11 @@ function isPrivate(plugin: PluginViewModel): boolean {
               <Badge v-if="plugin.running" variant="default">
                 {{ t("workspacePlugins.tagRunning") }}
               </Badge>
-              <Badge v-if="!plugin.installed" variant="secondary">
+              <Badge v-if="!plugin.installed && plugin.record !== null" variant="secondary">
                 {{ t("workspacePlugins.tagNoCode") }}
+              </Badge>
+              <Badge v-else-if="!plugin.installed" variant="secondary">
+                {{ t("workspacePlugins.tagNotInstalled") }}
               </Badge>
               <Badge v-if="isBuiltIn(plugin)" variant="outline">
                 {{ t("workspacePlugins.tagBuiltIn") }}
@@ -93,7 +103,7 @@ function isPrivate(plugin: PluginViewModel): boolean {
               </Badge>
             </span>
             <span class="cogx-plugin-card__identity truncate text-xs text-muted-foreground">
-              v{{ plugin.version }} · {{ plugin.author || pluginSourceDisplayName(plugin) }}
+              v{{ plugin.version }} · {{ plugin.author || sourceLabel(plugin) }}
             </span>
             <span class="cogx-plugin-card__usage truncate text-xs text-muted-foreground">
               {{
@@ -108,6 +118,16 @@ function isPrivate(plugin: PluginViewModel): boolean {
         <div
           class="cogx-plugin-card__actions flex shrink-0 flex-wrap items-center justify-end gap-1.5"
         >
+          <Button
+            v-if="!plugin.installed && plugin.record === null"
+            size="sm"
+            bem="cogx-plugin-card__install-button"
+            :loading="pendingAction === 'install'"
+            :disabled="busy === true"
+            @click="emit('install')"
+          >
+            {{ t("workspacePlugins.installAndAdd") }}
+          </Button>
           <Button
             v-if="plugin.installed && !plugin.running"
             size="sm"

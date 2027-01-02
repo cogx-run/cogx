@@ -159,6 +159,25 @@ function verifyPassed(result: WorkshopPublishVerifyResult): boolean {
   );
 }
 
+// 把验证结果拆成可读的失败原因列表：分别指出清单缺失、版本、sha256 与资产地址问题。
+function verifyFailureReasons(result: WorkshopPublishVerifyResult): string[] {
+  const reasons: string[] = [];
+  if (!result.entry_found) {
+    reasons.push(t("workshopPublish.verifyReasonMissing"));
+  } else {
+    if (!result.version_matches) {
+      reasons.push(t("workshopPublish.verifyReasonVersion"));
+    }
+    if (!result.sha256_matches) {
+      reasons.push(t("workshopPublish.verifyReasonHash"));
+    }
+  }
+  if (!result.asset_reachable) {
+    reasons.push(t("workshopPublish.verifyReasonAsset"));
+  }
+  return reasons;
+}
+
 function isExpanded(candidate: WorkshopPublishCandidate): boolean {
   return expandedKeys.value.includes(candidateKeyOf(candidate));
 }
@@ -1022,6 +1041,9 @@ watch(manifestSignature, (signature) => {
         <span>4. {{ t("workshopPublish.submitGuideFour") }}</span>
         <span>5. {{ t("workshopPublish.submitGuideFive") }}</span>
       </div>
+      <span class="cogx-workshop-publish-plugin__permission-hint text-xs text-muted-foreground">
+        {{ t("workshopPublish.submitPermissionHint") }}
+      </span>
       <span v-if="prepared === null" class="text-xs text-muted-foreground">
         {{ t("workshopPublish.stepWaitingPrev") }}
       </span>
@@ -1069,24 +1091,36 @@ watch(manifestSignature, (signature) => {
           <span v-if="pkg.verifyError.length > 0" class="text-destructive">
             {{ pkg.verifyError }}
           </span>
-          <span v-else-if="pkg.verifyResult !== null" class="cogx-selectable text-muted-foreground">
-            {{
-              t("workshopPublish.verifyDetails", {
-                found: pkg.verifyResult.entry_found
-                  ? t("workshopPublish.yes")
-                  : t("workshopPublish.no"),
-                version: pkg.verifyResult.version_matches
-                  ? t("workshopPublish.yes")
-                  : t("workshopPublish.no"),
-                hash: pkg.verifyResult.sha256_matches
-                  ? t("workshopPublish.yes")
-                  : t("workshopPublish.no"),
-                asset: pkg.verifyResult.asset_reachable
-                  ? t("workshopPublish.yes")
-                  : t("workshopPublish.no"),
-              })
-            }}
-          </span>
+          <template v-else-if="pkg.verifyResult !== null">
+            <span class="cogx-selectable text-muted-foreground">
+              {{
+                t("workshopPublish.verifyDetails", {
+                  found: pkg.verifyResult.entry_found
+                    ? t("workshopPublish.yes")
+                    : t("workshopPublish.no"),
+                  version: pkg.verifyResult.version_matches
+                    ? t("workshopPublish.yes")
+                    : t("workshopPublish.no"),
+                  hash: pkg.verifyResult.sha256_matches
+                    ? t("workshopPublish.yes")
+                    : t("workshopPublish.no"),
+                  asset: pkg.verifyResult.asset_reachable
+                    ? t("workshopPublish.yes")
+                    : t("workshopPublish.no"),
+                })
+              }}
+            </span>
+            <span
+              v-for="reason in verifyFailureReasons(pkg.verifyResult)"
+              :key="reason"
+              class="text-destructive"
+            >
+              {{ reason }}
+            </span>
+            <span v-if="!verifyPassed(pkg.verifyResult)" class="text-muted-foreground">
+              {{ t("workshopPublish.verifyWaitMerge") }}
+            </span>
+          </template>
         </div>
       </div>
     </section>

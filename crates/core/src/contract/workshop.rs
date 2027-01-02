@@ -385,9 +385,12 @@ pub struct WorkshopGithubEntryView {
     pub url: String,
     /// sha256。
     pub sha256: String,
+    /// 关键词。
+    #[serde(default)]
+    pub keywords: Vec<String>,
 }
 
-/// `workshop.github_source_detail` 响应：源基本信息和最新远程清单条目。
+/// `workshop.github_source_detail` 响应：源基本信息、最新远程清单条目与仓库 README。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WorkshopGithubSourceDetailResult {
@@ -395,4 +398,42 @@ pub struct WorkshopGithubSourceDetailResult {
     pub source: WorkshopGithubSourceView,
     /// 最新清单条目列表。
     pub entries: Vec<WorkshopGithubEntryView>,
+    /// 仓库默认分支根目录 README.md 原始 Markdown；缺失或读取失败为空。
+    pub readme: Option<String>,
+}
+
+/// `workshop.source_check_repo` 响应：仓库地址校验与 cogx-source.json 是否存在。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopSourceRepoCheckResult {
+    /// 归一化仓库对应的来源标识。
+    pub source_id: SourceId,
+    /// 归一化仓库 `owner/repo`。
+    pub repo: String,
+    /// 仓库默认分支根目录是否已存在 cogx-source.json。
+    pub has_manifest: bool,
+    /// 已有清单标题；不存在时为空。
+    pub title: String,
+    /// 已有清单简介；不存在时为空。
+    pub description: String,
+    /// 已有清单作者；不存在时为空。
+    pub author: String,
+    /// 已有清单条目数量。
+    pub entry_count: u64,
+    /// 已有清单更新时间。
+    pub updated_at: Option<String>,
+    /// 已有清单规范化后的完整 JSON；不存在时为空。
+    pub source_json: Option<String>,
+}
+
+/// `workshop.install_plugin` 请求：从已登记 GitHub 源安装插件并添加到工作区。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkshopInstallPluginParams {
+    /// 目标工作区短 ID。
+    pub workspace_id: WorkspaceId,
+    /// 已登记的 GitHub 源标识。
+    pub source_id: SourceId,
+    /// 源清单里的插件名。
+    pub plugin_name: PluginName,
 }

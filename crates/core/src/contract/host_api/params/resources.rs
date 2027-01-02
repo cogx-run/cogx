@@ -73,6 +73,9 @@ pub struct SystemAutostartSetParams {
 pub struct SourceRegisterParams {
     /// 本地目录路径。
     pub path: String,
+    /// 挂载源名称；仅首次登记时生效，登记后不可修改。
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 /// `source.rescan` / `source.remove` 请求。

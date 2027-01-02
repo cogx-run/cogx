@@ -174,7 +174,7 @@ TS 命名空间对象与 wire 事件一一对应，事件名不做驼峰改写�
 - `plugin.list({ workspace_id, search?, source?, enabled?, category?, sort?, order?, page?, page_size? })`
   - 入参：`workspace_id` 必填；其余可选字段控制搜索、来源筛选、有效启用状态筛选、分类筛选（`private` 工作区私有 / `added` 已添加到工作区 / `missing` 已添加但无代码 / `not_added` 未添加）、排序与分页。
   - 返回：`{ items: PluginView[], sources: string[], category_counts: PluginCategoryCounts, page, page_size, total, has_more }`。
-  - 行为：先重扫工作区代码并把旧版误标为未添加的挂载源记录恢复为已添加，再合并 `plugins.json` 登记项；`added=true` 但代码不在本机的插件归入 `missing`（已添加但无代码），保留记录与偏好（数据与授权不动），代码或挂载源恢复后自动回到 `added`。搜索、筛选、排序与分页在 Rust 端完成，`category_counts` 为搜索/来源/启用筛选后、分类筛选前的四类数量；不返回有效开关、运行状态、授权标记或磁盘占用，前端按需关联其它接口。
+  - 行为：先重扫工作区代码并把旧版误标为未添加的挂载源记录恢复为已添加，再合并 `plugins.json` 登记项；同时把已登记 GitHub 源清单里的插件条目合成为 `installed: false`、`record: null` 的 `PluginView`（归入 `not_added` 未添加分类，供安装并添加）；旧版登记快照缺少条目明细时先尝试拉取远程清单补齐。`added=true` 但代码不在本机的插件归入 `missing`（已添加但无代码），保留记录与偏好（数据与授权不动），代码或挂载源恢复后自动回到 `added`。搜索、筛选、排序与分页在 Rust 端完成，`category_counts` 为搜索/来源/启用筛选后、分类筛选前的四类数量；不返回有效开关、运行状态、授权标记或磁盘占用，前端按需关联其它接口。
 - `plugin.get({ workspace_id, plugin_id })`
   - 入参：`workspace_id`、`plugin_id` 必填。
   - 返回：`{ plugin: PluginView, readme: PluginReadme | null }`。
@@ -582,10 +582,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：可选的搜索、排序（`default` / `id` / `name` / `updated`）与分页字段。
   - 返回：`{ items: MountSourceView[], page, page_size, total, has_more }`。
   - 行为：列出挂载源及当前扫描到的插件、主题与 UI 包摘要（当前页）；`MountSourceView` 含 `source_id`、`title`、`path`、`available`、`plugins`、`themes`、`uis`、`created_at` 与 `updated_at`。搜索匹配源名称、来源标识、目录路径及插件/主题/UI 名称，排序与分页由 Rust 完成（默认按 `source_id` 升序，`order` 可反转任意排序键）；目录不可用时保留上次结果；含 7 个页面入口的目录按 UI 包识别，不重复计入插件。
-- `source.register({ path })`
-  - 入参：`path` 为本地目录路径，空白或非法目录被拒绝。
+- `source.register({ path, title? })`
+  - 入参：`path` 为本地目录路径，空白或非法目录被拒绝；`title` 可选，首次登记时作为源名称（最长 80 个字符）。
   - 返回：`MountSourceView`。
-  - 行为：登记挂载源并重新扫描全部已打开工作区，推送插件变更与日志；新登记源默认以目录最后一段作为 `title`，重复登记保留已有名称。
+  - 行为：登记挂载源并重新扫描全部已打开工作区，推送插件变更与日志；新登记源未传 `title` 时默认以目录最后一段作为 `title`，重复登记忽略新的 `title` 并保留已有名称（名称登记后不可再修改）。
 - `source.scan({ source_id })`
   - 入参：`source_id` 必填。
   - 返回：`MountSourceView`。
@@ -612,11 +612,23 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.github_sources()`
   - 入参：无。
   - 返回：`{ items: WorkshopGithubSourceView[] }`；每项含 `source_id`、`title`、`description`、`author`、`repo`、`entry_count` 与 `updated_at`。
-  - 行为：读取已登记的 GitHub 源快照，供工坊侧边栏、登记页与发布源列表展示；不联网。
+  - 行为：读取已登记的 GitHub 源快照，供工坊 Github 源标签页、登记弹窗与发布源列表展示；不联网。
 - `workshop.github_source_detail({ source_id })`
   - 入参：`source_id` 必填。
-  - 返回：`{ source: WorkshopGithubSourceView, entries: WorkshopGithubEntryView[] }`；条目含 `kind`（`plugin` / `theme` / `ui`）、`id`、`title`、`description`、`version`、`url` 与 `sha256`。
-  - 行为：重新拉取该源仓库的 `cogx-source.json` 并校验，刷新来源快照后返回最新条目列表；源不存在返回 `NOT_FOUND`，拉取或校验失败返回诊断错误。
+  - 返回：`{ source: WorkshopGithubSourceView, entries: WorkshopGithubEntryView[], readme: string | null }`；条目含 `kind`（`plugin` / `theme` / `ui`）、`id`、`title`、`description`、`version`、`url`、`sha256` 与 `keywords`；`readme` 为仓库默认分支根目录 `README.md` 原文，缺失或读取失败为 `null`。
+  - 行为：重新拉取该源仓库的 `cogx-source.json` 并校验，刷新来源快照后返回最新条目列表与 `README.md`；源不存在返回 `NOT_FOUND`，拉取或校验失败返回诊断错误。
+- `workshop.source_check_repo({ repo })`
+  - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接）。
+  - 返回：`WorkshopSourceRepoCheckResult`：`source_id`、`repo`、`has_manifest`、`title`、`description`、`author`、`entry_count`、`updated_at` 与 `source_json`（已有清单时为规范化 JSON）。
+  - 行为：归一化仓库地址并校验仓库存在且公开可访问；检查默认分支根目录是否已有 `cogx-source.json`，有则解析校验并返回清单摘要与规范化内容，没有则返回 `has_manifest: false`；不落盘登记。
+- `workshop.open_github_new_repo()`
+  - 入参：无。
+  - 返回：`{ ok: true }`。
+  - 行为：调用系统默认浏览器打开 `https://github.com/new`，供创建插件源第 2 步使用。
+- `workshop.open_github_repo({ repo })`
+  - 入参：`repo` 为 GitHub 仓库地址。
+  - 返回：`{ ok: true }`。
+  - 行为：归一化仓库地址后调用系统默认浏览器打开 `https://github.com/<owner>/<repo>`，用于尚未登记的仓库提交指引。
 - `workshop.source_prepare({ repo, title, description?, author? })`
   - 入参：`repo` 为 GitHub 仓库地址（`owner/repo` 或仓库链接），`title` 为源名称且必填；`description`、`author` 选填。
   - 返回：`{ source_id, repo, has_existing, source_json, title, description, author, entry_count }`。
@@ -628,7 +640,7 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
 - `workshop.source_register({ repo })`
   - 入参：`repo` 必填。
   - 返回：`WorkshopSourceTestResult`。
-  - 行为：重新拉取并校验仓库 `cogx-source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照并加入工坊源列表（成为发布本地插件可选的目标源与侧边栏 GitHub 源列表项）。
+  - 行为：重新拉取并校验仓库 `cogx-source.json`，成功后登记或刷新 `sources/github-<32hex>.json` 快照（含条目明细与关键词，供工作区插件列表展示与安装）并加入工坊源列表（成为发布本地插件可选的目标源与 Github 源标签页项）。
 - `workshop.publish_prepare({ source_id, plugins })`
   - 入参：`source_id` 必填且必须是已登记的 GitHub 源；`plugins` 为要发布的本地插件数组（至少一个），每项含 `plugin_id` 与可选的 `workspace_id`（仅工作区私有插件需要）。
   - 返回：`{ source_id, source_title, release_tag, release_title, packages, staging_dir }`；每个 `package` 含 `workspace_id`、`plugin_id`、`plugin_name`、`title`、`version`、`asset_name`、`asset_url`（默认预期下载地址）、`zip_path`、`zip_size` 与 `sha256`。
@@ -673,6 +685,10 @@ AI 助手文档域：读取随包内置的四份 Markdown 文档，把合并后�
   - 入参：`source_id` 必填，必须是已登记的 GitHub 源。
   - 返回：`{ ok: true }`。
   - 行为：按来源记录的仓库地址拼出 `https://github.com/<owner>/<repo>`，调用系统默认浏览器打开仓库主页。
+- `workshop.install_plugin({ workspace_id, source_id, plugin_name })`
+  - 入参：`workspace_id`、`source_id`（必须是已登记的 GitHub 源）与 `plugin_name`（源清单条目 `id`）必填。
+  - 返回：安装后的 `PluginView`。
+  - 行为：拉取源清单找到对应插件条目，下载 zip（相对地址按 `raw.githubusercontent.com/<repo>/HEAD/<path>` 解析），校验 sha256 后解压到全局插件源缓存 `~/.cogx_global/cache/plugin_sources/<source_id>/<plugin_name>/`，重扫工作区运行时并写入已添加、已启用的登记记录，推送插件变更与日志；条目不存在返回 `NOT_FOUND`，下载或校验失败返回对应错误。
 
 ### dialog
 

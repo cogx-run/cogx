@@ -25,6 +25,7 @@ describe("display-name", () => {
     expect(sourceDisplayName("built-in")).toBe("内置");
     expect(sourceDisplayName("local")).toBe("本地私有");
     expect(sourceDisplayName("mount-0123456789abcdef0123456789abcdef")).toBe("挂载源");
+    expect(sourceDisplayName("github-0123456789abcdef0123456789abcdef")).toBe("Github 源");
     expect(sourceDisplayName("net-0123456789abcdef0123456789abcdef")).toBe("网络源");
     expect(sourceDisplayName("custom")).toBe("custom");
   });

@@ -50,9 +50,10 @@ pub use window::{
     WindowResizeDirection, WindowStartResizeDraggingParams,
 };
 pub use workshop::{
-    WorkshopGithubSourceIdParams, WorkshopOpenPublishDirParams, WorkshopPluginTargetParams,
-    WorkshopPublishAssetCheckParams, WorkshopPublishManifestParams, WorkshopPublishPrepareParams,
-    WorkshopPublishVerifyParams, WorkshopSourcePrepareParams, WorkshopSourceRepoParams,
+    WorkshopGithubSourceIdParams, WorkshopInstallPluginParams, WorkshopOpenPublishDirParams,
+    WorkshopPluginTargetParams, WorkshopPublishAssetCheckParams, WorkshopPublishManifestParams,
+    WorkshopPublishPrepareParams, WorkshopPublishVerifyParams, WorkshopSourcePrepareParams,
+    WorkshopSourceRepoParams,
 };
 
 // serde 跳过默认 false 字段的判定函数，供各参数模块复用。

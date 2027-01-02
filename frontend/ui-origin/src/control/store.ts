@@ -16,6 +16,7 @@ import type { HostClient, HostPushMap } from "@cogx/ui-api";
 import type { WorkspaceView } from "@cogx/shared/types/WorkspaceView";
 import { createStoreSlices } from "@src/control/store-slices";
 import type { ControlStore, DomainKey, PluginSettingsFocus } from "@src/control/store-types";
+import { resolveSourceLabel } from "@src/control/source-label";
 import { showToast } from "@src/control/toast";
 import { emptyDockConfig } from "@src/ui/dock-config";
 import type { PluginViewModel } from "@src/ui/plugin-model";
@@ -282,6 +283,11 @@ export function createControlStore(client: HostClient): ControlStore {
     focusWorkspaceAdd.value += 1;
   }
 
+  // 解析来源展示名：模板中统一显示源 title，避免把长 source_id 直接展示给用户。
+  function sourceLabel(sourceId: string): string {
+    return resolveSourceLabel(mountSources.value, githubSources.value, sourceId);
+  }
+
   function openGuide(): void {
     guideOpen.value = true;
   }
@@ -355,6 +361,7 @@ export function createControlStore(client: HostClient): ControlStore {
     refreshUis: slices.runners.uis,
     refreshMountSources: slices.runners.mountSources,
     refreshGithubSources: slices.runners.githubSources,
+    sourceLabel,
     setNotice,
     selectMenu,
     switchDomain,

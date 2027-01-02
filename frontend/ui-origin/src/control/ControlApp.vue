@@ -58,20 +58,14 @@ const WorkshopHomePage = defineAsyncComponent(
 const GlobalHelperPage = defineAsyncComponent(
   () => import("@src/control/pages/global/GlobalHelperPage.vue"),
 );
-const WorkshopMountSourcePage = defineAsyncComponent(
-  () => import("@src/control/pages/workshop/WorkshopMountSourcePage.vue"),
-);
-const WorkshopWorkspaceSourcePage = defineAsyncComponent(
-  () => import("@src/control/pages/workshop/WorkshopWorkspaceSourcePage.vue"),
+const WorkshopWorkspaceSourcesPage = defineAsyncComponent(
+  () => import("@src/control/pages/workshop/WorkshopWorkspaceSourcesPage.vue"),
 );
 const WorkshopPublishPage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopPublishPage.vue"),
 );
 const WorkshopGithubPage = defineAsyncComponent(
   () => import("@src/control/pages/workshop/WorkshopGithubPage.vue"),
-);
-const WorkshopGithubSourcePage = defineAsyncComponent(
-  () => import("@src/control/pages/workshop/WorkshopGithubSourcePage.vue"),
 );
 
 const GLOBAL_PAGES: Record<string, Component> = {
@@ -175,7 +169,7 @@ function disableRateLimitedPlugin(): void {
 const navGroups = computed(() => {
   const current = domain.value;
   if (current === "workshop") {
-    return buildWorkshopNav(store.mountSources.value, workspaces.value, store.githubSources.value);
+    return buildWorkshopNav();
   }
   return CONTROL_NAV[current];
 });
@@ -284,38 +278,17 @@ function resolvePage(
     if (menu === "home") {
       return { component: WorkshopHomePage, props: {} };
     }
-    if (menu === "mount") {
-      return { component: WorkshopMountPage, props: {} };
-    }
     if (menu === "publish") {
       return { component: WorkshopPublishPage, props: {} };
     }
-    if (menu === "develop") {
-      return {
-        component: WorkshopPlaceholderPage,
-        props: { title: t("workshopNav.developPlugin") },
-      };
+    if (menu === "workspace-source") {
+      return { component: WorkshopWorkspaceSourcesPage, props: {} };
     }
-    if (menu === "github:register") {
+    if (menu === "mount") {
+      return { component: WorkshopMountPage, props: {} };
+    }
+    if (menu === "github") {
       return { component: WorkshopGithubPage, props: {} };
-    }
-    if (menu.startsWith("github:github-")) {
-      return {
-        component: WorkshopGithubSourcePage,
-        props: { sourceId: menu.slice("github:".length) },
-      };
-    }
-    if (menu.startsWith("mount:")) {
-      return {
-        component: WorkshopMountSourcePage,
-        props: { sourceId: menu.slice("mount:".length) },
-      };
-    }
-    if (menu.startsWith("workspace-source:")) {
-      return {
-        component: WorkshopWorkspaceSourcePage,
-        props: { workspaceId: menu.slice("workspace-source:".length) },
-      };
     }
     return {
       component: WorkshopPlaceholderPage,

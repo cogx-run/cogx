@@ -4,6 +4,7 @@ use crate::contract::PluginMode;
 use crate::contract::PresetId;
 
 mod admin;
+mod install;
 mod interact;
 mod launch;
 mod list;

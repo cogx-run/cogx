@@ -175,6 +175,16 @@ impl WorkspaceRuntime {
                 next.entry(plugin_id).or_insert(plugin);
             }
         }
+        for (source_id, directory) in self.mount_sources.github_install_roots() {
+            let installed = match scan_plugins(&directory) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            for plugin in installed {
+                let plugin_id = PluginId::from_parts(&source_id, &plugin.plugin_name);
+                next.entry(plugin_id).or_insert(plugin);
+            }
+        }
         // 内置插件根目录随客户端打包，只读且目录名必须携带 built-in 来源前缀。
         if !self.built_in_root.as_os_str().is_empty()
             && let Ok(built_in_plugins) =

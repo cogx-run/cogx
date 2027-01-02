@@ -76,6 +76,8 @@ pub(super) async fn handle_plugin_list(
     state: &Arc<ServerState>,
     parsed: PluginListParams,
 ) -> anyhow::Result<Value> {
+    // 旧版登记记录没有条目快照时先补拉一次远程清单，保证 GitHub 源插件可见且可安装。
+    super::workshop::refresh_stale_github_sources(state).await;
     let mut plugins = state
         .core
         .call(move |core| core.list_plugins(&parsed.workspace_id))

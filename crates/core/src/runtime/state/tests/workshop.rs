@@ -2,6 +2,7 @@
 
 use super::create_state;
 use crate::contract::PluginId;
+use crate::contract::PluginName;
 use crate::contract::WorkspaceId;
 use crate::identity::github_source_id_for_repo;
 use crate::source_manifest::SourceManifest;
@@ -182,6 +183,94 @@ fn prepare_publish_batch_and_manifest_with_final_urls() -> anyhow::Result<()> {
     assert_eq!(parsed.list.len(), 2);
     assert!(built.source_json.contains("https://example.com/"));
     assert!(!staging_dir.join("cogx-source.json").exists());
+
+    let _ = fs::remove_dir_all(&root);
+    Ok(())
+}
+
+// 覆盖：已登记 GitHub 源的插件条目合成未安装视图；下载安装后进入工作区列表并标记为已添加启用。
+#[test]
+fn list_plugins_includes_github_entries_and_install_adds_to_workspace() -> anyhow::Result<()> {
+    let root = create_temp_root("workshop-github-install")?;
+    let state = create_state(root.join("logs"))?;
+    let workspace_dir = root.join("ws");
+    fs::create_dir_all(&workspace_dir)?;
+    let workspace =
+        state.register_workspace(workspace_dir.to_string_lossy().as_ref(), Some("安装测试"))?;
+    let plugins_root = workspace_dir.join(".cogx").join("plugins");
+    write_plugin(&plugins_root.join("alpha"), "Alpha", None)?;
+    let (repo, source_id) = github_source_id_for_repo("mo7/install-test")?;
+    let digest = "0".repeat(64);
+    let raw = serde_json::json!({
+        "schema_version": 1,
+        "title": "安装源",
+        "description": "源简介",
+        "author": "mo7",
+        "updated_at": "2027-01-01T00:00:00Z",
+        "list": [{
+            "type": "plugin",
+            "id": "alpha",
+            "title": "Alpha",
+            "description": "远程插件",
+            "version": "1.2.3",
+            "url": "https://example.com/alpha.zip",
+            "sha256": digest,
+            "keywords": ["demo"]
+        }]
+    });
+    let manifest = SourceManifest::parse(&raw.to_string())?;
+    state.register_github_source(&source_id, &repo, &manifest)?;
+
+    // 未安装状态：列表按来源条目元数据合成 PluginView，不产生工作区登记记录。
+    let plugin_name = PluginName::parse("alpha")?;
+    let plugin_id = PluginId::from_parts(&source_id, &plugin_name);
+    let listed = state.list_plugins(&workspace.workspace_id)?;
+    let remote = listed
+        .iter()
+        .find(|item| item.plugin_id == plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("missing github plugin entry"))?;
+    assert!(!remote.installed);
+    assert!(remote.record.is_none());
+    assert_eq!(
+        remote.meta.as_ref().map(|meta| meta.title.as_str()),
+        Some("Alpha")
+    );
+    assert_eq!(
+        remote.meta.as_ref().map(|meta| meta.keywords.clone()),
+        Some(vec!["demo".to_string()])
+    );
+
+    // 由发布打包流程生成规范 zip，再模拟从仓库下载后安装到工作区。
+    let local = state
+        .publish_view()?
+        .candidates
+        .into_iter()
+        .find(|item| item.plugin_name == plugin_name)
+        .ok_or_else(|| anyhow::anyhow!("missing local candidate"))?;
+    let targets = vec![(local.workspace_id.clone(), local.plugin_id.clone())];
+    let prepared = state.prepare_publish(&source_id, &targets)?;
+    let zip_bytes = fs::read(&prepared.packages[0].zip_path)?;
+    let installed = state.install_github_plugin(
+        &workspace.workspace_id,
+        &source_id,
+        &plugin_name,
+        &zip_bytes,
+    )?;
+    assert!(installed.installed);
+    assert_eq!(
+        installed.record.as_ref().map(|entry| entry.added),
+        Some(true)
+    );
+    let after = state.list_plugins(&workspace.workspace_id)?;
+    let remote_after = after
+        .iter()
+        .find(|item| item.plugin_id == plugin_id)
+        .ok_or_else(|| anyhow::anyhow!("missing installed github plugin"))?;
+    assert!(remote_after.installed);
+    assert_eq!(
+        remote_after.record.as_ref().map(|entry| entry.enabled),
+        Some(true)
+    );
 
     let _ = fs::remove_dir_all(&root);
     Ok(())
